@@ -1032,9 +1032,10 @@
       "area": "Repo checks",
       "paths": [
         "bin/fm-lint.sh",
-        "tests/fm-lint.test.sh"
+        "tests/fm-lint.test.sh",
+        "tests/fm-daemon.test.sh"
       ],
-      "intent": "Each source-following ShellCheck root runs under a 16 GiB address-space cap instead of 12 GiB, because this fork's heaviest roots peak near 8.4 GiB resident and exhaust the smaller cap; the larger cap keeps them on full source-aware analysis rather than relying on upstream's narrower no-external-sources memory retry.",
+      "intent": "Each source-following ShellCheck root runs under a 16 GiB address-space cap instead of 12 GiB, because this fork's heaviest roots peak near 8.4 GiB resident and exhaust the smaller cap; the larger cap keeps them on full source-aware analysis rather than relying on upstream's narrower no-external-sources memory retry. The full analysis surfaces info-level cross-file findings in upstream test files, which the fork suppresses with targeted ShellCheck directives.",
       "provenance": {
         "commits": [
           "55b57bec"

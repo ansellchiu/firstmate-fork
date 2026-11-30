@@ -1476,6 +1476,7 @@ if [ -n "$EXT_HOOK_ROWS" ]; then
     if [ -n "$FM_EXT_HOOK_BODY" ]; then
       if [ "$REEMIT" -eq 1 ]; then
         ext_dir=$(dirname "$(dirname "$ext_path")")
+        # shellcheck disable=SC2016 # "$PWD" stays literal; it expands when the agent runs the printed command.
         printf '%s: cd %q && env FM_HOME=%q FM_ROOT=%q FM_EXT_NAME=%q FM_EXT_DIR="$PWD" FM_EXT_PHASE=digest %q\n' \
           "$ext_name" "$ext_dir" "$FM_HOME" "$FM_ROOT" "$ext_name" "./${ext_path#"$ext_dir"/}"
       else
