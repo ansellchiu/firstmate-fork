@@ -1,0 +1,5 @@
+with config/pr-follow (lab 1):
+PR following is enabled: for follow or unfollow requests, read {run-worktree}/docs/configuration.md (Explicit PR follows).
+without config/pr-follow (lab 2): 0 matching line(s)
+docs/configuration.md heading:
+870:## Explicit PR follows (config/pr-follow)

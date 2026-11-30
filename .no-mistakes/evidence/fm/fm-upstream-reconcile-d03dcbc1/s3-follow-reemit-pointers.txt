@@ -1,0 +1,15 @@
+### big-one pointer line, executed verbatim:
+cd /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab-exts.bUtVaq/big-one && env FM_HOME=/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.OoN3nW FM_ROOT={run-worktree} FM_EXT_NAME=big-one FM_EXT_DIR="$PWD" FM_EXT_PHASE=digest ./hooks/session-start
+rc=0 bytes=3949
+#title: big-one report
+big-one-BEGIN:yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+big-one-END
+
+### supervision pointer command, executed verbatim:
+FM_HOME=/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.OoN3nW {run-worktree}/bin/fm-supervision-instructions.sh --harness claude --read-only 0 --afk 0 --afk-mode away --x-mode 0
+rc=0 lines=      54
+================================================================================
+SUPERVISION OPERATING INSTRUCTIONS - primary harness: claude
+================================================================================
+Current state:
+- Lock: held by this session; this session owns normal supervision unless away mode says otherwise.

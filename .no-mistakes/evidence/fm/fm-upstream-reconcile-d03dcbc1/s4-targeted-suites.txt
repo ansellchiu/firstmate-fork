@@ -1,0 +1,124 @@
+FM_TEST_BEGIN 2026-11-30T14:50:15Z tests/fm-test-run.test.sh family=pure-contract-unit expected_gate_skip=none
+ok - exact suite coverage: --all lists every tests/*.test.sh once
+ok - family selection returns a proper subset of the suite
+ok - single-script selection lists exactly that path
+ok - changed-file selection stays conservative (never silent full suite)
+ok - a task marker refuses execution in the primary checkout and leaves worktrees and inspection alone
+ok - runner and its documentation surfaces select their curated family, not just their contract owners
+ok - shell line-ending policy selects runner coverage
+ok - changed inheritance sender, receiver and counter select the focused generation contract
+fm-test-run: no tests selected for changes vs HEAD (map is conservative; use --all for the complete suite)
+ok - changed selection covers dependents, fails closed for live unmapped source, and accepts retired unconsumed source
+ok - a bin reference selects the referencing scripts, and consumers still select their curated families
+ok - changed defaults to bounded automatic scheduling with serial override
+ok - Windows emulation exempts only synthetic POSIX modes
+ok - a plain script list defaults to bounded automatic concurrency without an automatic timeout
+ok - family proofs run concurrently only within separate family phases
+ok - empty changed selection emits deterministic text and JSON summaries
+ok - timing markers and JSON artifact are valid
+ok - aggregate exit reflects any script failure
+ok - gate-skip accounting is honest and non-failing
+ok - a gate skip records why it skipped
+ok - a script that actually ran records no skip reason
+ok - live guards are recorded as a capability class, not a bare env opt-in
+ok - fail-on-gate-skip converts herdr-not-found into a hard failure
+ok - exclude-family drops the named primary family after selection
+ok - fm-test-run: family tern selects the tern suite and smoke test, and the lane coverage guard accepts them
+ok - proven-isolated scheduling uses committed CI duration weights
+ok - family, all, changed, and script selections ignore parallel hints
+ok - portable shard union, disjointness, and coverage guard hold
+ok - portable parallel lanes are fully hinted and packed within 5% of each other
+ok - portable serial shards are a deterministic disjoint cover of the serial lane
+ok - coverage guard bounds the unmeasured share and serial packing within fifteen minutes
+ok - serial packing accepts the exact budget, keeps an indivisible overflow, and refuses a multi-script overflow
+ok - portable serial shard lanes refuse mismatched, out-of-range, and countless names
+ok - --jobs refuses non-proven / stateful selections
+ok - --jobs 2 is accepted on a portable parallel lane
+ok - --jobs admits and schedules a family with a recorded concurrent proof
+ok - an unclassified new test stays serial while the proven residual family runs concurrently
+ok - a changed shared test fixture selects its readers while an unread tests/ path still refuses
+ok - a changed T3 fake or adapter selects the suites that read it beyond backend-dispatch
+ok - a concurrent run starts the longest-hint script first
+ok - --per-script-timeout-secs turns a hung script into a bounded failure
+ok - the automatic --changed bound gives the slow watcher suite at least 1500s
+ok - --max-wall-ms fails an over-budget run and refuses a malformed budget
+ok - jobs scheduler runs proven scripts; failure propagates; non-proven refused
+ok - Herdr CI family-run step times out at 20 min under a 75 min job backstop
+ok - aggregate-json merges lane timing artifacts
+ok - budget warn annotates 20-minute overruns and never fails the job
+FM_TEST_END 2026-11-30T15:01:41Z tests/fm-test-run.test.sh exit=0 duration_ms=686787 gate_skip=false
+FM_TEST_BEGIN 2026-11-30T15:01:42Z tests/fm-session-lock-ancestry.test.sh family=watcher-wake-lock expected_gate_skip=none
+ok - session-lock: a version-named Claude Code session is identified from its install path and argv[0]
+ok - session-lock: a harness that is pid 1 of its own namespace is examined, not skipped
+ok - session-lock: a bun-run omp script is identified under both platforms' comm reporting
+ok - session-lock: ordinary script paths under a harness directory are not harness processes
+ok - session-lock: ownership stops at the first non-harness gap above the contiguous run
+ok - session-lock: a live version-named session holding the lock is not mistaken for a stale owner
+ok - session-lock: a trusted same-session id keeps owning a recycled background chain, and nothing weaker does
+ok - session-lock: a trusted id anchors the lock on the model-loop process, anything else on the outermost pid
+ok - session-lock: a Windows session is identified from its published pid across the severed parent link
+ok - session-lock: a published Windows pid is confirmed against the process table before it is trusted
+ok - session-lock: a tagged Windows pid is never resolved against the Cygwin process table
+ok - session-lock: a published identity is accepted by every gate that reads the lock
+ok - session-lock: a live tagged lock holder is a live foreign owner to a second Windows session
+ok - session-lock: fm-lock.sh protects valid tagged owners and reclaims dead or malformed records
+ok - session-lock: a published Windows Claude pid is accepted only with its session id
+ok - session-lock: a Windows /clear keeps the lock and re-keys its session id
+ok - session-lock: a Windows-tagged lock stays inert off Windows
+ok - session-lock: a task lease follows a live tagged lock holder and goes stale when it exits
+ok - session-lock: a harness in the local process table resolves untagged when ps has no -o option
+ok - session-lock e2e: a version-named session claims the home and arms supervision
+ok - session-lock e2e: a session parented by a harness-named daemon claims the home and arms supervision
+ok - session-lock e2e: a version-named session under a harness-named daemon keeps its own lock
+ok - session-lock e2e: a background session keeps its lock and its supervision across a recycled helper chain and a same-process session-id change
+ok - session-lock: a same-session confirmation waits for the claim lock and refreshes a re-keyed id
+ok - session-lock: a waiting confirmation does not steal another session's lock
+ok - session-lock: a failed lock write restores the previous sidecar
+ok - session-lock: a failed lock write removes a newly created sidecar
+ok - session-lock: a verified reclaim keeps the new sidecar beside the new pid
+ok - session-lock: a re-anchor keeps both supervision actors' task leases live
+ok - session-lock: a re-anchor during a rewake turn keeps the mid-turn auto-arm proof healthy
+ok - session-lock: a capitalized harness command name is identified as its harness
+ok - session-lock: the command-name fold keeps anchored harness names exact and non-harness names out
+ok - session-lock: an omp daemon worker is never the session, and a lock pinned to one is stale
+ok - session-lock e2e: fm-lock.sh refuses under an omp daemon worker and the session reclaims a worker-pinned lock
+FM_TEST_END 2026-11-30T15:04:08Z tests/fm-session-lock-ancestry.test.sh exit=0 duration_ms=146848 gate_skip=false
+FM_TEST_BEGIN 2026-11-30T15:04:09Z tests/fm-session-start.test.sh family=session-bootstrap expected_gate_skip=none
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks/pre-rebase: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks/pre-applypatch: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks/pre-auto-gc: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks/pre-merge-commit: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks/post-commit: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks/sendemail-validate: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks/applypatch-msg: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks/prepare-commit-msg: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks/post-checkout: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks/post-applypatch: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks/post-rewrite: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks/commit-msg: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks/pre-push: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks/post-merge: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks/pre-commit: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state/fmtest-sm-rgajpq.git-hooks: Directory not empty
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home/state: Directory not empty
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network/home: Directory not empty
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-slow-network: Directory not empty
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks/pre-rebase: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks/pre-applypatch: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks/pre-auto-gc: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks/pre-merge-commit: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks/post-commit: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks/sendemail-validate: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks/applypatch-msg: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks/prepare-commit-msg: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks/post-checkout: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks/post-applypatch: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks/post-rewrite: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks/commit-msg: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks/pre-push: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks/post-merge: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks/pre-commit: Permission denied
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state/fmtest-sm-rgajpq.git-hooks: Directory not empty
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home/state: Directory not empty
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported/home: Directory not empty
+rm: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-test-run.Lw9PcP/w3/tmp/fm-session-start-tests.rgajpq/secondmate-relaunch-reported: Directory not empty

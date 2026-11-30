@@ -1,0 +1,76 @@
+### fm-test-run.sh --list --changed --base f44a1b84
+rc=2 count=1
+fm-test-run: no changed-test mapping for source path: tests/fixtures/herdr-projection-fake.py
+### fm-test-run.sh --list --lane portable-serial-1of2
+rc=2 count=1
+fm-test-run: lane 'portable-serial-1of2' asks for 2 portable serial shards but this runner is configured for 20 (see --list-lanes)
+### fm-test-run.sh --list --lane portable-serial-2of2
+rc=2 count=1
+fm-test-run: lane 'portable-serial-2of2' asks for 2 portable serial shards but this runner is configured for 20 (see --list-lanes)
+### fm-test-run.sh --list --lane portable-serial
+rc=0 count=312
+tests/fm-afk-contract.test.sh
+tests/fm-afk-inject-e2e.test.sh
+tests/fm-afk-pi-herdr-return-e2e.test.sh
+### fm-test-run.sh --list --lane portable-parallel-1
+rc=0 count=13
+tests/fm-pr-merge.test.sh
+tests/fm-test-run.test.sh
+tests/fm-crew-state.test.sh
+### fm-test-run.sh --list --lane portable-parallel-2
+rc=0 count=14
+tests/fm-captain-hold-lifecycle.test.sh
+tests/fm-lint.test.sh
+tests/fm-backend-t3code.test.sh
+### fm-test-run.sh --list --all
+rc=0 count=355
+tests/fm-afk-contract.test.sh
+tests/fm-afk-inject-e2e.test.sh
+tests/fm-afk-inject-herdr-e2e.test.sh
+overlap=0
+shards union mismatch
+### fm-test-run.sh --list --changed --base 5b742996 (post-merge review fixes: session-start + docs)
+tests/fm-backlog-atomicity.test.sh
+tests/fm-bootstrap-network-parallel.test.sh
+tests/fm-bootstrap.test.sh
+tests/fm-fleet-sync.test.sh
+tests/fm-gate-refuse.test.sh
+tests/fm-gotmp.test.sh
+tests/fm-private-divergence.test.sh
+tests/fm-session-start.test.sh
+tests/fm-sessionstart-nudge.test.sh
+tests/fm-startup-network.test.sh
+tests/fm-tangle-guard.test.sh
+tests/fm-update.test.sh
+tests/fm-upstream.test.sh
+rc=0
+### fm-test-run.sh --list-lanes
+portable-parallel-1
+portable-parallel-2
+portable-serial
+portable-serial-1of20
+portable-serial-2of20
+portable-serial-3of20
+portable-serial-4of20
+portable-serial-5of20
+portable-serial-6of20
+portable-serial-7of20
+portable-serial-8of20
+portable-serial-9of20
+portable-serial-10of20
+portable-serial-11of20
+portable-serial-12of20
+portable-serial-13of20
+portable-serial-14of20
+portable-serial-15of20
+portable-serial-16of20
+portable-serial-17of20
+portable-serial-18of20
+portable-serial-19of20
+portable-serial-20of20
+real-herdr-gated
+shard entries=     312 unique=     312 serial=     312
+20 shards partition portable-serial exactly: yes
+### --check-coverage
+FM_TEST_COVERAGE ok total=355 parallel=27 parallel_max_ms=1243475 parallel_imbalance_ms=213 parallel_unhinted=0 serial=312 serial_shards=20 serial_unhinted=5 serial_max_ms=940120 serial_budget_ms=900000 herdr=16
+rc=0

@@ -1,0 +1,147 @@
+
+================================================================================
+FIRST CONTEXT
+================================================================================
+
+If this output was shown only as a preview with a saved full-output file, read that file through its WAKE QUEUE section before acting. Do not proceed on the preview alone.
+data/captain.md # Identity
+--------------------------------------------------------------------------------
+# Identity
+Lab captain for no-mistakes evidence.
+data/captain.md # Communication preferences
+--------------------------------------------------------------------------------
+# Communication preferences
+Terse.
+RE-EMIT CUE: this re-emit prints each bulky section as a pointer to its file, so it
+stays small. Read a pointed file only when this turn needs that section. If the harness
+still saved this output to a file, read that file through its WAKE QUEUE section first.
+
+================================================================================
+SESSION START (CONTEXT RE-EMIT) - /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.OoN3nW
+================================================================================
+This session already took the helm at its own startup and has only lost its
+context. Lock ownership is re-verified and the durable records below are
+reprinted or pointed to, but the sweeps startup already reconciled - project clone refresh,
+secondmate convergence and liveness, pending remote handoff
+retry, X-mode artifact writes, and stale Herdr child cleanup - are NOT repeated.
+Queued wakes ARE still drained: they arrived after startup and are this turn work.
+
+LOCK
+--------------------------------------------------------------------------------
+error: cannot locate harness process in ancestry
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  READ-ONLY SESSION - FLEET LOCK OWNERSHIP WAS NOT VERIFIED
+●  error: cannot locate harness process in ancestry
+●  Skipping every mutating step: stale Herdr child cleanup,
+●  secondmate convergence, secondmate liveness, pending remote handoff retry,
+●  X-mode artifacts, fleet sync, and wake-queue drain. Detect-only bootstrap
+●  diagnostics and the rest of this read-only-safe digest still ran below.
+●  Operate read-only until this resolves - do not spawn, steer, merge, or
+●  otherwise mutate fleet state from this session.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+HOME ROLE
+--------------------------------------------------------------------------------
+fm-role: user (default)
+
+BOOTSTRAP
+--------------------------------------------------------------------------------
+VAULT: approval service degraded - key-injecting tool calls will refuse (open the menu-bar vault app)
+
+WAKE QUEUE
+--------------------------------------------------------------------------------
+skipped (read-only session) - 0 record(s) remain queued because this session lacks verified fleet-lock ownership.
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+
+================================================================================
+SUPERVISION OPERATING INSTRUCTIONS - primary harness: claude
+================================================================================
+Not reprinted in a context re-emit; print them before arming, repairing, or ending a
+turn with work under way: FM_HOME=/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.OoN3nW {run-worktree}/bin/fm-supervision-instructions.sh --harness claude --read-only 1 --afk 0 --afk-mode away --x-mode 0
+
+================================================================================
+READ-ONCE CONTRACT
+================================================================================
+Lock, wake queue, away posture, network checks, and extension diagnostics are
+inline. Bulky sections, including extension contributions, have one-line file
+or command pointers. Follow pointers only as needed, never all at once.
+Do NOT bulk-read data/backlog.md or state/*.status.
+If a STARTUP TRUNCATED banner names a stage, that stage never ran: reconcile it.
+
+================================================================================
+FLEET STATE
+================================================================================
+
+data/backlog.md
+--------------------------------------------------------------------------------
+ABSENT
+
+Work under way (state/*.meta)
+--------------------------------------------------------------------------------
+Per task, only its endpoint is reprinted in a context re-emit. Its fields are in
+/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.OoN3nW/state/<id>.meta and its wake-EVENT history in /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.OoN3nW/state/<id>.status (bin/fm-crew-state.sh <id>
+owns current state); read one only when this turn needs it.
+--- task-1 ---
+endpoint: dead (backend=tmux window=fm-task-1)
+--- task-2 ---
+endpoint: dead (backend=tmux window=fm-task-2)
+--- task-3 ---
+endpoint: dead (backend=tmux window=fm-task-3)
+
+Orphan status logs (state/*.status without matching .meta)
+--------------------------------------------------------------------------------
+(none)
+
+AFK
+--------------------------------------------------------------------------------
+absent
+
+================================================================================
+EXTENSIONS
+================================================================================
+big-one: cd /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab-exts.bUtVaq/big-one && env FM_HOME=/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.OoN3nW FM_ROOT={run-worktree} FM_EXT_NAME=big-one FM_EXT_DIR="$PWD" FM_EXT_PHASE=digest ./hooks/session-start
+big-two: cd /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab-exts.bUtVaq/big-two && env FM_HOME=/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.OoN3nW FM_ROOT={run-worktree} FM_EXT_NAME=big-two FM_EXT_DIR="$PWD" FM_EXT_PHASE=digest ./hooks/session-start
+
+================================================================================
+NETWORK CHECKS
+================================================================================
+skipped (read-only session) - GitHub authentication, project clone refresh,
+secondmate liveness and convergence, and pending handoff delivery were not run.
+They need the fleet lock, and this session must not spawn, steer, or merge, so it
+has no action they would gate. The session holding the lock runs them.
+
+================================================================================
+CONTEXT
+================================================================================
+
+data/projects.md (full file: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.OoN3nW/data/projects.md)
+--------------------------------------------------------------------------------
+ABSENT
+
+data/secondmates.md (full file: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.OoN3nW/data/secondmates.md)
+--------------------------------------------------------------------------------
+ABSENT
+
+data/captain.md
+--------------------------------------------------------------------------------
+not reprinted in a context re-emit; read /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.OoN3nW/data/captain.md before work it governs
+
+data/captain-shared.md (shared, main-authoritative, read-only in secondmate homes)
+--------------------------------------------------------------------------------
+ABSENT
+
+data/learnings.md
+--------------------------------------------------------------------------------
+not reprinted in a context re-emit; read /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.OoN3nW/data/learnings.md before work it governs
+PR following is enabled: for follow or unfollow requests, read {run-worktree}/docs/configuration.md (Explicit PR follows).
+
+================================================================================
+NEXT STEP
+================================================================================
+This session did not acquire the fleet lock. Stay read-only: do not arm,
+drain, spawn, steer, merge, or repair fleet state from here. Only a session
+with verified fleet-lock ownership may perform mutable follow-up.
+
+The digest above is complete for this session start. The READ-ONCE CONTRACT
+section near the top of it governs what may still be read from disk.
+exit=0
