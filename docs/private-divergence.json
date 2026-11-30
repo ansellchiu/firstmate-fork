@@ -36,7 +36,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "427056c4181c41074ad24f051f79919330df0fa5"
+      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
     },
     {
       "id": "automic-vault-injection",
@@ -66,7 +66,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "427056c4181c41074ad24f051f79919330df0fa5"
+      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
     },
     {
       "id": "token-spend-view",
@@ -253,7 +253,8 @@
         "bin/fm-upstream-guard-lib.sh",
         "bin/fm-pr-merge.sh",
         "tests/fm-pr-merge.test.sh",
-        ".github/workflows/ci.yml"
+        ".github/workflows/ci.yml",
+        "CONTRIBUTING.md"
       ],
       "intent": "This home has a private origin and a fetch-only public upstream, so \"origin is current\" never means \"we carry everything public upstream published\"; every self-update checks upstream first and reconciles genuinely new public commits through an isolated branch and a private pull request. A pull request that carries public upstream commits must land as a merge commit; the merge script refuses any other method, and the check reports a squashed reconciliation as an ancestry gap with a content-free repair.",
       "provenance": {
@@ -263,7 +264,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "427056c4181c41074ad24f051f79919330df0fa5"
+      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
     },
     {
       "id": "stale-repeat-suppression",
@@ -700,7 +701,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "427056c4181c41074ad24f051f79919330df0fa5"
+      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
     },
     {
       "id": "autoarm-actionable-rewake",
@@ -1041,7 +1042,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "4869cf58e36b4fe9113cc3684648ed4e9fb4d0dc"
+      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
     },
     {
       "id": "pi-deferred-close-test-removal",
@@ -1097,7 +1098,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "427056c4181c41074ad24f051f79919330df0fa5"
+      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
     },
     {
       "id": "treehouse-ci-lease-pin",
@@ -1204,7 +1205,7 @@
         "docs/sessionstart-nudge.md",
         "docs/configuration.md"
       ],
-      "intent": "The session-start digest stays bounded: every bulk section except the wake queue and supervision block has a byte ceiling with an `N more omitted - <command>` pointer, OPEN DECISIONS names every key its cap omits, per-task meta renders as a compact identity line, orphan status logs are counted rather than printed, and a DIGEST OVERSIZE banner marks a digest past 64 KB. The digest also leads with a budgeted FIRST CONTEXT block copied from the captain identity and communication-preference sections (54605f87).",
+      "intent": "The session-start digest stays bounded: every bulk section except the wake queue and supervision block has a byte ceiling with an `N more omitted - <command>` pointer, OPEN DECISIONS names every key its cap omits, per-task meta renders as a compact identity line, orphan status logs are counted rather than printed, and a DIGEST OVERSIZE banner marks a digest past 64 KB. The digest also leads with a budgeted FIRST CONTEXT block copied from the captain identity and communication-preference sections (54605f87). Upstream's compact context re-emit is layered onto these budgeted printers rather than replacing them: a re-emit keeps FIRST CONTEXT, the lock, wake queue, away posture, network checks, extension contributions, and the orphan count inline, prints only each task's endpoint, and replaces the backlog, task identity and status tails, and CONTEXT files with one-line pointers; there FIRST CONTEXT's saved-output instruction says to read through the WAKE QUEUE section rather than the whole saved file, matching upstream's RE-EMIT CUE.",
       "provenance": {
         "commits": [
           "ce05defb",
@@ -1213,7 +1214,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "427056c4181c41074ad24f051f79919330df0fa5"
+      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
     },
     {
       "id": "wake-ack-lock-bound",
@@ -1332,7 +1333,7 @@
         "tests/fm-ci-workflow.test.sh",
         "docs/fm-test-portable-shards.md"
       ],
-      "intent": "Lint partitions and portable serial shards run under a 45-minute extended timeout tier instead of upstream's 30-minute cap, because on this fork's runners Lint 2 took 33.5 minutes and portable serial 2 took 31.5 minutes, so the normal cap would cancel healthy jobs.",
+      "intent": "Lint partitions and portable serial shards run under a 45-minute extended timeout tier instead of upstream's 30-minute normal tier, because on this fork's runners Lint 2 took 33.5 minutes and portable serial 2 took 31.5 minutes under the earlier two-partition, twelve-shard layout, so the normal cap would cancel healthy jobs. Upstream has since repacked CI to four lint partitions (changed files only on pull requests) and fifteen-minute serial shards, which should bring these lanes well under 30 minutes, but no fork timing artifact under that packing exists yet; the tier is retained until fork timings show the lanes healthy within the normal tier, and upstream's timecap regression is adjusted to assert the extended value.",
       "provenance": {
         "commits": [
           "347a95da"
@@ -1340,7 +1341,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "427056c4181c41074ad24f051f79919330df0fa5"
+      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
     },
     {
       "id": "ci-pi-package-pin",
@@ -1348,7 +1349,7 @@
       "paths": [
         ".github/workflows/ci.yml"
       ],
-      "intent": "CI installs the Pi package at a pinned version and retries the install on registry errors, so a fresh Pi release or a transient npm failure cannot turn the fork CI red.",
+      "intent": "CI installs the Pi package at a pinned version and retries the install on registry errors, so a fresh Pi release or a transient npm failure cannot turn the fork CI red. The pin and retry cover every Pi install step, including the one upstream added to portable parallel shard 2.",
       "provenance": {
         "commits": [
           "24442505"
@@ -1356,7 +1357,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "4869cf58e36b4fe9113cc3684648ed4e9fb4d0dc"
+      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
     },
     {
       "id": "loaded-runner-test-waits",
@@ -1591,9 +1592,12 @@
       "paths": [
         "bin/fm-test-run.sh",
         ".github/workflows/ci.yml",
-        "docs/fm-test-portable-shards.md"
+        "docs/fm-test-portable-shards.md",
+        "tests/fm-test-ci-timings.tsv",
+        "tests/fm-ci-workflow.test.sh",
+        "CONTRIBUTING.md"
       ],
-      "intent": "Retain twelve portable serial shards for the merged fork-plus-upstream suite: bin/fm-test-run.sh --check-coverage with eleven shards reported serial_max_ms 1208458 against the 1200000 ms serial budget (red), while twelve shards reported ok with serial_max_ms 1107753. This is a CI-capacity change, not a behaviour change.",
+      "intent": "Run one more portable serial shard than public upstream for the merged fork-plus-upstream suite. Upstream now packs serial shards from tests/fm-test-ci-timings.tsv to a 900000 ms target with nineteen shards; the fork appends rows for its fork-only scripts (carried from the fork's earlier hint list) to that file, and with them bin/fm-test-run.sh --check-coverage refuses nineteen shards (every multi-script shard packs about 904250 ms) and reports ok with twenty (serial_max_ms 940120, the singleton remote-secondmate lifecycle shard). The CI matrix, the timecap regression, and CONTRIBUTING.md's required-check list follow the twenty-shard count. This is a CI-capacity change, not a behaviour change.",
       "provenance": {
         "commits": [
           "027c16b9"
@@ -1601,7 +1605,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "427056c4181c41074ad24f051f79919330df0fa5"
+      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
     }
   ]
 }
