@@ -250,9 +250,10 @@
 #             same-session Claude id as its own, so the re-emit proceeds, while
 #             a lock another live session took meanwhile still produces the
 #             ordinary read-only path. A re-emit keeps the lock, wake queue,
-#             away posture, network checks, and extension contributions inline,
+#             away posture, network checks, and extension diagnostics inline,
 #             and prints each bulky section - the supervision block, backlog,
-#             task identity and status tails, and CONTEXT files - as a one-line
+#             task identity and status tails, extension contributions, and CONTEXT
+#             files - as a one-line
 #             pointer to its file or command, so it fits under a harness's hook
 #             output cap (Claude: 10,000 characters) instead of spilling to a
 #             saved file whose whole read would spend the room the compaction
@@ -1352,11 +1353,10 @@ stage read-once
 section "READ-ONCE CONTRACT"
 if [ "$REEMIT" -eq 1 ]; then
   cat <<'EOF'
-This context re-emit prints the lock, wake queue, away posture, network checks,
-and extension contributions in full, and every other bulky section below as a
-one-line pointer to its file. Read a pointed file only when this turn needs
-that section, never all of them at once, and do NOT bulk-read data/backlog.md
-or state/*.status.
+Lock, wake queue, away posture, network checks, and extension diagnostics are
+inline. Bulky sections, including extension contributions, have one-line file
+or command pointers. Follow pointers only as needed, never all at once.
+Do NOT bulk-read data/backlog.md or state/*.status.
 If a STARTUP TRUNCATED banner names a stage, that stage never ran: reconcile it.
 EOF
 else
@@ -1474,8 +1474,14 @@ if [ -n "$EXT_HOOK_ROWS" ]; then
       printf '%s\n' "$FM_EXT_HOOK_DIAG"
     fi
     if [ -n "$FM_EXT_HOOK_BODY" ]; then
-      subsection "$FM_EXT_HOOK_TITLE"
-      printf '%s\n' "$FM_EXT_HOOK_BODY"
+      if [ "$REEMIT" -eq 1 ]; then
+        ext_dir=$(dirname "$(dirname "$ext_path")")
+        printf '%s: cd %q && env FM_HOME=%q FM_ROOT=%q FM_EXT_NAME=%q FM_EXT_DIR="$PWD" FM_EXT_PHASE=digest %q\n' \
+          "$ext_name" "$ext_dir" "$FM_HOME" "$FM_ROOT" "$ext_name" "./${ext_path#"$ext_dir"/}"
+      else
+        subsection "$FM_EXT_HOOK_TITLE"
+        printf '%s\n' "$FM_EXT_HOOK_BODY"
+      fi
     fi
   done <<EXT_HOOK_ROWS_EOF
 $EXT_HOOK_ROWS

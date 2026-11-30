@@ -3034,7 +3034,7 @@ EOF
 # --- context re-emit (--reemit) ----------------------------------------------
 
 test_reemit_fits_the_hook_output_cap_and_points_to_bulky_sections() {
-  local rec root home fakebin reemit normal head2k label i id
+  local rec root home fakebin reemit normal head2k label i id pkg body pointer printed
   rec=$(new_world reemit-cap)
   IFS='|' read -r root home fakebin <<FIXTURE
 $rec
@@ -3058,7 +3058,23 @@ FIXTURE
   done
   append_wake "$home/state" signal task-001 "done: queued before the re-emit" || fail "seed wake failed"
 
+  for id in cap-one cap-two; do
+    pkg=$(install_ext_into_world "$home" "$root" "$id")
+    cat > "$pkg/hooks/session-start" <<'SH'
+#!/usr/bin/env bash
+[ "$FM_EXT_PHASE" = digest ] && [ -d "$FM_HOME/state" ] && [ -d "$FM_ROOT" ] \
+  && [ -f "$FM_EXT_DIR/ext.json" ] || exit 9
+awk -v name="$FM_EXT_NAME" 'BEGIN { printf "%s:", name; for (i = 0; i < 3880; i++) printf "x"; printf ":end\n" }'
+SH
+  done
+  pkg=$(install_ext_into_world "$home" "$root" broken-ext)
+  fm_ext_fixture_hook_failing "$pkg" 3
+
   normal=$(FM_FAKE_HARNESS_PID=$$ run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+  for id in cap-one cap-two; do
+    body=$(awk -v name="$id" 'BEGIN { printf "%s:", name; for (i = 0; i < 3880; i++) printf "x"; printf ":end" }')
+    assert_contains "$normal" "$body" "normal start omitted the full near-cap contribution from $id"
+  done
   assert_not_contains "$normal" "RE-EMIT CUE" "a normal start printed the re-emit cue"
   assert_contains "$normal" "preference line 0399" "a normal start stopped printing captain preferences in full"
   [ "${#normal}" -gt 10000 ] || fail "the fixture did not make a full digest exceed the hook output cap"
@@ -3067,6 +3083,16 @@ FIXTURE
     env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
     "$SESSION_START" --reemit)
   [ "${#reemit}" -lt 10000 ] || fail "the re-emit is ${#reemit} characters, over the 10000-character hook output cap"
+  for id in cap-one cap-two; do
+    body=$(awk -v name="$id" 'BEGIN { printf "%s:", name; for (i = 0; i < 3880; i++) printf "x"; printf ":end" }')
+    assert_not_contains "$reemit" "$body" "re-emit inlined the near-cap contribution from $id"
+    pointer=$(printf '%s\n' "$reemit" | sed -n "s/^$id: //p")
+    [ -n "$pointer" ] || fail "re-emit omitted the command pointer for $id"
+    printed=$(bash -c "$pointer") || fail "the $id pointer command failed"
+    [ "$printed" = "$body" ] || fail "the $id pointer did not print its full contribution"
+  done
+  assert_contains "$reemit" "EXT_HOOK: broken-ext session-start failed (exit 3" \
+    "re-emit omitted the failed extension diagnostic"
   head2k=$(printf '%s' "$reemit" | head -c 2000)
   assert_contains "$head2k" "RE-EMIT CUE" "the re-emit cue is not inside the first 2000 characters"
   assert_not_contains "$reemit" "read that whole file" "the re-emit cue still asks for the whole saved output"
