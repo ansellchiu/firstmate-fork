@@ -1057,6 +1057,87 @@ EOF
   pass "Pi dispatcher flags a fleet-wide heartbeat offer as branch-eligible"
 }
 
+# A close whose stdout is a carried batch summary followed by the real stale
+# trigger must deliver the stale reason, not the batch prefix, and the offer
+# must classify as the stale trigger (not a heartbeat) so it stays branch-eligible.
+test_pi_batch_summary_prefix_does_not_replace_stale_reason() {
+  local repo home plugin log stop out status
+  repo="$TMP_ROOT/pi-batch-prefix-root"
+  home="$TMP_ROOT/pi-batch-prefix-home"
+  log="$TMP_ROOT/pi-batch-prefix.log"
+  stop="$TMP_ROOT/pi-batch-prefix.stop"
+  mkdir -p "$repo/bin" "$home/state" "$home/config" "$home/projects/approved"
+  install_pi_watch_extension_fixture "$repo"
+  plugin="$repo/.pi/extensions/fm-primary-pi-watch.ts"
+  printf 'project=%s/projects/approved\nwindow=fm-a\n' "$home" > "$home/state/task-a.meta"
+  cat > "$repo/bin/fm-watch-arm.sh" <<'SH'
+#!/usr/bin/env bash
+if [ "${1:-}" = --handling-delivered ]; then exit 0; fi
+printf 'arm=%s\n' "$$" >> "${FM_ARM_LOG:?}"
+count=$(grep -c '^arm=' "$FM_ARM_LOG")
+if [ "$count" -eq 1 ]; then
+  printf 'watcher: started pid=%s (beacon fresh)\n' "$$"
+  printf 'heartbeat: batched routine activity: 5 event(s) over 14s, no captain-relevant event among them\nstale: fm-a (idle 271s, possible wedge)\n'
+  exit 0
+fi
+printf 'watcher: started pid=%s (beacon fresh) recovery-generation=fixture-generation\n' "$$"
+trap 'exit 0' TERM INT
+while [ ! -e "$FM_STOP_FILE" ] && [ -e "$0" ]; do sleep 0.02; done
+SH
+  chmod +x "$repo/bin/fm-watch-arm.sh"
+  out=$(PLUGIN="$plugin" FM_HOME="$home" FM_ROOT_OVERRIDE="$repo" FM_ARM_LOG="$log" FM_STOP_FILE="$stop" node --input-type=module 2>&1 <<'EOF'
+import { writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+const offers = [];
+const handlers = new Map();
+const bus = {
+  on(channel, handler) {
+    handlers.set(channel, [...(handlers.get(channel) ?? []), handler]);
+    return () => {};
+  },
+  emit(channel, data) {
+    for (const handler of handlers.get(channel) ?? []) handler(data);
+  },
+};
+bus.on("fm-branch-supervision:dispatch", (offer) => {
+  offers.push({ message: offer.message, heartbeat: offer.heartbeat, eligible: offer.eligible });
+  offer.accept();
+});
+let tool = null;
+const pi = {
+  on() {},
+  events: bus,
+  registerCommand() {},
+  registerTool(candidate) {
+    if (candidate.name === "fm_watch_arm_pi") tool = candidate;
+  },
+  sendUserMessage: async () => {},
+};
+writeFileSync(`${process.env.FM_HOME}/state/.lock`, `${process.pid}\n`);
+writeFileSync(`${process.env.FM_HOME}/state/.wake-queue`, "1\t1\tstale\tfm-a\tstale: fm-a (idle 271s, possible wedge)\n");
+const mod = await import(pathToFileURL(process.env.PLUGIN).href);
+mod.default(pi);
+await tool.execute("tool-call-batch-prefix", {}, undefined, undefined, {});
+for (const end = performance.now() + Number(process.env.FM_PI_TEST_WAIT_MS); offers.length === 0 && performance.now() < end;) {
+  await new Promise((resolve) => setTimeout(resolve, 10));
+}
+if (offers.length !== 1) throw new Error(`expected one branch offer, got ${offers.length}`);
+if (offers[0].message !== "stale: fm-a (idle 271s, possible wedge)") {
+  throw new Error(`the batch prefix replaced the real stale reason: ${offers[0].message}`);
+}
+if (offers[0].heartbeat === true) throw new Error(`a stale trigger was classified as a heartbeat: ${JSON.stringify(offers[0])}`);
+if (offers[0].eligible !== true) throw new Error(`the stale offer was not branch-eligible: ${JSON.stringify(offers[0])}`);
+writeFileSync(process.env.FM_STOP_FILE, "stop\n");
+process.exit(0);
+EOF
+  )
+  status=$?
+  expect_code 0 "$status" "a batch summary ahead of a stale line must deliver the stale reason: $out"
+  [ -z "$out" ] || fail "Pi batch-prefix test printed output: $out"
+  pass "Pi delivers the real stale reason instead of a carried batch summary"
+}
+
 test_pi_heartbeat_is_not_ridden_into_main_by_a_co_present_check() {
   local repo home plugin log stop out status
   repo="$TMP_ROOT/pi-heartbeat-mixed-queue-root"
@@ -6472,6 +6553,7 @@ test_pi_successor_exit_with_held_pipe_schedules_retry
 test_pi_actionable_line_draining_after_exit_stays_actionable
 test_pi_branch_offer_owns_actionable_wake
 test_pi_branch_offer_flags_heartbeat
+test_pi_batch_summary_prefix_does_not_replace_stale_reason
 test_pi_heartbeat_is_not_ridden_into_main_by_a_co_present_check
 test_pi_main_only_check_classes_stay_on_main
 test_pi_captain_held_signal_stays_on_main
