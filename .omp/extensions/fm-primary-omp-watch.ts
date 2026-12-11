@@ -249,7 +249,10 @@ function markLoaded(): void {
 
 function actionableLine(output: string): string {
   const lines = output.split(/\r?\n/);
-  return lines.find((line) => /^(signal:|stale:|check:|heartbeat($|:))/.test(line)) || "";
+  // A carried batch summary rides ahead of the real trigger, so the last
+  // matching line is the reason that actually fired.
+  const matches = lines.filter((line) => /^(signal:|stale:|check:|heartbeat($|:))/.test(line));
+  return matches.length > 0 ? matches[matches.length - 1] : "";
 }
 
 function completedActionableLine(output: string): string {
