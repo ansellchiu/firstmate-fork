@@ -1598,7 +1598,7 @@
         "tests/fm-ci-workflow.test.sh",
         "CONTRIBUTING.md"
       ],
-      "intent": "Run one more portable serial shard than public upstream for the merged fork-plus-upstream suite. Upstream now packs serial shards from tests/fm-test-ci-timings.tsv to a 900000 ms target with nineteen shards; the fork appends rows for its fork-only scripts (carried from the fork's earlier hint list) to that file, and with them bin/fm-test-run.sh --check-coverage refuses nineteen shards (every multi-script shard packs about 904250 ms) and reports ok with twenty (serial_max_ms 940120, the singleton remote-secondmate lifecycle shard). The CI matrix, the timecap regression, and CONTRIBUTING.md's required-check list follow the twenty-shard count. This is a CI-capacity change, not a behaviour change.",
+      "intent": "Run one more portable serial shard than public upstream for the merged fork-plus-upstream suite. Upstream now packs serial shards from tests/fm-test-ci-timings.tsv to a 900000 ms target with nineteen shards; the fork appends rows for its fork-only scripts (carried from the fork's earlier hint list) to that file, and with them bin/fm-test-run.sh --check-coverage refuses nineteen shards (every multi-script shard packs about 904250 ms) and reports ok with twenty (serial_max_ms 959433, the singleton remote-secondmate lifecycle shard). The CI matrix, the timecap regression, and CONTRIBUTING.md's required-check list follow the twenty-shard count. This is a CI-capacity change, not a behaviour change.",
       "provenance": {
         "commits": [
           "027c16b9"
