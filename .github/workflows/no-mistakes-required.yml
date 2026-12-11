@@ -3,7 +3,12 @@ run-name: "PR #${{ github.event.pull_request.number }} body compliance - ${{ git
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    # No synchronize: the pipeline pushes the head first and rewrites the body
+    # attestation afterwards, so a synchronize run always judges the old body
+    # against the new head and leaves a permanently red twin of the passing
+    # edited run. The attestation is re-bound by the edited event, and a head
+    # with no run yet leaves the required check missing, which blocks merge.
+    types: [opened, edited, reopened]
     branches:
       - main
 
