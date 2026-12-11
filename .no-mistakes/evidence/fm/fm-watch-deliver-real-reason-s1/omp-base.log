@@ -1,0 +1,3 @@
+delivered follow-ups: 1
+DELIVERED: "⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: heartbeat: batched routine activity: 5 event(s) over 14s, no captain-relevant event among them\n\nRun bin/fm-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned."
+RESULT: FAIL - wake reason is not the stale trigger

@@ -1,0 +1,31 @@
+ $ bin/fm-crew-state.sh fm-a 2>&1; echo ---; ls state/ data/ 2>/dev/null
+ state: unknown · source: none · no metadata for fm-a
+ ---
+ Command exited with code 1
+ Took 0.5s
+ Thinking...
+ $ ls -la; echo ---; ls bin | head -50; echo ---; env | grep -i '^PI_\|FM_' | head
+ ... (84 earlier lines, ctrl+o to expand)
+ PI_PROVIDER=alibaba-plan
+ FM_HOME=/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.uXzjs0
+ PI_SESSION_ID=01a265f5-f071-71ab-88d9-dd3f762e87f2
+ PI_MANAGED_INSTALL_ROOT=~/.local/bin/../../.pi/agent/install
+ PI_REASONING_LEVEL=medium
+ Took 0.0s
+ Thinking...
+ $ FM="$FM_HOME"; ls -la "$FM"; echo ---; ls "$FM/state" 2>/dev/null; echo ---; ls "$FM/data" 2>/dev/null; echo ---; cat "$FM/state/fm-a.status" 2>/dev/null; cat "$FM/data/fm-a.md" 2>/dev/null | head
+ -40
+ ... (10 earlier lines, ctrl+o to expand)
+ drwxr-xr-x@    9 achiu  staff    288 Dec 12 00:36 state
+ drwxr-xr-x@    3 achiu  staff     96 Dec 12 00:35 tmux
+ ---
+ ---
+ ---
+ Took 0.0s
+ Operation aborted
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[alibaba] Plan catalog fetch failed (HTTP 503); using cached models (16, 1m old).
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.uXzjs0/checkout
+↑27 ↓415 R77k W28k 2.8%/1.0M (auto)                                                                                                                                    (alibaba-plan) qwen4-max • medium
+think:medium

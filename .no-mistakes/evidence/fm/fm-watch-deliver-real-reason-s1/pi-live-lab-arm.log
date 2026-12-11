@@ -1,0 +1,3 @@
+# lab arm stub invocations
+arm=23164 --restart
+arm=27912 --restart

@@ -1,0 +1,3 @@
+delivered follow-ups: 1
+DELIVERED: "⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: stale: fm-a (idle 271s, possible wedge)\n\nRun bin/fm-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned."
+RESULT: PASS - wake reason is the stale trigger

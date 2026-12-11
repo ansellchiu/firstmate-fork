@@ -1,0 +1,16 @@
+# Verbatim `tmux -L fm-lab capture-pane -p -t primary` output (blank lines stripped), ~10s after
+# selecting "Trust (this session only)" in a real `pi` 1.8.0 primary started on the lab's private
+# tmux socket with FM_HOME=<disposable fm-lab home>, cwd = git-archive of commit 0d0a8387 whose
+# bin/fm-watch-arm.sh was replaced by a lab stub that closes its first cycle with:
+#   heartbeat: batched routine activity: 5 event(s) over 14s, no captain-relevant event among them
+#   stale: fm-a (idle 271s, possible wedge)
+# The tracked .pi/extensions/fm-primary-pi-watch.ts armed on session_start and delivered this wake:
+ ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: stale: fm-a (idle 271s, possible wedge)
+ Run bin/fm-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned.
+────────────────────────────────────────────────────────────────────────────────
+ Thinking...
+ $ bin/fm-wake-drain.sh
+ (no output)
+ Took 1.6s
+ Thinking...
+── ⠇ Working (medium effort)...
