@@ -1615,7 +1615,7 @@ A name listed there without a valid installation makes `bin/fm-ext.sh status` re
 `bin/fm-ext.sh status` also reports each extension's estimated context cost and their aggregate, using the same `ceil(UTF-8 bytes / 3)` estimate as the startup memory budget above.
 Extension output is not part of that budget's governed surface, so the aggregate is reported rather than enforced.
 
-An installed extension can also wrap the launch of every verified worker this home spawns.
+An installed extension can also wrap the launch of every verified worker this home spawns, except abacusai, whose launch template does not yet carry the wrapper placeholder and so launches unwrapped.
 The `launch-wrap` hook kind composes each contributing wrapper in extension-name order immediately in front of the agent binary, after Firstmate's own environment assignments, and a home with no wrapper or an opted-out one renders launch lines byte-identical to the unwrapped templates.
 A registered wrapper that cannot produce its prefix refuses the spawn before any task state is created, because launching a worker without the configured wrapper is the silent failure the seam exists to prevent; a hook's optional preflight is advisory and never blocks.
 `bin/fm-ext.sh`'s header owns the full hook contract, and install refuses a second launch-wrap extension unless `--allow-multiple-launch-wrap` is passed, because wrapper composition requires each wrapper to exec its argument with the environment intact.
