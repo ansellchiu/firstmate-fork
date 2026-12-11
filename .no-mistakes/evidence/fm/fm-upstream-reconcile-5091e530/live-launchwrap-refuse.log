@@ -1,0 +1,21 @@
+LAB=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.zo7vBJ
+/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.zo7vBJ
+--- install extension
+installed: wrap-ext 1.0.0 in /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.zo7vBJ (package /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.zo7vBJ/exts/wrap-ext)
+note: the skill becomes invocable at the next skill-registry scan, not necessarily this turn
+install rc=0
+--- start lab tmux server and run fm-spawn.sh inside it
+--- spawn output
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.zo7vBJ
+error: launch-wrap: extension 'wrap-ext''s launch-wrap hook failed (exit 3): lab: wrapper credentials unavailable; the spawn refuses rather than launch without the configured wrapper
+rc=1
+--- lab tmux windows/panes
+tmux cmd=sleep path={run-worktree}
+--- wrapper marker (written by the extension wrapper when the pane launched)
+NO MARKER
+--- process tree of the wrapped pane
+--- crewmate pane capture
+--- task state after refusal
+no labwrap2 state files
+/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.zo7vBJ/treehouse:
+--- teardown

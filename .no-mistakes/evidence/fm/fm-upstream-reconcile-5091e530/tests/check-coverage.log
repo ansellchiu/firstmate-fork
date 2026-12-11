@@ -1,0 +1,2 @@
+FM_TEST_COVERAGE ok total=364 parallel=27 parallel_max_ms=1387786 parallel_imbalance_ms=220 parallel_unhinted=0 serial=321 serial_shards=20 serial_unhinted=3 serial_max_ms=959433 serial_budget_ms=900000 herdr=16
+exit=0

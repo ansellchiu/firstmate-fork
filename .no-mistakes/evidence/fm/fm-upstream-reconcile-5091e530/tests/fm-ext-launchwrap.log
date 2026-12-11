@@ -1,0 +1,39 @@
+ok - a home with no launch-wrap extension resolves to an empty prefix and no warning
+ok - a valid wrapper contributes its stdout as the prefix
+ok - two wrappers compose in extension-name order, first-ordered outermost
+ok - an installed-but-opted-out hook contributes nothing and costs nothing
+ok - a failing hook refuses the spawn naming the extension, exit code, and first stderr line
+ok - a hanging hook is killed at the bound and refuses the spawn
+ok - a hook whose configuration is malformed refuses with the hook's own diagnostic
+ok - multi-line prefix output refuses rather than corrupting the launch line
+ok - a prefix without its trailing space refuses rather than fusing with the binary
+ok - an oversized prefix refuses and reports the hook's real size, not the read bound
+ok - a first line of exactly the cap followed by more output refuses instead of being truncated
+ok - a registered hook that cannot run refuses by name, not silently
+ok - a launch-wrap extension whose install record is unreadable refuses the spawn
+ok - an extension that registers no launch-wrap hook cannot block a spawn with a corrupt receipt
+ok - a deleted install record beside a launch-wrap registration refuses the spawn
+ok - a deleted install record for a non-wrapper cannot block a spawn
+ok - enumeration backfills a missing registration record so a lost receipt still fails closed
+ok - uninstall --force clears an unreadable install record and restores the home
+ok - a home reached through a symlink resolves its wrapper instead of refusing every spawn
+ok - a refusal names a recovery command that runs even when the home is reached through a symlink
+ok - a home-path precondition warns and proceeds unwrapped rather than refusing
+ok - a failing preflight warns and the spawn proceeds, because the postcondition owns liveness
+ok - an opted-out launch runs no preflight
+ok - the hook receives the spawn's facts: task id, kind, harness, worktree, extension name
+ok - install refuses a second launch-wrap extension without --allow-multiple-launch-wrap
+ok - reinstalling a launch-wrap extension reports already-installed, not the composition gate
+ok - update runs the same composition gate install does
+ok - the composition gate leaves the other extension's links intact through update
+ok - the composition gate does not count the extension being updated against itself
+ok - updating an already-acknowledged multi-wrapper home does not re-demand the flag
+ok - a home with no extension spawns and delivers the unwrapped launch line
+ok - an installed-but-opted-out extension leaves the delivered launch line byte-identical
+ok - a contributing wrapper is spliced immediately before the binary, arguments intact
+ok - a failing wrapper refuses before any task state exists: no window, no record, no launch
+ok - a raw launch command bypasses the seam by construction
+ok - credential composition carries key names only; the value never enters the seam
+ok - a secondmate relaunch hands the hook the home the worker runs in
+ok - the worker-launch wrapper seam behaves
+exit=0

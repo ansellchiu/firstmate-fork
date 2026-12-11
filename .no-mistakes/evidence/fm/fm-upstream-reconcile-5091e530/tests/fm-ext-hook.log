@@ -1,0 +1,14 @@
+ok - a healthy hook contributes a titled body and no diagnostic
+ok - a hook that deliberately contributes nothing prints no section and no diagnostic
+ok - a failing hook yields a typed diagnostic and its partial body is discarded
+ok - a hanging hook is killed at the bound instead of wedging the caller
+ok - the bound terminates the hook's whole process group, leaving no orphan
+ok - an oversized contribution is truncated at the cap with a visible marker
+ok - a registered hook that cannot run is reported rather than silently skipped
+ok - an unreadable install record is reported without asserting which hooks it registers
+ok - a repeated identical failure reports one line with a rising repeat count
+ok - a recovered hook clears the repeat count so a later failure reports afresh
+ok - control characters in hook stderr cannot forge a digest line
+ok - the timeout and byte cap are declared once and reported by fm-ext.sh status
+ALL TESTS PASSED
+exit=0
