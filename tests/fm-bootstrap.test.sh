@@ -1663,7 +1663,9 @@ unsupported opencode effort is flagged^{"rules":[{"when":"opencode work","use":{
 kimi model profile is accepted^{"rules":[{"when":"kimi work","use":{"harness":"kimi","model":"kimi-code/k3"}}]}^empty^
 unsupported kimi effort is flagged^{"rules":[{"when":"kimi work","use":{"harness":"kimi","model":"kimi-code/k3","effort":"high"}}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - invalid effort: kimi:high
 cursor model profile is accepted^{"rules":[{"when":"cursor work","use":{"harness":"cursor","model":"cursor-grok-4.5-high"}}]}^empty^
-unsupported cursor effort is flagged^{"rules":[{"when":"cursor work","use":{"harness":"cursor","model":"cursor-grok-4.5-high","effort":"high"}}]}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - invalid effort: cursor:high
+cursor effort arrays are accepted^{"rules":[{"when":"cursor work","use":[{"harness":"cursor","effort":"low"},{"harness":"cursor","effort":"medium"}]}],"default":[{"harness":"cursor","effort":"high"},{"harness":"cursor","effort":"xhigh"}]}^empty^
+cursor effort is accepted^{"rules":[{"when":"cursor work","use":{"harness":"cursor","model":"cursor-grok-4.5-high","effort":"high"}}]}^empty^
+unsupported cursor max effort is flagged^{"default":{"harness":"cursor","effort":"max"}}^exact^CREW_DISPATCH: invalid config/crew-dispatch.json - invalid effort: cursor:max
 agy model profile is accepted^{"rules":[{"when":"gemini work","use":{"harness":"agy","model":"gemini-3.7-flash-medium"}}]}^empty^
 agy model and effort together are accepted^{"rules":[{"when":"gemini work","use":{"harness":"agy","model":"gemini-3.7-flash-medium","effort":"medium"}}]}^empty^
 array use with quota-balanced is accepted^{"rules":[{"when":"big feature","use":[{"harness":"claude","model":"claude-sonnet-5","effort":"high"},{"harness":"codex","model":"gpt-5.5","effort":"high"}],"select":"quota-balanced"}]}^empty^

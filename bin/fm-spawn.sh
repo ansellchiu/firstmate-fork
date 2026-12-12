@@ -1423,6 +1423,16 @@ else
   fi
 fi
 
+cursor_effort_validate() {
+  case "$1" in
+  '' | - | default | low | medium | high | xhigh) return 0 ;;
+  *)
+    echo "error: cursor rejects reasoning effort '$1'; '--reasoning-effort' accepts only low, medium, high, or xhigh. Choose one of those or omit the effort; it is never dropped silently." >&2
+    return 1
+    ;;
+  esac
+}
+
 spawn_remote_secondmate() {
   local id=$1 remote host root home harness positional model effort backend out rc meta tmp
   local remote_backend remote_target remote_harness remote_herdr_session registry_lock remote_lock remote_generation
@@ -1513,6 +1523,11 @@ spawn_remote_secondmate() {
     return 1
     ;;
   esac
+  if [ "$harness" = cursor ] && ! cursor_effort_validate "$effort"; then
+    fm_lock_release "$registry_lock" || true
+    fm_lock_release "$SPAWN_TASK_LOCK" || true
+    return 1
+  fi
   if [ "$effort" = ultra ] && ! "$SCRIPT_DIR/fm-harness.sh" validate-native-effort "$harness" "$model" "$effort"; then
     fm_lock_release "$registry_lock" || true
     fm_lock_release "$SPAWN_TASK_LOCK" || true
@@ -3612,6 +3627,9 @@ if [ "$KIND" = secondmate ] && [ -z "$ARG3" ]; then
   fi
 fi
 fm_backend_validate_harness "$BACKEND" "$HARNESS" || exit 1
+if [ "$HARNESS" = cursor ]; then
+  cursor_effort_validate "$EFFORT" || exit 1
+fi
 # Ultra is an explicit native capability, never a Pi thinking-level alias.
 # Validate the fully resolved profile before worktree or endpoint provisioning.
 if [ "$EFFORT" = ultra ]; then
@@ -4117,13 +4135,8 @@ effort_flag_for_harness() {
     # An unaccepted value therefore stops the spawn here, naming the value,
     # rather than being dropped so the worker silently runs at the binary's
     # default effort.
-    case "$effort" in
-    low | medium | high | xhigh) printf -- '--reasoning-effort %s ' "$(shell_quote "$effort")" ;;
-    *)
-      echo "error: cursor rejects reasoning effort '$effort'; '--reasoning-effort' accepts only low, medium, high, or xhigh. Choose one of those or omit the effort; it is never dropped silently." >&2
-      return 1
-      ;;
-    esac
+    cursor_effort_validate "$effort" || return 1
+    printf -- '--reasoning-effort %s ' "$(shell_quote "$effort")"
     ;;
   esac
 }

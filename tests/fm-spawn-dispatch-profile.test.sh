@@ -1133,17 +1133,50 @@ test_cursor_effort_is_conditional_and_refuses_unaccepted_values() {
       "cursor launch did not pass effort $level to the binary"
   done
 
-  # A value the binary rejects stops the spawn before launch and names the value.
-  id=profile-cursor-max-z6g
-  rec=$(make_spawn_case profile-cursor-max cursor "$id")
-  read_case_record "$rec"
-  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" \
-    --model cursor-grok-4.5-high --effort max)
-  status=$?
-  expect_code 1 "$status" "cursor spawn should refuse an effort the binary rejects"
-  assert_contains "$out" "cursor rejects reasoning effort 'max'" \
-    "cursor effort refusal did not name the value it tried"
-  [ ! -s "$LAUNCH_LOG" ] || fail "cursor effort refusal must happen before launch"
+  local route backlog_before
+  for route in ship secondmate remote; do
+    id=profile-cursor-max-$route-z6g
+    rec=$(make_spawn_case "profile-cursor-max-$route" cursor "$id")
+    read_case_record "$rec"
+    printf '%s\n' "- [ ] $id" > "$HOME_DIR/data/backlog.md"
+    backlog_before=$(cat "$HOME_DIR/data/backlog.md")
+    mv "$FAKEBIN_DIR/tmux" "$FAKEBIN_DIR/tmux-fixture"
+    cat > "$FAKEBIN_DIR/tmux" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${FM_FAKE_LAUNCH_LOG}.tmux"
+exec "${0%/*}/tmux-fixture" "$@"
+SH
+    chmod +x "$FAKEBIN_DIR/tmux"
+    case "$route" in
+    ship)
+      out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" \
+        --model cursor-grok-4.5-high --effort max)
+      status=$?
+      ;;
+    secondmate | remote)
+      printf '%s\n' 'cursor cursor-grok-4.5-high max' > "$HOME_DIR/config/secondmate-harness"
+      if [ "$route" = remote ]; then
+        printf '%s\n' "- $id - Remote worker (host: unreachable; root: $ROOT; home: $CASE_DIR/secondmate-home; scope: review; projects: ; added 2026-12-12)" > "$HOME_DIR/data/secondmates.md"
+        out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" --secondmate)
+      else
+        make_seeded_secondmate_home "$CASE_DIR/secondmate-home" "$id"
+        out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$CASE_DIR/secondmate-home" --secondmate)
+      fi
+      status=$?
+      ;;
+    esac
+    expect_code 1 "$status" "cursor $route spawn should refuse an effort the binary rejects: $out"
+    assert_contains "$out" "cursor rejects reasoning effort 'max'" \
+      "cursor $route effort refusal did not name the value it tried"
+    [ ! -s "$LAUNCH_LOG" ] || fail "cursor effort refusal must happen before launch"
+    [ ! -e "$HOME_DIR/state/$id.meta" ] || fail "cursor effort refusal published task metadata"
+    [ "$(cat "$HOME_DIR/data/backlog.md")" = "$backlog_before" ] || fail "cursor effort refusal changed the backlog"
+    if [ -f "$LAUNCH_LOG.tmux" ]; then
+      assert_not_contains "$(cat "$LAUNCH_LOG.tmux")" 'new-session' "cursor effort refusal opened a session"
+      assert_not_contains "$(cat "$LAUNCH_LOG.tmux")" 'new-window' "cursor effort refusal opened a window"
+      assert_not_contains "$(cat "$LAUNCH_LOG.tmux")" 'split-window' "cursor effort refusal opened a pane"
+    fi
+  done
   pass "cursor passes effort only when configured and refuses values the binary rejects"
 }
 
