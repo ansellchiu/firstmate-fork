@@ -1,0 +1,15 @@
+resolve: ~/.local/bin/cursor-agent rc=0
+verify cursor-agent rc=0
+verify agent rc=1
+verify grok rc=1
+--- list-models (first rows)
+You are logged in with cursor.com.
+
+Default model: grok-4.7
+
+Available models:
+  - default
+--- catalog has auto?
+first id=default
+catalog rc=0
+bogus rc=1

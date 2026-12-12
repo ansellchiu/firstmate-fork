@@ -1,0 +1,2 @@
+cursor-busy-pane: cursor busy=YES
+cursor-idle-pane: cursor busy=NO

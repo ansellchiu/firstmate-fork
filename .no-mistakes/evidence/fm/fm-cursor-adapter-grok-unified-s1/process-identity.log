@@ -1,0 +1,2 @@
+primary pane pid=50452 comm=~/.local/bin/cursor-agent argv0=~/.local/bin/cursor-agent -> CURSOR
+grokpane pane pid=22884 comm=~/.local/bin/grok argv0=~/.local/bin/grok -> not-cursor

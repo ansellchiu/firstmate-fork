@@ -1,0 +1,50 @@
+
+  /p/v/f/5/x/T/fm-lab.jRH79V/ws                                                                                                                                               29k / 256k │ [Dashboard]
+
+
+     ❯ Write a 600 word essay about tides, slowly and in full.                                                                                                                               1:11 PM
+
+
+     Tides are the regular rise and fall of the sea along the shore, and they are among the most reliable rhythms on Earth. Twice a day in most places, the water climbs the beach and       1:11 PM
+     then retreats, leaving a wet line of sand, seaweed, and shells. The motion looks local, as if the ocean were breathing in one bay, but the force that drives it is planetary. The
+     Moon and the Sun pull on the oceans, and the Earth turns beneath those pulls, so the bulge of water sweeps around the globe.
+
+     Gravity is the starting point. Every mass attracts every other mass. The Moon is much smaller than the Sun, yet it is far closer to Earth, so its pull on the oceans is the stronger
+     of the two. That pull is not the same everywhere. The side of Earth facing the Moon feels a slightly stronger attraction than the center of the planet, and the far side feels a
+     slightly weaker one. Water, being fluid, yields. On the near side it is drawn toward the Moon and piles up. On the far side the solid Earth is pulled away from the water a little
+     more than the water itself is pulled, so a second bulge forms there as well. Between those two high regions, the water is drawn down, and the sea stands lower. Those lower stretches
+     are the low tides.
+
+     Earth rotates once a day. A given coastline therefore passes through both bulges and both troughs. In the simplest picture that produces two high tides and two low tides in roughly
+     twenty-four hours. The interval is a little longer than twelve hours because the Moon is also moving in its orbit. By the time Earth has spun once, the Moon has shifted, and the
+     coast must turn a bit farther to catch up. The result is a tidal day of about twenty-four hours and fifty minutes, which is why high tide arrives later each calendar day.
+
+     The Sun adds a second, smaller pair of bulges. When the Sun, Moon, and Earth line up, at new moon and full moon, the solar and lunar bulges reinforce each other. High tides then run
+     higher and low tides run lower. These are spring tides, named for the sense of springing up, not for the season. When the Moon is at first or third quarter, it stands at a right
+     angle to the Sun as seen from Earth, and the two pulls partly cancel. The range shrinks. Those are neap tides. Over a month the shore therefore sees a slow waxing and waning of the
+     tidal range, nested inside the daily rise and fall.
+
+     Real coasts do not follow the textbook picture exactly. Continents block the free flow of water. The ocean is divided into basins, and each basin has its own depth, width, and
+     shape. A tidal wave, which is a long, shallow wave rather than a breaking surf wave, sloshes inside those basins and reflects off shelves and headlands. In some seas the two daily
+     highs are nearly equal. In others one high tide is much stronger than the next, a pattern called a mixed tide. A few places, including parts of the Gulf of Mexico, see only one high
+     and one low each day. Narrow inlets and funnel-shaped estuaries can amplify the range dramatically. The Bay of Fundy, between Nova Scotia and New Brunswick, is the famous case: the
+     incoming tide is squeezed and piled until the difference between high and low water can exceed fifteen meters.
+
+     Weather bends the tide as well. A strong onshore wind and low atmospheric pressure can hold water against the coast and raise the level above the predicted height, which is a storm
+     surge. Offshore wind and high pressure can suppress it. Tide tables, built from long records and from the known orbits of the Moon and Sun, still give a reliable forecast of the
+     astronomical tide, and mariners add the weather on top.
+
+     People have lived by this clock for as long as they have lived by the sea. Fishers time their nets to the flood. Harbors are dredged and docks are built with the range in mind.
+     Tidal flats feed shorebirds at low water and shelter young fish when the water returns. Modern barrages and turbines try to turn the same rise and fall into electricity, trading a
+     portion of the current for power while arguing over what that does to the estuary. The tide itself continues regardless. It is the ocean answering the Moon, the Sun, and the shape
+     of the basins it has to cross, on a schedule anyone with a table can read.
+
+     Worked for 24s
+
+
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │ ❯                                                                                                                                                                                                │
+  ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Grok 4.7 (high) · always-approve ─╯
+
+  Shift+Tab:mode  │  Ctrl+x:shortcuts                                                                                                                                                        [unified]
+
