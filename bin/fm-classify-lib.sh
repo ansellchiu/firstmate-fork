@@ -392,9 +392,12 @@ status_is_paused_or_captain_held() {  # <status-line>
 # including the stated default key a keyless decision shares - does not end the
 # pause. Only a resolved line for the pause's own phase key (the keyed
 # activity fold's key, where a keyless line is its own phase) retracts it, as
-# does any other later event. A captain-held line counts only while it is the
-# latest event. Bounded like last_status_line: only a tail window made wholly of
-# resolved events widens the read to the whole file.
+# does any other later event. When the newest resolved line is itself a ruling
+# whose answer opens with wait wording, it stands in as the paused: line it
+# records (see _fm_status_ruling_records_wait), unless an earlier pause on that
+# ruling's own key is the wait it answers. A captain-held line counts only while
+# it is the latest event. Bounded like last_status_line: only a tail window made
+# wholly of resolved events widens the read to the whole file.
 status_declared_wait_line() {  # <status-file>
   local f=$1 last verb resolve legacy_re
   last=$(last_status_line "$f")
