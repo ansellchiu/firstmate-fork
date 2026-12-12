@@ -1178,7 +1178,7 @@ A gate can therefore record an older posture than its clone has now, and the pip
 `bin/fm-nm-gate-check.sh <clone>` reads the clone's `no-mistakes` remote and prints one line per mismatch, each naming its remedy, exiting 1 when any is found.
 It checks the object format against the clone's, the gate's `origin` against the clone's `origin` (a trailing `.git` is ignored), the gate's managed `pre-receive` and `post-receive` hooks, and that the remote's path exists.
 A clone with no `no-mistakes` remote prints nothing and exits 0.
-`--all` prints one line for every repo registered in the no-mistakes state database, under `NM_HOME` when set, opening it read-only: `ok <path>`, the mismatch lines, or `skipped <path>: clone missing`, and exits 1 if any repo mismatches.
+`--all` prints one line for every repo registered in the no-mistakes state database, under `NM_HOME` when set, opening it read-only: `ok <path>`, the mismatch lines, or `skipped <path>: clone missing`, `skipped <path>: not a git repo`, or `skipped <path>: no gate remote` (a repo that was not checked is never `ok`, and a skip is not a mismatch), and exits 1 if any repo mismatches.
 The gate is always the side that is wrong, so no remedy changes a repo's history or delivery mode.
 The check never repairs anything.
 

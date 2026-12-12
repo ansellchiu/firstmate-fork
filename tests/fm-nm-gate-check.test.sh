@@ -154,6 +154,26 @@ test_all_walks_registered_clones_read_only() {
   pass "--all lists every registered repo without writing"
 }
 
+test_all_skips_repos_it_cannot_check() {
+  local nogate notgit db="$NM_HOME/state.sqlite"
+  nogate=$(make_pair skip-nogate sha256 sha1)
+  git -C "${nogate%%|*}" remote remove no-mistakes
+  notgit="$TMP_ROOT/skip-notgit"
+  mkdir -p "$notgit"
+  sqlite3 "$db" "CREATE TABLE repos (id TEXT PRIMARY KEY, working_path TEXT NOT NULL UNIQUE);
+    INSERT INTO repos VALUES ('a', '${nogate%%|*}'), ('b', '$notgit');"
+  run_check --all
+  expect_code 0 "$RC" "skipped repos must not count as a mismatch"
+  assert_contains "$OUT" "skipped ${nogate%%|*}: no gate remote" "a clone without a gate remote was not skipped"
+  assert_contains "$OUT" "skipped $notgit: not a git repo" "a non-git directory was not skipped"
+  case "$OUT" in *"ok "*) fail "an unchecked repo was reported ok: $OUT" ;; esac
+  run_check "${nogate%%|*}"
+  expect_code 0 "$RC" "single-clone mode must stay silent for a missing gate remote"
+  [ -z "$OUT" ] || fail "single-clone mode printed for a missing gate remote: $OUT"
+  rm -f "$db"
+  pass "--all skips unchecked repos instead of reporting ok"
+}
+
 test_all_reports_database_read_failures() {
   local db="$NM_HOME/state.sqlite"
   run_check --all
@@ -245,6 +265,7 @@ test_missing_hooks_are_reported_one_per_line
 test_gate_remote_to_missing_path_is_reported
 test_clone_without_gate_remote_is_out_of_scope
 test_all_walks_registered_clones_read_only
+test_all_skips_repos_it_cannot_check
 test_all_reports_database_read_failures
 test_database_home_resolution
 test_spawn_refuses_a_drifted_gate

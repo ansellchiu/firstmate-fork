@@ -24,9 +24,10 @@
 # --all walks the repos table of the no-mistakes state database (read-only, under
 # the home selected by fm_nm_state_db) and prints a line for every registered
 # repo: `ok <path>`, the path-prefixed mismatch lines, or `skipped <path>: clone
-# missing`. It exits 1 when any repo mismatches and 2 on a database read error.
-# The gate is the side that is
-# wrong; no remedy changes a repo's history or delivery mode.
+# missing`, `skipped <path>: not a git repo`, or `skipped <path>: no gate remote`
+# (never `ok` for a repo that was not checked). A skip is not a mismatch. It
+# exits 1 when any repo mismatches and 2 on a database read error. The gate is
+# the side that is wrong; no remedy changes a repo's history or delivery mode.
 set -u
 
 . "$(dirname "${BASH_SOURCE[0]}")/fm-nm-run-lib.sh"
@@ -116,6 +117,14 @@ fm_nm_gate_check_all() {
     [ -n "$working_path" ] || continue
     if [ ! -d "$working_path" ]; then
       printf 'skipped %s: clone missing\n' "$working_path"
+      continue
+    fi
+    if ! git -C "$working_path" rev-parse --git-dir >/dev/null 2>&1; then
+      printf 'skipped %s: not a git repo\n' "$working_path"
+      continue
+    fi
+    if [ -z "$(git -C "$working_path" remote get-url no-mistakes 2>/dev/null)" ]; then
+      printf 'skipped %s: no gate remote\n' "$working_path"
       continue
     fi
     if out=$(fm_nm_gate_check_clone "$working_path" "$working_path: "); then
