@@ -443,6 +443,12 @@ for (const label of ["Done:", "Otherwise:", "Why now:", "Why it matters:",
 }
 cases.push({detail: "Why this matters now:\n\nFound:\nEvidence: checked\n\nOption A:\n\nOption B:\nbody\n\nsecond paragraph\n\nRecommend:",
   boundary: true});
+for (const detail of [
+  "Option A is cheaper but riskier.",
+  "Option A is cheaper.\nOption B is slower.",
+  "Why B is better over A in every case",
+  "Some context first.\n\nOption A:",
+]) cases.push({detail, prose: detail.split(/\n+/)});
 fs.writeFileSync(dest, JSON.stringify(cases));
 process.stdout.write(JSON.stringify(cases.map((c, i) => ({
   key: `contract-${i}`, type: "decision", repo: "sample", title: `Contract ${i}`, detail: c.detail,
@@ -470,8 +476,14 @@ for (const [i, c] of cases.entries()) {
     assert(JSON.stringify(d.headings) === JSON.stringify([
       "What was done or found", "What each option means and costs"
     ]), "Empty labelled sections survived");
-    assert(JSON.stringify(d.paragraphs) === JSON.stringify(["checked"]), "Label gap produced a paragraph");
-    assert(JSON.stringify(d.items) === JSON.stringify(["Option B: body", "second paragraph"]), "Option boundary lost");
+    assert(JSON.stringify(d.paragraphs) === JSON.stringify([
+      "Why this matters now:", "Found:", "checked", "Option A:"
+    ]), "Bodiless labels were not kept as plain paragraphs");
+    assert(JSON.stringify(d.items) === JSON.stringify(["Option B: body", "second paragraph", "Recommend:"]), "Option boundary lost");
+  } else if (c.prose) {
+    assert(d.headings.length === 0 && JSON.stringify(d.paragraphs) === JSON.stringify(c.prose),
+      `Colon-less prose was dropped or altered ${i}`);
+    assert(!/No longer-form context/.test(d.panelText), `Prose fell back to the empty notice ${i}`);
   } else {
     assert(d.headings.length === 0 && d.panelText === c.detail, `Prose became a heading ${i}`);
   }

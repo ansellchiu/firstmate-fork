@@ -561,10 +561,17 @@ __FM_BEARINGS_BOARD_DATA__
   function parseDetail(text) {
     var pre = [], secs = {}, cur = null, gap = true;
     var curSec = null;
+    function add(sec, entry) {
+      var list = sec ? (secs[sec.id] = secs[sec.id] || []) : pre;
+      list.push(entry);
+    }
     function flush() {
-      if (cur && cur.text) {
-        var list = curSec ? (secs[curSec.id] = secs[curSec.id] || []) : pre;
-        list.push(cur);
+      if (!cur) return;
+      if (cur.text) {
+        add(cur.sec, cur);
+        curSec = cur.sec;
+      } else if (cur.raw) {
+        add(curSec, { label: null, text: cur.raw });
       }
     }
     String(text).split(/\r?\n/).forEach(function (raw) {
@@ -576,13 +583,12 @@ __FM_BEARINGS_BOARD_DATA__
       var sec = detailSection(label);
       if (sec) {
         flush();
-        curSec = sec;
-        cur = { label: sec.id === "options" ? label : null, text: m ? m[2] : "" };
+        cur = { sec: sec, raw: line, label: sec.id === "options" ? label : null, text: m ? m[2] : "" };
       } else if (cur && (!gap || !cur.text)) {
         cur.text = cur.text ? cur.text + "\n" + line : line;
       } else {
         flush();
-        cur = { label: null, text: line };
+        cur = { sec: curSec, label: null, text: line };
       }
       gap = false;
     });
