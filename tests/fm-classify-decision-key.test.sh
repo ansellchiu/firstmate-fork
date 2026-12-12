@@ -595,10 +595,6 @@ test_keyless_wait_survives_stated_default_retraction
 test_declared_wait_survives_answers_past_the_event_window
 test_bare_prose_cannot_open_or_close_a_decision
 
-# status_event_recorded is an idempotent retry check: a stamped retry matches,
-# and no later resolved line - for another key, outside the reserved-key
-# vocabulary, or the real close of that key - makes a recorded line new again.
-# The same holds for a note and a done line.
 test_resolved_ruling_recording_a_wait_is_a_declared_wait() {
   local dir f line i
   dir=$(case_dir ruling-wait)
@@ -622,6 +618,16 @@ test_resolved_ruling_recording_a_wait_is_a_declared_wait() {
   [ -z "$(status_declared_wait_line "$dir/retract.status")" ] \
     || fail "a ruling for the pause's own key did not retract it"
 
+  printf 'needs-decision [key=y]: pick plan\npaused [key=x]: awaiting legal\nresolved [key=x]: answered: cleared\nresolved [key=y]: answered: awaiting captain billing approval\n' > "$dir/other-key.status"
+  status_is_paused "$(status_declared_wait_line "$dir/other-key.status")" \
+    || fail "a wait ruling past a pause retracted on another key was lost"
+
+  for line in 'answered: stop waiting on the vendor, use the mock' 'answered: no longer awaiting legal; ship it'; do
+    printf 'needs-decision [key=api]: vendor or mock\nresolved [key=api]: %s\n' "$line" > "$dir/negated.status"
+    [ -z "$(status_declared_wait_line "$dir/negated.status")" ] \
+      || fail "a ruling telling the crew to stop waiting was read as a wait: '$line'"
+  done
+
   { printf 'resolved [key=billing]: answered: waiting on PR 17 billing\n'
     i=0; while [ "$i" -lt 300 ]; do printf 'resolved [key=k%s]: answered: ok\n' "$i"; i=$((i + 1)); done; } > "$dir/wide.status"
   [ -z "$(status_declared_wait_line "$dir/wide.status")" ] \
@@ -633,6 +639,10 @@ test_resolved_ruling_recording_a_wait_is_a_declared_wait() {
   pass "a resolved ruling that records a wait is a declared wait"
 }
 
+# status_event_recorded is an idempotent retry check: a stamped retry matches,
+# and no later resolved line - for another key, outside the reserved-key
+# vocabulary, or the real close of that key - makes a recorded line new again.
+# The same holds for a note and a done line.
 test_recorded_line_stays_recorded_across_a_resolve() {
   local dir f line
   dir=$(case_dir episode)

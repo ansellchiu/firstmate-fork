@@ -411,15 +411,16 @@ status_declared_wait_line() {  # <status-file>
     || _fm_status_declared_wait_scan "$resolve" "$legacy_re" final < "$f" || :
 }
 
-# 0 when a resolved ruling's note records that the crew is now waiting on
-# something external, by the same wait wording a worker uses in a paused: reason
-# (awaiting ..., waiting on/for ..., external wait). A ruling that only answers
-# a decision ("answered: use REST", "captain hold X: released") never matches, so
-# a crew told to proceed is not read as parked.
+# 0 when a resolved ruling's answer opens with the wait wording a worker uses in
+# a paused: reason (awaiting ..., waiting on/for ..., external wait), after an
+# optional leading label such as `answered:`. Wait wording anywhere later in the
+# answer does not count, so a ruling that answers a decision ("answered: use
+# REST") or tells the crew to stop waiting ("answered: stop waiting on the
+# vendor", "answered: no longer awaiting legal") is not read as parked.
 _fm_status_ruling_records_wait() {  # <status-line>
   local note
   status_line_note "$1" note
-  printf '%s' "$note" | grep -Eiq '(^|[^[:alnum:]])(awaiting|waiting[[:space:]]+(on|for)|external[[:space:]]+wait)([^[:alnum:]]|$)'
+  printf '%s' "$note" | grep -Eiq '^[[:space:]]*([^:]*:[[:space:]]*)?(awaiting|waiting[[:space:]]+(on|for)|external[[:space:]]+wait)([^[:alnum:]]|$)'
 }
 
 # Spell a wait-recording resolved ruling as the paused: declaration it stands in
@@ -437,7 +438,7 @@ _fm_status_ruling_as_pause() {  # <resolved-line>
 # resolved lines share a phase key with. Returns 1 when every event is a
 # resolved line, so a caller reading a bounded window knows to widen it.
 _fm_status_declared_wait_scan() {  # <resolve-verb> <legacy-captain-re> [final]
-  local resolve=$1 legacy_re=$2 final=${3:-} line verb key keys=$'\n' i=0 ruling='' newest=''
+  local resolve=$1 legacy_re=$2 final=${3:-} line verb key keys=$'\n' i=0 ruling='' ruling_key='' newest=''
   local -a lines=()
   while IFS= read -r line || [ -n "$line" ]; do
     lines[i]=$line
@@ -458,14 +459,22 @@ _fm_status_declared_wait_scan() {  # <resolve-verb> <legacy-captain-re> [final]
     if [ "$verb" = "$resolve" ]; then
       keys="$keys$key"$'\n'
       # Only the newest ruling can stand in for a pause, and only while no
-      # earlier pause is the wait it answers.
+      # earlier pause on its own key is the wait it answers.
       if [ -z "$newest" ]; then
         newest=$line
-        ! _fm_status_ruling_records_wait "$line" || ruling=$line
+        if _fm_status_ruling_records_wait "$line"; then
+          ruling=$line
+          ruling_key=$key
+        fi
       fi
       continue
     fi
-    case "$keys" in *$'\n'"$key"$'\n'*) return 0 ;; esac
+    case "$keys" in
+      *$'\n'"$key"$'\n'*)
+        [ "$key" = "$ruling_key" ] || _fm_status_ruling_report "$ruling"
+        return 0
+        ;;
+    esac
     printf '%s\n' "$line"
     return 0
   done
