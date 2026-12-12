@@ -154,6 +154,65 @@ test_all_walks_registered_clones_read_only() {
   pass "--all lists every registered repo without writing"
 }
 
+test_all_reports_database_read_failures() {
+  local db="$NM_HOME/state.sqlite"
+  run_check --all
+  expect_code 2 "$RC" "--all must reject a missing database"
+  assert_contains "$OUT" "cannot read registered repos" "missing database error was not stated"
+  [ ! -e "$db" ] || fail "--all created the missing database"
+  printf 'not a SQLite database\n' > "$db"
+  run_check --all
+  expect_code 2 "$RC" "--all must reject a corrupt database"
+  rm "$db"
+  sqlite3 "$db" 'CREATE TABLE unrelated (id TEXT);'
+  run_check --all
+  expect_code 2 "$RC" "--all must reject a missing repos table"
+  sqlite3 "$db" 'CREATE TABLE repos (working_path TEXT);'
+  run_check --all
+  expect_code 0 "$RC" "an empty readable inventory should pass"
+  [ -z "$OUT" ] || fail "an empty inventory should print nothing: $OUT"
+  rm "$db"
+  pass "--all distinguishes unreadable databases from an empty inventory"
+}
+
+test_database_home_resolution() (
+  local rec clone home config mode
+  rec=$(make_pair resolved sha256 sha1)
+  clone=${rec%%|*}
+  home="$clone/nm-home"
+  config="$TMP_ROOT/resolver-config"
+  mkdir -p "$home" "$config"
+  sqlite3 "$home/state.sqlite" "CREATE TABLE repos (working_path TEXT);
+    INSERT INTO repos VALUES ('$clone');
+    CREATE TABLE runs (repo_id TEXT);
+    INSERT INTO runs VALUES ('gate');"
+  cat > "$config/resolve" <<'RESOLVER'
+#!/usr/bin/env bash
+printf '%s\n' "$1/nm-home"
+RESOLVER
+  chmod +x "$config/resolve"
+  printf '%s\n' "$config/resolve" > "$config/nm-home-resolver"
+  export FM_CONFIG_OVERRIDE="$config"
+  cd "$clone" || exit 1
+  for mode in relative resolver; do
+    if [ "$mode" = relative ]; then
+      export NM_HOME=nm-home
+    else
+      unset NM_HOME
+    fi
+    run_check --all
+    expect_code 1 "$RC" "$mode home should supply the inventory"
+    assert_contains "$OUT" "$clone: no-mistakes gate object-format mismatch" "$mode inventory was not read"
+    assert_contains "$OUT" "1 recorded run(s)" "$mode runs were not read in --all"
+    cd "$TMP_ROOT" || exit 1
+    run_check "$clone"
+    expect_code 1 "$RC" "$mode clone should still report drift"
+    assert_contains "$OUT" "1 recorded run(s)" "$mode runs must resolve from the clone"
+    cd "$clone" || exit 1
+  done
+  pass "inventory and run warnings use relative and resolver-selected homes"
+)
+
 # The spawn refusal: a no-mistakes ship behind a drifted gate stops before any
 # worker, record, or backlog move exists.
 test_spawn_refuses_a_drifted_gate() {
@@ -186,6 +245,8 @@ test_missing_hooks_are_reported_one_per_line
 test_gate_remote_to_missing_path_is_reported
 test_clone_without_gate_remote_is_out_of_scope
 test_all_walks_registered_clones_read_only
+test_all_reports_database_read_failures
+test_database_home_resolution
 test_spawn_refuses_a_drifted_gate
 
 echo "# all fm-nm-gate-check tests passed"

@@ -22,11 +22,14 @@
 # reads, and a remedy that replaces a gate is the operator's or firstmate's call.
 #
 # --all walks the repos table of the no-mistakes state database (read-only, under
-# NM_HOME when set, else ~/.no-mistakes) and prints a line for every registered
+# the home selected by fm_nm_state_db) and prints a line for every registered
 # repo: `ok <path>`, the path-prefixed mismatch lines, or `skipped <path>: clone
-# missing`. It exits 1 when any repo mismatches. The gate is the side that is
+# missing`. It exits 1 when any repo mismatches and 2 on a database read error.
+# The gate is the side that is
 # wrong; no remedy changes a repo's history or delivery mode.
 set -u
+
+. "$(dirname "${BASH_SOURCE[0]}")/fm-nm-run-lib.sh"
 
 usage() {
   sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
@@ -39,12 +42,12 @@ fm_nm_gate_strip_url() {
   printf '%s\n' "$url"
 }
 
-# fm_nm_gate_runs_note <gate-dir>
+# fm_nm_gate_runs_note <gate-dir> <clone-path>
 # Prints a sentence about recorded runs when the state database lists any for the
 # gate; empty when none or when the database is unreadable.
 fm_nm_gate_runs_note() {
-  local gate=$1 db repo_id count
-  db="${NM_HOME:-$HOME/.no-mistakes}/state.sqlite"
+  local gate=$1 clone=$2 db repo_id count
+  db=$(fm_nm_state_db "$clone")
   [ -f "$db" ] && command -v sqlite3 >/dev/null 2>&1 || return 0
   repo_id=$(basename "$gate")
   repo_id=${repo_id%.git}
@@ -74,7 +77,7 @@ fm_nm_gate_check_clone() {
   clone_fmt=$(git -C "$clone" rev-parse --show-object-format 2>/dev/null) || clone_fmt=
   gate_fmt=$(git --git-dir="$gate" rev-parse --show-object-format 2>/dev/null) || gate_fmt=
   if [ -n "$clone_fmt" ] && [ "$clone_fmt" != "$gate_fmt" ]; then
-    runs_note=$(fm_nm_gate_runs_note "$gate")
+    runs_note=$(fm_nm_gate_runs_note "$gate" "$clone")
     printf '%sno-mistakes gate object-format mismatch: clone is %s but gate %s is %s, so the gate push fails with "receiving end does not support this repository'"'"'s hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=%s %s", then run "no-mistakes init" in %s (its bare-repo step is a no-op on an existing gate).%s\n' \
       "$prefix" "$clone_fmt" "$gate" "${gate_fmt:-unreadable}" "$clone_fmt" "$gate" "$clone" "$runs_note"
     found=1
@@ -99,13 +102,16 @@ fm_nm_gate_check_clone() {
 }
 
 fm_nm_gate_check_all() {
-  local db working_path out rc=0
-  db="${NM_HOME:-$HOME/.no-mistakes}/state.sqlite"
-  [ -f "$db" ] || return 0
+  local db working_path paths out rc=0
+  db=$(fm_nm_state_db "$PWD")
   command -v sqlite3 >/dev/null 2>&1 || {
     echo "error: --all needs sqlite3" >&2
     return 2
   }
+  if ! paths=$(sqlite3 -readonly "$db" 'SELECT working_path FROM repos ORDER BY working_path'); then
+    printf 'error: cannot read registered repos from %s\n' "$db" >&2
+    return 2
+  fi
   while IFS= read -r working_path; do
     [ -n "$working_path" ] || continue
     if [ ! -d "$working_path" ]; then
@@ -118,7 +124,7 @@ fm_nm_gate_check_all() {
       printf '%s\n' "$out"
       rc=1
     fi
-  done < <(sqlite3 -readonly "$db" 'SELECT working_path FROM repos ORDER BY working_path' 2>/dev/null)
+  done <<< "$paths"
   return "$rc"
 }
 
