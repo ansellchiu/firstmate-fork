@@ -7,7 +7,7 @@ Cross-harness provider and credential identity is owned by `references/common/mo
 
 | Fact | Value |
 |---|---|
-| Binary | `fm_cursor_resolve_binary` in `../../../bin/fm-cursor-lib.sh` resolves stable launcher `cursor-agent` or legacy `agent`, never `cursor`, and accepts each candidate only after that owner's bounded launch probe (via `fm_run_timed`, so coreutils `timeout` is not required) so a broken preferred name falls through; both names normally symlink into `~/.local/share/cursor-agent/versions/<version>/cursor-agent`, whose target auto-update replaces. |
+| Binary | `fm_cursor_resolve_binary` in `../../../bin/fm-cursor-lib.sh` resolves stable launcher `cursor-agent` or legacy `agent`, never `cursor`, and accepts each candidate only after that owner's bounded launch probe (via `fm_run_timed`, so coreutils `timeout` is not required) so a broken preferred name falls through; both names normally symlink into `~/.local/share/cursor-agent/versions/<version>/cursor-agent`, whose target auto-update replaces. As verified on 2026-12-12 the names may instead be symlinks to the unified Grok Build `agent-host` binary (`grok 2.0.15 [unified]`): it accepts the same `--trust`, `--yolo`, `--workspace`, and `--model` flags and lists models with `--list-models` as bullet rows, so `cursor-agent` resolves to it, but the shared `agent` and `grok` names never do, and it writes no cursor transcript, so busy state reads `unknown`, never idle, and only the rendered `Ctrl+c:cancel` footer acknowledges delivery. |
 | Launch | Positional instructions with `--trust`, `--yolo`, optional `--model <model>`, and `--workspace <absolute-task-worktree>`, after clearing foreign primary markers. |
 | Attribution | Cursor can append a Co-authored-by trailer after the typed message. Unless the home sets `config/keep-ai-trailers` (`../../../../../docs/configuration.md` "Commit attribution"), every fleet launch installs the pane-scoped commit-msg strip in `../../../bin/fm-git-strip-ai-trailers.sh`, which removes known AI trailers and leaves human co-authors and the author identity untouched. |
 | Models | Use current-account `cursor-agent --list-models` or legacy `agent --list-models`; the drifting observed list had only `cursor-grok-4.5-high` and `cursor-grok-4.5-high-fast` for Grok plus several `xhigh` ids, so choose a returned reasoning id and never assume low or medium Grok. |
@@ -44,7 +44,7 @@ The composite then reads empty or pending, verified on 2026-08-13, while every o
 `../../../bin/fm-supervise-daemon.sh` can therefore require affirmatively empty before away-mode delivery without a Cursor-only branch.
 
 Submission also uses an idle-to-busy transition.
-Match stable token `ctrl+c to stop`, never spinner verbs that changed from `Working` to `Running` between turns.
+Match stable token `ctrl+c to stop`, or `Ctrl+c:cancel` on the unified Grok Build build, never spinner verbs that changed from `Working` to `Running` between turns.
 
 Confirmation is verified only on tmux and Herdr.
 Herdr reports Cursor `blocked` in every state, so its native idle path is unreachable; the composer path sees the mid-turn placeholder beside `ctrl+c to stop` as pending.

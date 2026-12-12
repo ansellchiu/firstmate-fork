@@ -103,6 +103,11 @@ fm_cursor_canonical_path() {  # <path>
 fm_cursor_path_is_cursor() {  # <path>
   local path=$1 canonical
   [ -n "$path" ] || return 1
+  # The stable launcher name counts before canonicalization: on a unified
+  # Grok Build install both cursor-agent and agent resolve into Grok's own
+  # agent-host binary, which the grok harness shares, so only the name the
+  # process was started under tells the two apart.
+  case "${path##*/}" in cursor-agent) return 0 ;; esac
   canonical=$(fm_cursor_canonical_path "$path") || return 1
   case "${canonical##*/}" in cursor-agent) return 0 ;; esac
   case "$canonical" in */cursor-agent/versions/*/*) return 0 ;; esac
@@ -124,6 +129,18 @@ fm_cursor_help_marks_cursor() {  # <help-text>
     *"Start the Cursor Agent"*) return 0 ;;
     *CURSOR_API_ENDPOINT*) return 0 ;;
     *api2.cursor.sh*) return 0 ;;
+  esac
+  return 1
+}
+
+# True when probe text is the unified Grok Build CLI that Cursor now installs
+# under its own names (verified 2026-12-12, grok 2.0.15 [unified]): the Grok
+# Build banner plus its Cursor-specific `worker` subcommand text. It accepts
+# the same hidden --trust, --yolo, and --workspace launch flags as classic
+# cursor-agent.
+fm_cursor_help_marks_unified() {  # <help-text>
+  case "$1" in
+    *"Grok Build TUI"*"Cursor private worker"*) return 0 ;;
   esac
   return 1
 }
@@ -159,6 +176,13 @@ fm_cursor_verify_executable() {  # <path>
   out=$(fm_cursor_run_timed "$FM_CURSOR_PROBE_TIMEOUT" "$path" --help 2>&1) || rc=$?
   if [ "$rc" -eq 0 ]; then
     fm_cursor_help_marks_cursor "$out" && return 0
+    # The unified build is also what Grok's own `grok` and `agent` names run, so
+    # it launches as Cursor only under the cursor-agent name; a bare `agent`
+    # stays ambiguous and is refused.
+    if fm_cursor_help_marks_unified "$out"; then
+      case "${path##*/}" in cursor-agent) return 0 ;; esac
+      return 1
+    fi
     fm_cursor_help_is_ide_shim_refusal "$out" && return 1
     # Successful --help without a Cursor marker still needs real output plus
     # structural evidence; empty success is not enough to launch.
@@ -181,6 +205,14 @@ fm_cursor_catalog_has_model() {  # <model>
     {
       line = $0
       gsub(ansi, "", line)
+      # Unified build: "  - id" or "  * id (default)" bullet rows. Checked
+      # first because a bullet row also contains the " - " separator.
+      if (match(line, /^[[:space:]]+[-*][[:space:]]+[^[:space:]]+/)) {
+        id = substr(line, RSTART, RLENGTH)
+        sub(/^[[:space:]]+[-*][[:space:]]+/, "", id)
+        if (id == wanted) found = 1
+        next
+      }
       separator = index(line, " - ")
       if (!separator) next
       id = substr(line, 1, separator - 1)
@@ -230,7 +262,7 @@ fm_cursor_resolve_binary() {
       return 0
     fi
   done
-  echo "error: no verified cursor executable found; searched PATH for 'cursor-agent' and 'agent', plus '${HOME:-}/.local/bin/cursor-agent' and '${HOME:-}/.local/bin/agent'. Every candidate must pass one bounded --help probe: Cursor Agent CLI identity, or a canonical cursor-agent name or Cursor versioned install-tree path with a successful, non-empty, non-refusal response. A name or install-tree match alone is never enough." >&2
+  echo "error: no verified cursor executable found; searched PATH for 'cursor-agent' and 'agent', plus '${HOME:-}/.local/bin/cursor-agent' and '${HOME:-}/.local/bin/agent'. Every candidate must pass one bounded --help probe: Cursor Agent CLI identity, the unified Grok Build CLI under the name 'cursor-agent' (never 'agent' or 'grok'), or a canonical cursor-agent name or Cursor versioned install-tree path with a successful, non-empty, non-refusal response. A name or install-tree match alone is never enough." >&2
   return 1
 }
 
@@ -278,7 +310,7 @@ fm_cursor_process_matches() {  # <comm> <args> [argv0]
   base=${base#-}
   case "$base" in
     cursor-agent) return 0 ;;
-    agent|MainThread|node|node-*|node[0-9]*|python|python[0-9]*|python[0-9].[0-9]*)
+    agent|agent-host*|MainThread|node|node-*|node[0-9]*|python|python[0-9]*|python[0-9].[0-9]*)
       fm_cursor_argv0_is_cursor "$argv0" && return 0
       # A legacy alias may also be reported by its own path in comm.
       fm_cursor_path_is_cursor "$comm" && return 0

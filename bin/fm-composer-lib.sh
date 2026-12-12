@@ -547,8 +547,10 @@ FM_DELIVERY_GROK_BUSY_REGEX_DEFAULT='Ctrl\+c:cancel'
 # turn and absent the instant it ended (verified live, 2026.08.11-e8db854).
 # This is a DELIVERY guard only - it acknowledges a submit and gates away-mode
 # injection. Cursor's recorded worker state comes from its transcript fold in
-# bin/fm-busy-lib.sh, never from this row.
-FM_DELIVERY_CURSOR_BUSY_REGEX_DEFAULT='ctrl\+c to stop'
+# bin/fm-busy-lib.sh, never from this row. `Ctrl+c:cancel` is the same token
+# on the unified Grok Build build Cursor now installs (verified 2026-12-12,
+# grok 2.0.15 [unified]), which writes no cursor transcript.
+FM_DELIVERY_CURSOR_BUSY_REGEX_DEFAULT='ctrl\+c to stop|Ctrl\+c:cancel'
 # agy (Antigravity CLI) renders a pinned status row while a turn runs: the
 # `esc to cancel` token on the left and the model cell on the right (verified
 # live, agy 1.2.0; the idle row shows `? for shortcuts` instead). The
