@@ -1,0 +1,17 @@
+t+6s mid-turn:
+zsh: command not found: awk
+unknown cursor-transcript
+t+12s mid-turn:
+zsh: command not found: awk
+unknown cursor-transcript
+t+18s mid-turn:
+zsh: command not found: awk
+unknown cursor-transcript
+     ◆ Thought for 1.1s
+     I'll run sleep 40, then reply with DONE.                                                                                                                                                6:06 PM
+     ◆ Running sleep for 40 seconds
+   ⠴ Sleep for 40 seconds… 20s                                                                                                                                                    25s ⇣28.3k [↓][stop]
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │ ❯                                                                                                                                                                                                │
+  ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Grok 4.7 (high) · always-approve ─╯
+  Shift+Tab:mode  │  Ctrl+c:cancel  │  Ctrl+b:send to bg  │  Ctrl+x:shortcuts                                                                                                                [unified]

@@ -1,0 +1,2 @@
+--effort/--reasoning-effort: unknown effort level 'bogus'; use one of: low, medium, high, xhigh
+Error: --effort/--reasoning-effort: unknown effort level 'bogus'; use one of: low, medium, high, xhigh

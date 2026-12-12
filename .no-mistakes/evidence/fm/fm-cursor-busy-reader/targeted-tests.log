@@ -1,0 +1,31 @@
+== fm-cursor-harness
+ok - cursor transcript fold: an unresolvable binding is unknown, never idle
+ok - cursor transcript binding: exact recorded workspacePath only, never a prefix or rebuilt slug
+ok - cursor transcript fold: a prior conversation is excluded so a relaunch folds its own turn
+ok - unified Grok Build binary: resolves only as cursor-agent, models parse, pane identity keeps grok apart
+ok - classic cursor-agent: model rows and resolution unchanged
+ok - cursor unified source: marker means busy, no marker plus a recorded turn means idle
+ok - cursor unified source: a stale marker or turn-less transcript is unknown, never guessed
+ok - cursor unified source: exact workspace only, and prior sessions never fold
+exit 
+== fm-dispatch-resolve
+ok - Cursor's documented efforts resolve through rule and default profiles
+ok - configuration errors exit 2 before any network call
+ok - shared-quota opt-out: no quota snapshot, deterministic declared-order pick, opt-out stated on every candidate
+ok - shared-quota bypasses an unmet rule-level floor: the rule's own profile wins with no quota call
+ok - shared-quota bypasses an unmet profile-level floor: the first declared profile wins with no quota call
+ok - shared-quota keeps preferred_provider narrowing: the preferred family wins in declared order with no quota call
+ok - shared_quota false keeps the unchanged quota-ranked behavior
+# all fm-dispatch-resolve tests passed
+exit 
+== fm-spawn-dispatch-profile
+ok - a persistent claude secondmate keeps its supervisor contract without a task-worker authority overlay
+ok - fm-spawn: a Claude launch longer than 1024 bytes is delivered intact through the staging path
+ok - a claude crewmate launch carries the attribution-off policy in its own settings
+ok - keep-ai-trailers omits Claude attribution settings and the pane strip hooks
+ok - keep-ai-trailers is inherited so a secondmate's crew launch keeps AI trailers
+ok - a claude secondmate launch carries the attribution-off policy too
+ok - active crew-dispatch profile does not block secondmate launches
+# all fm-spawn-dispatch-profile tests passed
+exit 
+== fm-bootstrap
