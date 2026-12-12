@@ -137,6 +137,12 @@ const disclosures = (byId.get("bb-call") || new Node("div")).children
       panelId: panel?.id ?? "",
       panelHidden: panel ? panel.hidden : null,
       panelText: panel?.textContent ?? "",
+      paragraphs: panel?.querySelectorAll(".bb-more__p").map((p) => p.textContent) ?? [],
+      sections: panel?.querySelectorAll(".bb-more__sec").map((s) => ({
+        heading: s.querySelectorAll(".bb-more__h")[0]?.textContent,
+        text: s.textContent,
+      })) ?? [],
+      items: panel?.querySelectorAll(".bb-more__item").map((i) => i.textContent) ?? [],
       headings: n.querySelectorAll(".bb-more__h").map((h) => h.textContent),
     };
   });

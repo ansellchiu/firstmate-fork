@@ -410,6 +410,80 @@ test_decision_and_credential_cards_render_detail_behind_a_collapsed_disclosure()
   pass "every card renders its detail behind a collapsed disclosure; structure is optional"
 }
 
+test_documented_detail_labels_and_paragraph_boundaries() {
+  local home calls out
+  home=$(make_home detail-contract)
+  calls=$(node - "$ROOT/.agents/skills/bearings/SKILL.md" "$home/cases.json" <<'JS'
+const fs = require("fs");
+const [skill, dest] = process.argv.slice(2);
+const contract = fs.readFileSync(skill, "utf8")
+  .split("Use this current renderer contract's labelled parts:\n")[1]
+  ?.split("\n\n")[0];
+if (!contract) throw new Error("Missing owned detail-label contract");
+const labels = [...contract.matchAll(/`([^`]+:)`/g)].map((m) => m[1]);
+if (!labels.length) throw new Error("Empty owned detail-label contract");
+const cases = [];
+for (const [i, documented] of labels.entries()) {
+  const label = documented.replace("<x>", "B").replace("<y>", "A");
+  for (const [j, detail] of [
+    `${label} sentinel-${i}-0`,
+    `${label}\nsentinel-${i}-1`,
+    `${label}\n\nsentinel-${i}-2`,
+    `  - ${label.toLowerCase()} sentinel-${i}-3`,
+    `  * ${label} sentinel-${i}-4`,
+    `  • ${label} sentinel-${i}-5`,
+    `  1. ${label.slice(0, -1)}\nsentinel-${i}-6`,
+  ].entries()) cases.push({detail, sentinel: `sentinel-${i}-${j}`, recognized: true});
+}
+for (const label of ["Done:", "Otherwise:", "Why now:", "Why it matters:",
+  "Do nothing:", "No decision:", "What happened:", "Recommendation:",
+  "Why this matters soon:", "Findings:", "We discussed Why this matters now:",
+  "Why B beats A:", "Why B instead of A:", "Why this matters now today:"]) {
+  cases.push({detail: `${label} ordinary prose`, recognized: false});
+}
+cases.push({detail: "Why this matters now:\n\nFound:\nEvidence: checked\n\nOption A:\n\nOption B:\nbody\n\nsecond paragraph\n\nRecommend:",
+  boundary: true});
+fs.writeFileSync(dest, JSON.stringify(cases));
+process.stdout.write(JSON.stringify(cases.map((c, i) => ({
+  key: `contract-${i}`, type: "decision", repo: "sample", title: `Contract ${i}`, detail: c.detail,
+  options: [{value: "ok", label: "Proceed"}]
+}))));
+JS
+  ) || fail "could not load the owned detail-label contract"
+  out=$(render_board "$home" '[]' '[]' 0 0 "$calls")
+  printf '%s' "$out" | node -e '
+const fs = require("fs");
+const cases = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+const rendered = JSON.parse(fs.readFileSync(0, "utf8"));
+const assert = (ok, message) => { if (!ok) throw new Error(message); };
+assert(!rendered.error && rendered.disclosures.length === cases.length, "Missing cards");
+const reached = new Set();
+for (const [i, c] of cases.entries()) {
+  const d = rendered.disclosures[i];
+  assert(d.paragraphs.every((p) => p.length && !p.startsWith("\n")), `Empty/leading paragraph ${i}`);
+  assert(d.items.every((p) => !p.includes(": \n")), `Leading option newline ${i}`);
+  if (c.recognized) {
+    const sections = d.sections.filter((s) => s.text.includes(c.sentinel));
+    assert(sections.length === 1 && d.headings.length === 1, `Unrecognized documented label ${i}`);
+    reached.add(sections[0].heading);
+  } else if (c.boundary) {
+    assert(JSON.stringify(d.headings) === JSON.stringify([
+      "What was done or found", "What each option means and costs"
+    ]), "Empty labelled sections survived");
+    assert(JSON.stringify(d.paragraphs) === JSON.stringify(["checked"]), "Label gap produced a paragraph");
+    assert(JSON.stringify(d.items) === JSON.stringify(["Option B: body", "second paragraph"]), "Option boundary lost");
+  } else {
+    assert(d.headings.length === 0 && d.panelText === c.detail, `Prose became a heading ${i}`);
+  }
+}
+assert(JSON.stringify([...reached]) === JSON.stringify([
+  "Why this matters now", "What was done or found", "What each option means and costs",
+  "Why the recommendation beats the alternatives", "If nothing is chosen"
+]), "Documented labels do not cover all five headings");
+' "$home/cases.json" || fail "detail renderer violated the owned label contract or paragraph boundaries"
+  pass "documented labels reach all five headings; prose and paragraph boundaries survive"
+}
+
 # Lay a decision card out in a real browser and drive it: the disclosure starts
 # collapsed, a click expands and collapses it without submitting, and an answer
 # still queues while it is collapsed.
@@ -476,6 +550,7 @@ test_the_disclosure_expands_on_activation_and_answering_works_collapsed() {
 
 test_a_long_charted_row_renders_its_full_title_and_reason
 test_decision_and_credential_cards_render_detail_behind_a_collapsed_disclosure
+test_documented_detail_labels_and_paragraph_boundaries
 test_the_disclosure_expands_on_activation_and_answering_works_collapsed
 test_a_long_charted_row_wraps_instead_of_clipping_in_a_browser
 test_an_underway_row_leads_with_the_task_name_and_keeps_its_run_status

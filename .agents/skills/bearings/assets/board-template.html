@@ -545,14 +545,12 @@ __FM_BEARINGS_BOARD_DATA__
      a fixed reading order whatever order the author wrote them in. */
   var DETAIL_SECTIONS = [
     { id: "why", title: "Why this matters now",
-      re: /^why (?:this|it|that)(?: is|'s)? (?:matters|important)(?: now)?$|^why now$|^why it matters$/i },
-    { id: "found", title: "What was done or found",
-      re: /^(?:evidence|findings?|found|done|what (?:was |we )?(?:done|found)|what happened)$/i },
-    { id: "options", title: "What each option means and costs", re: /^options?\b[^:]{0,60}$/i },
+      re: /^why this matters now$/i },
+    { id: "found", title: "What was done or found", re: /^(?:found|evidence)$/i },
+    { id: "options", title: "What each option means and costs", re: /^option [^:]{1,40}$/i },
     { id: "rec", title: "Why the recommendation beats the alternatives",
-      re: /^(?:recommend(?:ed|ation)?|why (?:we )?recommend(?:ed)?\b.{0,60}|why (?:this|that|the recommended) (?:option|one|choice)\b.{0,60}|why .{1,40} (?:over|beats|instead of) .{1,60})$/i },
-    { id: "nothing", title: "If nothing is chosen",
-      re: /^(?:if (?:nothing|no(?:thing)? (?:is )?(?:chosen|decided|decision)|you do nothing|we do nothing|undecided)|do nothing|no decision|otherwise)$/i }
+      re: /^(?:recommend|why [^:]{1,40} over [^:]{1,40})$/i },
+    { id: "nothing", title: "If nothing is chosen", re: /^if nothing is chosen$/i }
   ];
   function detailSection(label) {
     for (var i = 0; i < DETAIL_SECTIONS.length; i++) {
@@ -562,28 +560,33 @@ __FM_BEARINGS_BOARD_DATA__
   }
   function parseDetail(text) {
     var pre = [], secs = {}, cur = null, gap = true;
-    function push(sec, label, body) {
-      var list = sec ? (secs[sec.id] = secs[sec.id] || []) : pre;
-      var entry = { label: label, text: body };
-      list.push(entry);
-      cur = entry;
-    }
     var curSec = null;
+    function flush() {
+      if (cur && cur.text) {
+        var list = curSec ? (secs[curSec.id] = secs[curSec.id] || []) : pre;
+        list.push(cur);
+      }
+    }
     String(text).split(/\r?\n/).forEach(function (raw) {
       var line = raw.trim();
       if (!line) { gap = true; return; }
-      var m = /^([A-Za-z][^:\n]{1,80}):\s*(.*)$/.exec(line);
-      var sec = m ? detailSection(m[1].trim()) : null;
+      var candidate = line.replace(/^(?:[-*•]\s+|\d+\.\s+)/, "");
+      var m = /^([^:]+):\s*(.*)$/.exec(candidate);
+      var label = m ? m[1].trim() : candidate;
+      var sec = detailSection(label);
       if (sec) {
+        flush();
         curSec = sec;
-        push(sec, sec.id === "options" ? m[1].trim() : null, m[2]);
-      } else if (cur && !gap) {
-        cur.text += "\n" + line;
+        cur = { label: sec.id === "options" ? label : null, text: m ? m[2] : "" };
+      } else if (cur && (!gap || !cur.text)) {
+        cur.text = cur.text ? cur.text + "\n" + line : line;
       } else {
-        push(curSec, null, line);
+        flush();
+        cur = { label: null, text: line };
       }
       gap = false;
     });
+    flush();
     return { pre: pre, secs: secs };
   }
   var moreSeq = 0;
