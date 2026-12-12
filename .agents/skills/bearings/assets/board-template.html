@@ -198,6 +198,39 @@ a { color: inherit; text-decoration: none; }
 .bb-ctx__k { font-family: var(--font-mono); font-size: var(--fs-2xs); letter-spacing: 0.04em;
   text-transform: uppercase; color: var(--text-faint); white-space: nowrap; }
 .bb-ctx__v { font-size: var(--fs-sm); color: var(--text-muted); line-height: 1.4; min-width: 0; }
+/* ---- progressive disclosure: collapsed "full context" under every card ----
+   The toggle is a real button outside the answer form, so it never submits
+   and answering works with it closed. The open panel is height-bounded and
+   scrolls on its own, so a long body never pushes the answer control away. */
+.bb-more { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.bb-more__btn {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 8px 12px;
+  font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: 800; text-align: left;
+  color: var(--text-strong); background: var(--surface-card-warm); cursor: pointer;
+  border: 1.5px solid var(--border-default); border-radius: var(--radius-sm);
+  transition: background 120ms, border-color 120ms;
+}
+.bb-more__btn:hover { background: var(--paper-100); border-color: var(--ink-500); }
+.bb-more__btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.bb-more__label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.bb-more__chev { width: 16px; height: 16px; flex: none; transition: transform 120ms; }
+.bb-more__btn[aria-expanded="true"] .bb-more__chev { transform: rotate(180deg); }
+.bb-more__panel {
+  display: flex; flex-direction: column; gap: 12px; padding: 12px 14px;
+  max-height: min(50vh, 26rem); overflow-y: auto; overflow-x: hidden; overflow-wrap: anywhere;
+  background: var(--surface-card-warm); border: 1.5px solid var(--border-soft); border-radius: var(--radius-sm);
+}
+.bb-more__panel[hidden] { display: none; }
+.bb-more__panel:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.bb-more__sec { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.bb-more__h { margin: 0; font-family: var(--font-mono); font-size: var(--fs-2xs); font-weight: 600;
+  letter-spacing: 0.04em; text-transform: uppercase; color: var(--rust-600); }
+.bb-more__p { margin: 0; font-size: var(--fs-sm); color: var(--text-body); line-height: 1.5;
+  white-space: pre-line; min-width: 0; }
+.bb-more__list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.bb-more__item { font-size: var(--fs-sm); color: var(--text-body); line-height: 1.5; white-space: pre-line; min-width: 0; }
+.bb-more__item strong { color: var(--text-strong); font-weight: 800; }
+.bb-more__none { font-size: var(--fs-sm); color: var(--text-muted); font-style: italic; }
 .bb-decision__link { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--ocean-600); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .bb-decision__link:hover { text-decoration: underline; }
 /* One rhythm owner: the answer form is a flex column with the same 12px gap as
@@ -295,6 +328,7 @@ a { color: inherit; text-decoration: none; }
   .fm-btn, .fm-badge { max-width: 100%; }
   .bb-dispatch { flex-wrap: wrap; }
   .bb-dispatch__count { flex-basis: 100%; }
+  .bb-more__panel { max-height: 40vh; padding: 10px 12px; }
  }
 </style>
 </head>
@@ -505,6 +539,119 @@ __FM_BEARINGS_BOARD_DATA__
     return row;
   }
 
+  /* Long-form context. `detail` stays a plain string. Blank-line paragraphs and
+     a leading "Label:" on a line are read as structure when present, and an
+     unstructured string renders as plain paragraphs. Recognized labels land in
+     a fixed reading order whatever order the author wrote them in. */
+  var DETAIL_SECTIONS = [
+    { id: "why", title: "Why this matters now",
+      re: /^why this matters now$/i },
+    { id: "found", title: "What was done or found", re: /^(?:found|evidence)$/i },
+    { id: "options", title: "What each option means and costs", re: /^option [^:]{1,40}$/i },
+    { id: "rec", title: "Why the recommendation beats the alternatives",
+      re: /^(?:recommend|why [^:]{1,40} over [^:]{1,40})$/i },
+    { id: "nothing", title: "If nothing is chosen", re: /^if nothing is chosen$/i }
+  ];
+  function detailSection(label) {
+    for (var i = 0; i < DETAIL_SECTIONS.length; i++) {
+      if (DETAIL_SECTIONS[i].re.test(label)) return DETAIL_SECTIONS[i];
+    }
+    return null;
+  }
+  function parseDetail(text) {
+    var pre = [], secs = {}, cur = null, gap = true;
+    var curSec = null;
+    function add(sec, entry) {
+      var list = sec ? (secs[sec.id] = secs[sec.id] || []) : pre;
+      list.push(entry);
+    }
+    function flush() {
+      if (!cur) return;
+      if (cur.text) {
+        add(cur.sec, cur);
+        curSec = cur.sec;
+      } else if (cur.raw) {
+        add(curSec, { label: null, text: cur.raw });
+      }
+    }
+    String(text).split(/\r?\n/).forEach(function (raw) {
+      var line = raw.trim();
+      if (!line) { gap = true; return; }
+      var candidate = line.replace(/^(?:[-*•]\s+|\d+\.\s+)/, "");
+      var m = /^([^:]+):\s*(.*)$/.exec(candidate);
+      var label = m ? m[1].trim() : candidate;
+      var sec = detailSection(label);
+      if (sec) {
+        flush();
+        cur = { sec: sec, raw: line, label: sec.id === "options" ? label : null, text: m ? m[2] : "" };
+      } else if (cur && (!gap || !cur.text)) {
+        cur.text = cur.text ? cur.text + "\n" + line : line;
+      } else {
+        flush();
+        cur = { sec: curSec, label: null, text: line };
+      }
+      gap = false;
+    });
+    flush();
+    return { pre: pre, secs: secs };
+  }
+  var moreSeq = 0;
+  function buildDisclosure(detail) {
+    moreSeq += 1;
+    var panelId = "bb-more-" + moreSeq;
+    var wrap = el("div", "bb-more");
+    var btn = el("button", "bb-more__btn");
+    btn.type = "button";
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", panelId);
+    btn.appendChild(el("span", "bb-more__label", "Why this matters - full context"));
+    var chev = el("span", "bb-more__chev");
+    chev.setAttribute("aria-hidden", "true");
+    chev.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+    btn.appendChild(chev);
+    var panel = el("div", "bb-more__panel");
+    panel.id = panelId;
+    panel.setAttribute("role", "region");
+    panel.setAttribute("aria-label", "Full context");
+    panel.setAttribute("tabindex", "0");
+    panel.hidden = true;
+    var body = typeof detail === "string" ? detail.trim() : "";
+    if (!body) {
+      panel.appendChild(el("p", "bb-more__none", "No longer-form context was recorded for this card."));
+    } else {
+      var parsed = parseDetail(body);
+      parsed.pre.forEach(function (e) { panel.appendChild(el("p", "bb-more__p", e.text)); });
+      DETAIL_SECTIONS.forEach(function (s) {
+        var entries = parsed.secs[s.id];
+        if (!entries) return;
+        var sec = el("div", "bb-more__sec");
+        sec.appendChild(el("h4", "bb-more__h", s.title));
+        if (s.id === "options") {
+          var ul = el("ul", "bb-more__list");
+          entries.forEach(function (e) {
+            var li = el("li", "bb-more__item");
+            if (e.label) li.appendChild(el("strong", null, e.label + ": "));
+            li.appendChild(el("span", null, e.text));
+            ul.appendChild(li);
+          });
+          sec.appendChild(ul);
+        } else {
+          entries.forEach(function (e) { sec.appendChild(el("p", "bb-more__p", e.text)); });
+        }
+        panel.appendChild(sec);
+      });
+    }
+    var isOpen = false;
+    btn.addEventListener("click", function () {
+      isOpen = !isOpen;
+      btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      panel.hidden = !isOpen;
+    });
+    wrap.appendChild(btn);
+    wrap.appendChild(panel);
+    return wrap;
+  }
+
   data.captains_call.forEach(function (item) {
     var card = el("div", "fm-card fm-card--poster bb-decision");
     var pad = el("div", "bb-decision__pad");
@@ -522,7 +669,6 @@ __FM_BEARINGS_BOARD_DATA__
     pad.appendChild(el("h3", "bb-decision__title", item.title));
 
     if (item.type === "merge") {
-      if (item.detail) pad.appendChild(el("p", "bb-decision__detail", item.detail));
       if (item.pr_url) {
         var pr = el("a", "bb-decision__link", item.pr_url);
         pr.href = item.pr_url; pr.target = "_blank"; pr.rel = "noopener";
@@ -535,6 +681,9 @@ __FM_BEARINGS_BOARD_DATA__
       if (item.decide) ctx.appendChild(ctxRow("decide", item.decide));
       pad.appendChild(ctx);
     }
+    /* every card carries its long-form `detail` behind a collapsed disclosure,
+       outside the answer form so answering never depends on it */
+    pad.appendChild(buildDisclosure(item.detail));
 
     var form = document.createElement("form");
     form.setAttribute("data-lavish-question", item.key);

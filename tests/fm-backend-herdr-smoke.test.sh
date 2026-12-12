@@ -272,10 +272,20 @@ fm_backend_herdr_kill "$SESSION:$SM_PANE_ID"
 
 # --- send_text_line (atomic run) ---------------------------------------------
 
+# The session restart above re-creates the pane's shell; input sent before that
+# shell has drawn its prompt is lost. Wait (bounded) for a prompt first.
+for _ in $(seq 1 100); do
+  out=$(fm_backend_herdr_capture "$TARGET" 20) || fail "capture failed while waiting for the pane prompt"
+  case "$out" in *[\$\#%\>]*) break ;; esac
+  sleep 0.1
+done
 fm_backend_herdr_send_text_line "$TARGET" "echo captain-on-deck-line" \
   || fail "send_text_line failed"
-sleep 0.5
-out=$(fm_backend_herdr_capture "$TARGET" 20) || fail "capture failed after send_text_line"
+for _ in $(seq 1 50); do
+  out=$(fm_backend_herdr_capture "$TARGET" 20) || fail "capture failed after send_text_line"
+  case "$out" in *captain-on-deck-line*) break ;; esac
+  sleep 0.1
+done
 case "$out" in
   *captain-on-deck-line*) : ;;
   *) fail "real herdr: send_text_line did not run and echo the line"$'\n'"$out" ;;

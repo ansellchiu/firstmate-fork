@@ -101,6 +101,20 @@ Compose the payload from the same snapshot with the same ranking judgment as the
 - Never author a `reconcile` option on any card. `build` gives every decision card the standard reconcile choice itself, and the payload validator reserves that value across all card types; recommendations must name an authored option.
 - Compose exactly one decision card per captain-held task id. When one task carries multiple questions, consolidate all of them and their options into that card; never emit duplicate cards with the same task-id key.
 - Decision cards carry agent-authored copy: a short noun-phrase title, one-line `about` and `decide` context rows, and option labels with hints, with the recommended option marked.
+- Author the optional `detail` string behind the collapsed "Why this matters - full context" disclosure so the captain can understand the card cold, including its urgency, evidence, per-option trade-offs, recommendation rationale, and consequence of leaving it undecided.
+  Use this current renderer contract's labelled parts:
+  - `Why this matters now:` Explain the deadline, for example the vendor window closes Friday.
+  - `Found:` or `Evidence:` Record what was checked, for example the dry run passed on all 14 tables.
+  - `Option <x>:` Give one line per short option name with its meaning and cost, for example shipping now is fastest but rollback is manual.
+  - `Why <x> over <y>:` or `Recommend:` Explain the preference, for example waiting avoids an unrecoverable rollback gap at the cost of a week.
+  - `If nothing is chosen:` State the consequence, for example the release stays frozen and the deploy slips a week.
+
+  Start each label on its own line; matching is case-insensitive and permits a leading list marker (`-`, `*`, `•`, or numbered `1.` style).
+  A trailing colon introduces body text; without a colon, the label must occupy the entire line.
+  Blank lines separate paragraphs, and sections always appear in the fixed order of the list above.
+  Anything else renders as a plain paragraph with no warning; an unlabelled string still renders legibly.
+  This vocabulary is the CURRENT renderer contract, is being re-examined by the board-copy research task, and is not settled design.
+  It was deliberately narrowed; do not restore aliases for convenience.
 - Card `type` (decision, merge, credential) is your composing judgment from the row's content; no backlog field types a card for you.
 - When the card's task is a captain-gated WORK item (the answer should free it to proceed rather than complete it), set the card's `close: "release"` so the answer lifts the hold instead of closing the task; question-shaped items omit it.
 - A Charted Next row's optional `kind` separates work from alarms: omit it (or set `"queued"`) for real queued work, and set `"warning"` on every action-free fleet-integrity notice - the `(main-inventory)` gate, the `(return-catchup)` gate, an unavailable secondmate home, and an inventory-mismatch repair notice. The board badges a warning row `needs repair` instead of `waiting` and leaves it out of the Charted Next count, so those rows never read as dispatchable queued work.

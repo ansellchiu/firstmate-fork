@@ -5,7 +5,8 @@
 // Usage: node board-render-harness.mjs <built-board.html>
 // Prints one JSON document:
 //   { stats:[{n,label}], captains_call:[text], underway:[{title,sub,badges}],
-//     charted:[{title,sub,badges,pickable}], empty, more, error }
+//     disclosures:[{label,expanded,panelHidden,panelText,type}], charted:[{title,sub,badges,pickable}],
+//     empty, more, error }
 import { readFileSync } from "node:fs";
 
 const html = readFileSync(process.argv[2], "utf8");
@@ -121,6 +122,31 @@ const captains_call = (byId.get("bb-call") || new Node("div")).children
   .filter((n) => n.className.split(/\s+/).includes("bb-decision"))
   .map((n) => n.textContent);
 
+// One disclosure per Captain's Call card: the toggle's expanded state and the
+// panel's hidden state as the page left them after the initial render.
+const disclosures = (byId.get("bb-call") || new Node("div")).children
+  .filter((n) => n.className.split(/\s+/).includes("bb-decision"))
+  .map((n) => {
+    const btn = n.querySelectorAll(".bb-more__btn")[0];
+    const panel = n.querySelectorAll(".bb-more__panel")[0];
+    return {
+      label: btn?.textContent ?? "",
+      type: btn?.type ?? "",
+      expanded: btn?.attributes["aria-expanded"] ?? "",
+      controls: btn?.attributes["aria-controls"] ?? "",
+      panelId: panel?.id ?? "",
+      panelHidden: panel ? panel.hidden : null,
+      panelText: panel?.textContent ?? "",
+      paragraphs: panel?.querySelectorAll(".bb-more__p").map((p) => p.textContent) ?? [],
+      sections: panel?.querySelectorAll(".bb-more__sec").map((s) => ({
+        heading: s.querySelectorAll(".bb-more__h")[0]?.textContent,
+        text: s.textContent,
+      })) ?? [],
+      items: panel?.querySelectorAll(".bb-more__item").map((i) => i.textContent) ?? [],
+      headings: n.querySelectorAll(".bb-more__h").map((h) => h.textContent),
+    };
+  });
+
 const ch = byId.get("bb-charted") || new Node("div");
 const charted = rowsOf(ch);
 // A fail-closed render replaces the page body instead of the board sections, so
@@ -133,4 +159,4 @@ const empty = ch.children.filter((c) => c.className.includes("bb-empty")).map((c
 const more = ch.children.filter((c) => c.className.includes("bb-morechip")).map((c) => c.textContent);
 
 process.stdout.write(
-  JSON.stringify({ stats, captains_call, underway, charted, empty, more, error: errorText }) + "\n");
+  JSON.stringify({ stats, captains_call, disclosures, underway, charted, empty, more, error: errorText }) + "\n");
