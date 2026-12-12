@@ -3,7 +3,12 @@ run-name: "PR #${{ github.event.pull_request.number }} body compliance - ${{ git
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    # No synchronize: the pipeline pushes the head first and rewrites the body
+    # attestation afterwards, so a synchronize run always judges the old body
+    # against the new head and leaves a permanently red twin of the passing
+    # edited run. The attestation is re-bound by the edited event, and a head
+    # with no run yet leaves the required check missing, which blocks merge.
+    types: [opened, edited, reopened]
     branches:
       - main
 
@@ -14,7 +19,7 @@ permissions:
 # GitHub concurrency groups retain at most one pending run, replacing older
 # pending runs even when cancel-in-progress is false. Give body-bearing events
 # an immutable per-event group so first-time-fork approvals can never collapse
-# opened/edited checks. Keep synchronize/reopened coalescing as before.
+# opened/edited checks. Keep reopened coalescing as before.
 concurrency:
   group: no-mistakes-required-${{ github.event.pull_request.number }}-${{ (github.event.action == 'opened' || github.event.action == 'edited') && github.run_id || 'head-change' }}
   cancel-in-progress: true
