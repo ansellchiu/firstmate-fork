@@ -1171,6 +1171,23 @@ An explicit non-empty `NM_HOME` always wins and the resolver is not called.
 With the file absent, a first line that is not an absolute executable path, or a resolver that fails, times out, or prints anything else, every read uses the ambient home exactly as without the file.
 The file is a home-local site choice and is not inherited by secondmate homes; `bin/fm-nm-run-lib.sh` owns the exact resolution.
 
+## No-mistakes gate drift check
+
+A project's no-mistakes gate is a bare repository that no-mistakes creates once with a plain `git init --bare`, so it always takes git's default SHA-1 object format, and `no-mistakes init` never repairs an existing gate.
+A gate can therefore record an older posture than its clone has now, and the pipeline's push step then fails or misroutes after a worker has already spent a run.
+`bin/fm-nm-gate-check.sh <clone>` reads the clone's `no-mistakes` remote and prints one line per mismatch, each naming its remedy, exiting 1 when any is found.
+It checks the object format against the clone's, the gate's `origin` against the clone's `origin` (a trailing `.git` is ignored), the gate's managed `pre-receive` and `post-receive` hooks, and that the remote's path exists.
+A clone with no `no-mistakes` remote prints nothing and exits 0.
+`--all` prints one line for every repo registered in the no-mistakes state database, under `NM_HOME` when set, opening it read-only: `ok <path>`, the mismatch lines, or `skipped <path>: clone missing`, and exits 1 if any repo mismatches.
+The gate is always the side that is wrong, so no remedy changes a repo's history or delivery mode.
+The check never repairs anything.
+
+`bin/fm-spawn.sh` runs it against the project clone for every fresh `no-mistakes` ship and refuses the spawn with the check's lines on a mismatch.
+There is no override, because every mismatch it reports guarantees a failed or misrouted push.
+For an object-format mismatch on a gate with no runs, the remedy is to move the gate aside, run `git init --bare --object-format=<repo format> <gate>`, then run `no-mistakes init` in the clone, whose bare-repo step is a no-op on the existing gate.
+When the gate has recorded runs the line says so, and the supervisor decides before the gate is replaced.
+`tests/fm-nm-gate-check.test.sh` is the regression.
+
 ## Lane capacity (config/lane-capacity)
 
 The optional local, gitignored `config/lane-capacity` file says how many ship and scout lanes this home should run at once, and when it should stop taking more.
