@@ -1072,7 +1072,7 @@ test_grok_omits_invalid_xhigh_reasoning_effort() {
   pass "grok omits unsupported xhigh reasoning effort"
 }
 
-test_cursor_threads_model_workspace_and_omits_effort_axis() {
+test_cursor_threads_model_effort_and_workspace() {
   local rec id out status launch
   id=profile-cursor-z6c
   rec=$(make_spawn_case profile-cursor cursor "$id")
@@ -1084,8 +1084,8 @@ test_cursor_threads_model_workspace_and_omits_effort_axis() {
   expect_code 0 "$status" "cursor spawn with a model-qualified reasoning class should succeed"
   assert_meta_profile "$HOME_DIR/state/$id.meta" cursor cursor-grok-4.5-high high
   launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
-  assert_contains "$launch" "--trust --yolo --model 'cursor-grok-4.5-high' --workspace '$WT_DIR'" \
-    "cursor launch did not carry trust, autonomy, model, and exact workspace flags"
+  assert_contains "$launch" "--trust --yolo --model 'cursor-grok-4.5-high' --reasoning-effort 'high' --workspace '$WT_DIR'" \
+    "cursor launch did not carry trust, autonomy, model, effort, and exact workspace flags"
   # The executable is RESOLVED, never named: `cursor` is not the CLI, so a
   # literal `cursor agent` command cannot run on a machine that has only the
   # real installed names.
@@ -1099,11 +1099,52 @@ test_cursor_threads_model_workspace_and_omits_effort_axis() {
   # An inherited CLAUDECODE would otherwise outrank cursor's own marker.
   assert_contains "$launch" "env -u CLAUDECODE" "cursor launch must clear foreign primary markers"
   assert_contains "$launch" "encode launch-brief" "cursor launch did not deliver the brief positionally"
-  assert_not_contains "$launch" "--effort" "cursor launch must not invent a separate effort flag"
-  assert_not_contains "$launch" "--reasoning-effort" "cursor launch must not invent a separate reasoning-effort flag"
   assert_grep 'harness=cursor' "$HOME_DIR/state/$id.meta" "cursor harness was not recorded in meta"
   assert_grep 'model=cursor-grok-4.5-high' "$HOME_DIR/state/$id.meta" "cursor model was recorded as default"
-  pass "cursor receives its model-qualified reasoning class and exact task workspace"
+  pass "cursor receives its model, configured effort, and exact task workspace"
+}
+
+test_cursor_effort_is_conditional_and_refuses_unaccepted_values() {
+  local rec id out status launch
+  # No effort configured: no effort flag at all, so the binary default stands.
+  id=profile-cursor-noeffort-z6e
+  rec=$(make_spawn_case profile-cursor-noeffort cursor "$id")
+  read_case_record "$rec"
+  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" \
+    --model cursor-grok-4.5-high)
+  status=$?
+  expect_code 0 "$status" "cursor spawn without an effort should succeed"
+  launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
+  assert_not_contains "$launch" "--reasoning-effort" "cursor launch must not pass an effort nobody configured"
+  assert_not_contains "$launch" "--effort" "cursor launch must not pass an effort nobody configured"
+
+  # Every accepted level reaches the binary under its own value.
+  local level
+  for level in low medium xhigh; do
+    id=profile-cursor-$level-z6f
+    rec=$(make_spawn_case "profile-cursor-$level" cursor "$id")
+    read_case_record "$rec"
+    out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" \
+      --model cursor-grok-4.5-high --effort "$level")
+    status=$?
+    expect_code 0 "$status" "cursor spawn with effort $level should succeed"
+    launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
+    assert_contains "$launch" "--reasoning-effort '$level' --workspace" \
+      "cursor launch did not pass effort $level to the binary"
+  done
+
+  # A value the binary rejects stops the spawn before launch and names the value.
+  id=profile-cursor-max-z6g
+  rec=$(make_spawn_case profile-cursor-max cursor "$id")
+  read_case_record "$rec"
+  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" \
+    --model cursor-grok-4.5-high --effort max)
+  status=$?
+  expect_code 1 "$status" "cursor spawn should refuse an effort the binary rejects"
+  assert_contains "$out" "cursor rejects reasoning effort 'max'" \
+    "cursor effort refusal did not name the value it tried"
+  [ ! -s "$LAUNCH_LOG" ] || fail "cursor effort refusal must happen before launch"
+  pass "cursor passes effort only when configured and refuses values the binary rejects"
 }
 
 test_cursor_refuses_model_absent_from_live_catalog() {
@@ -3054,7 +3095,8 @@ test_codex_approval_mode_contract
 test_grok_threads_model_and_reasoning_effort
 test_grok_omits_invalid_max_reasoning_effort
 test_grok_omits_invalid_xhigh_reasoning_effort
-test_cursor_threads_model_workspace_and_omits_effort_axis
+test_cursor_threads_model_effort_and_workspace
+test_cursor_effort_is_conditional_and_refuses_unaccepted_values
 test_cursor_refuses_model_absent_from_live_catalog
 test_cursor_failed_catalog_probe_does_not_block_spawn
 test_opencode_threads_model_and_effort_variant

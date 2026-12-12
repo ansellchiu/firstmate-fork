@@ -720,7 +720,9 @@
 # cursor installs no per-task hook either: it writes state/<id>.cursor-session to
 # bind the pane to cursor's own conversation transcript (projects root, the exact
 # workspace path cursor records in .workspace-trusted, and the conversations that
-# already existed for that workspace). It is launched through the verified binary
+# already existed for that workspace) or, on the unified Grok Build binary behind
+# cursor-agent, to its agent-host session store (unified root plus the sessions
+# already bound to that workspace). It is launched through the verified binary
 # resolver because `cursor` is not the CLI name. A cursor SECONDMATE instead runs
 # the tracked project-scope .cursor/hooks.json in its own home, whose stop-hook
 # park owns that home's supervision (docs/supervision-protocols/cursor.md).
@@ -3152,9 +3154,10 @@ launch_template() {
   # `cursor` is not the CLI (the installed names are cursor-agent and the
   # legacy alias agent), and the foreign primary markers are cleared so an
   # inherited CLAUDECODE cannot outrank cursor's own marker in a process that
-  # only reads the environment. Cursor exposes no effort flag, so the shared
-  # effort axis is deliberately omitted and stays in task metadata only.
-  cursor) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS -u GEMINI_CLI -u CURSOR_INVOKED_AS __EXTWRAP____CURSORBIN__ --trust --yolo __MODELFLAG__--workspace __WORKTREE__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
+  # only reads the environment. Cursor documents `--reasoning-effort <EFFORT>`
+  # (alias `--effort`) in its own --help and accepts low|medium|high|xhigh, so
+  # the shared effort axis rides __EFFORTFLAG__ (see effort_flag_for_harness).
+  cursor) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS -u GEMINI_CLI -u CURSOR_INVOKED_AS __EXTWRAP____CURSORBIN__ --trust --yolo __MODELFLAG____EFFORTFLAG__--workspace __WORKTREE__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
   # gemini (Google Gemini CLI): a positional query starts the supervised
   # interactive session and auto-submits it, so the brief rides the launch
   # command exactly as it does for claude and grok (verified: a multi-line
@@ -4105,9 +4108,23 @@ effort_flag_for_harness() {
     # mandatory allowedExternalPaths grant, rather than here.
     # kimi provider catalogs expose supported and default effort values, but a
     # launch flag and mapping have not been live-verified; the requested axis
-    # stays in task metadata but never reaches the launch command. Cursor encodes
-    # effort in model ids such as cursor-grok-4.5-high, so it also receives no
-    # separate effort flag.
+    # stays in task metadata but never reaches the launch command.
+  cursor)
+    # `cursor-agent --help` documents `--reasoning-effort <EFFORT>` with alias
+    # `--effort`, and the binary accepts exactly low|medium|high|xhigh
+    # (verified 2026-12-12 on grok 2.0.15 [unified]; any other value exits with
+    # "unknown effort level '<value>'; use one of: low, medium, high, xhigh").
+    # An unaccepted value therefore stops the spawn here, naming the value,
+    # rather than being dropped so the worker silently runs at the binary's
+    # default effort.
+    case "$effort" in
+    low | medium | high | xhigh) printf -- '--reasoning-effort %s ' "$(shell_quote "$effort")" ;;
+    *)
+      echo "error: cursor rejects reasoning effort '$effort'; '--reasoning-effort' accepts only low, medium, high, or xhigh. Choose one of those or omit the effort; it is never dropped silently." >&2
+      return 1
+      ;;
+    esac
+    ;;
   esac
 }
 
@@ -7524,9 +7541,19 @@ EOF
     # conversation instead of its predecessor's. The classifier then accepts
     # only one remaining conversation and never guesses between incarnations.
     CURSOR_PROJECTS_ROOT="${CURSOR_PROJECTS_ROOT_OVERRIDE:-$HOME/.cursor/projects}"
+    # The unified Grok Build binary behind cursor-agent keeps its own session
+    # store instead; the same sidecar pins that root and every session already
+    # bound to this workspace so a reused worktree folds only its own session.
+    CURSOR_UNIFIED_ROOT="${CURSOR_UNIFIED_ROOT_OVERRIDE:-$HOME/.grok/agent-host}"
+    CURSOR_PRIOR_SESSIONS=$(fm_busy_cursor_unified_sessions "$CURSOR_UNIFIED_ROOT" "$WT" 2>/dev/null || true)
     {
       printf 'projects_root=%s\n' "$CURSOR_PROJECTS_ROOT"
       printf 'workspace_root=%s\n' "$WT"
+      printf 'unified_root=%s\n' "$CURSOR_UNIFIED_ROOT"
+      while IFS= read -r CURSOR_PRIOR_SESSION; do
+        [ -n "$CURSOR_PRIOR_SESSION" ] || continue
+        printf 'prior_session=%s\n' "$CURSOR_PRIOR_SESSION"
+      done <<< "$CURSOR_PRIOR_SESSIONS"
       if CURSOR_PRIOR_PROJECT=$(fm_busy_cursor_project_dir "$CURSOR_PROJECTS_ROOT" "$WT" 2>/dev/null); then
         for CURSOR_PRIOR_DIR in "$CURSOR_PRIOR_PROJECT"/agent-transcripts/*/; do
           [ -d "$CURSOR_PRIOR_DIR" ] || continue

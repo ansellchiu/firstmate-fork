@@ -145,9 +145,12 @@
 #
 # The cursor pull source works the same way and for the same reason: it folds
 # cursor's own durable per-conversation transcript, which brackets each turn
-# with a role:user open and a typed turn_ended close that covers aborts. It has
-# no writer, no arm, and no gen, so nothing is seeded that could never be
-# cleared. See fm_busy_cursor_turn_state for the fold. Cursor's rendered
+# with a role:user open and a typed turn_ended close that covers aborts. The
+# unified Grok Build binary behind cursor-agent writes neither a turn_ended
+# record nor a mid-turn transcript, so it is read from its own started-run marker
+# instead (fm_busy_cursor_unified_state). Neither has a writer, an arm, or a gen,
+# so nothing is seeded that could never be cleared. See fm_busy_cursor_turn_state
+# for the classic fold. Cursor's rendered
 # `ctrl+c to stop` footer is deliberately not a state source here.
 #
 # Codex negotiation (fm_busy_codex_appserver_observable,
@@ -984,6 +987,91 @@ fm_busy_cursor_turn_state() {  # <transcript>
   '
 }
 
+# cursor on the unified Grok Build binary (verified live 2026-12-12, grok 2.0.15
+# [unified], launched as `cursor-agent --trust --yolo --reasoning-effort high
+# --workspace <dir>`): the binary behind the cursor-agent name keeps a
+# per-conversation JSONL under a different root and in a different shape.
+#   <unified-root>/projects/<workspace-slug>/agent-transcripts/<sid>/<sid>.jsonl
+#   <unified-root>/sessions/<sid>/meta.json           exact workspacePaths
+#   <unified-root>/sessions/<sid>/grok-started-run    run id, present ONLY while
+#                                                     a turn is in flight
+#   <unified-root>/session-leases/<sid>.lock          line 1: owning process pid
+# <unified-root> is ~/.grok/agent-host. There is no .workspace-trusted marker and
+# no turn_ended record, and the transcript is appended only when a turn ENDS (a
+# 25-second tool turn left it untouched until it finished), so it can prove a
+# settled turn but never an open one. The in-flight proof is grok-started-run:
+# it appeared at turn start and vanished at turn end, and a Ctrl+c cancel removed
+# it as well, so it covers the manual interrupt path.
+# Binding matches the exact workspace recorded in meta.json, never the lossy
+# slug, and excludes every session already recorded as prior_session in the
+# per-task sidecar, exactly as the classic fold excludes prior_conversation.
+fm_busy_cursor_unified_sessions() {  # <unified-root> <workspace-root>
+  local root=$1 want=$2 meta
+  [ -d "$root/sessions" ] || return 1
+  for meta in "$root"/sessions/*/meta.json; do
+    [ -f "$meta" ] || continue
+    if command -v jq >/dev/null 2>&1; then
+      jq -e --arg w "$want" '(.workspacePaths // []) | type == "array" and any(.[]; . == $w)' \
+        "$meta" >/dev/null 2>&1 || continue
+    else
+      LC_ALL=C grep -Fq "\"$want\"" "$meta" 2>/dev/null || continue
+    fi
+    basename -- "$(dirname -- "$meta")"
+  done
+  return 0
+}
+
+# fm_busy_cursor_unified_state: busy | settled | none for the unified build.
+# busy    some bound session carries grok-started-run and its lease owner is not
+#         provably gone (a dead owner leaves the marker behind, which is stale
+#         and proves nothing, so it is ignored rather than read as a turn).
+# settled no bound session is in a turn AND at least one wrote a transcript with
+#         a user record, so a turn finished. A bound session that never ran a
+#         turn (a failed launch, an unsubmitted /new) changes nothing: it cannot
+#         hide a turn, because any turn in flight carries its own marker.
+# none    no bound session, an unreadable binding, or no turn completed yet:
+#         never idle, never guessed.
+fm_busy_cursor_unified_state() {  # <state-dir> <id>
+  local root workspace prior sid dir tx pid sessions settled=0
+  root=$(fm_busy_cursor_binding_field "$1" "$2" unified_root) || { echo none; return 0; }
+  workspace=$(fm_busy_cursor_binding_field "$1" "$2" workspace_root) || { echo none; return 0; }
+  prior=$(LC_ALL=C awk -F= '$1 == "prior_session" { sub(/^[^=]*=/, ""); print }' \
+    "$(fm_busy_cursor_binding_path "$1" "$2")" 2>/dev/null)
+  sessions=$(fm_busy_cursor_unified_sessions "$root" "$workspace" 2>/dev/null || true)
+  while IFS= read -r sid; do
+    [ -n "$sid" ] || continue
+    printf '%s\n' "$prior" | grep -Fqx "$sid" && continue
+    dir="$root/sessions/$sid"
+    if [ -s "$dir/grok-started-run" ]; then
+      pid=$(LC_ALL=C sed -n '1p' "$root/session-leases/$sid.lock" 2>/dev/null)
+      case "$pid" in
+        '' | *[!0-9]*) echo busy; return 0 ;;
+      esac
+      if kill -0 "$pid" 2>/dev/null; then
+        echo busy
+        return 0
+      fi
+      continue
+    fi
+    for tx in "$root"/projects/*/agent-transcripts/"$sid"/"$sid".jsonl; do
+      [ -s "$tx" ] || continue
+      if command -v jq >/dev/null 2>&1; then
+        LC_ALL=C jq -Rne 'any(inputs; try (fromjson | type == "object" and .role? == "user") catch false)' \
+          "$tx" >/dev/null 2>&1 && settled=$((settled + 1))
+      else
+        LC_ALL=C grep -Eq '^[[:space:]]*\{"role"[[:space:]]*:[[:space:]]*"user"' "$tx" 2>/dev/null \
+          && settled=$((settled + 1))
+      fi
+      break
+    done
+  done <<< "$sessions"
+  if [ "$settled" -gt 0 ]; then
+    echo settled
+  else
+    echo none
+  fi
+}
+
 # fm_busy_grok_tail_busy: the Grok-only temporary rendered-tail fallback.
 # Consumes the tail on stdin; 0 when Grok's verified busy signature matches.
 # FM_BUSY_REGEX still globally overrides the signature, mirroring the
@@ -1184,7 +1272,13 @@ fm_busy_classify() {  # <backend> <target> <harness> <id> <state-dir> [tail40] [
       # is unknown, never idle. The rendered `ctrl+c to stop` footer is
       # deliberately NOT consulted here; see the source note above.
       if ! log=$(fm_busy_cursor_transcript "$state" "$id"); then
-        printf 'unknown cursor-transcript'
+        # No classic transcript: the unified Grok Build binary behind
+        # cursor-agent writes its own, read by a separate fold.
+        case "$(fm_busy_cursor_unified_state "$state" "$id" 2>/dev/null)" in
+          busy) printf 'busy cursor-transcript' ;;
+          settled) printf 'idle cursor-transcript' ;;
+          *) printf 'unknown cursor-transcript' ;;
+        esac
         return 0
       fi
       case "$(fm_busy_cursor_turn_state "$log" 2>/dev/null)" in
