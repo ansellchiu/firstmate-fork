@@ -365,7 +365,164 @@ test_a_long_charted_row_wraps_instead_of_clipping_in_a_browser() {
   pass "a long charted row wraps its full text at phone and desktop widths in a browser"
 }
 
+# A decision card whose `detail` carries every part a cold reader needs, in the
+# order the author wrote it - deliberately not the order the card presents it.
+STRUCTURED_DETAIL=$'If nothing is chosen: the release branch stays frozen and the next deploy slips a week.\n\nOption A: ship the migration now. Fastest, but the rollback is manual.\nOption B: wait for the vendor window. Safe, costs about a week.\n\nWhy B over A: the rollback gap is the only unrecoverable failure.\n\nFound: the dry run passed on all 14 tables.\n\nWhy this matters now: the vendor window closes Friday.'
+
+test_decision_and_credential_cards_render_detail_behind_a_collapsed_disclosure() {
+  local home out
+  home=$(make_home disclosure-render)
+  out=$(render_board "$home" '[]' '[]' 0 0 "$(jq -cn --arg detail "$STRUCTURED_DETAIL" '[
+    {key:"mig",type:"decision",repo:"sample",title:"Pick a migration window",
+     about:"Schema change",decide:"Which window?",detail:$detail,
+     options:[{value:"a",label:"Now"},{value:"b",label:"Wait"}],recommend_value:"b"},
+    {key:"tok",type:"credential",repo:"sample",title:"Provide a token",
+     detail:"Plain unstructured paragraph one.\n\nPlain paragraph two.",
+     options:[{value:"ok",label:"Done"}]},
+    {key:"pr",type:"merge",repo:"sample",title:"Merge the fix",risk:"low",
+     detail:"Flat merge note.",pr_url:"https://example.test/pull/1",
+     options:[{value:"merge",label:"Merge"}]},
+    {key:"bare",type:"decision",repo:"sample",title:"No detail here",
+     options:[{value:"x",label:"X"}]}
+  ]')")
+  printf '%s' "$out" | jq -e '.error == "" and (.disclosures | length) == 4' >/dev/null \
+    || fail "the board did not render a disclosure on every card: $out"
+  printf '%s' "$out" | jq -e '
+    all(.disclosures[]; .type == "button" and .expanded == "false" and .panelHidden == true
+      and .controls == .panelId and (.panelId | length) > 0 and (.label | test("matters")))
+      and ([.disclosures[].panelId] | unique | length) == 4
+  ' >/dev/null || fail "a disclosure was not a labelled, collapsed button wired to its panel: $out"
+  printf '%s' "$out" | jq -e '
+    (.disclosures[0].headings == [
+        "Why this matters now", "What was done or found",
+        "What each option means and costs",
+        "Why the recommendation beats the alternatives", "If nothing is chosen"])
+      and (.disclosures[0].panelText | test("Fastest, but the rollback is manual"))
+      and (.disclosures[0].panelText | test("Option B"))
+  ' >/dev/null || fail "structured detail did not render in the reading order: $out"
+  printf '%s' "$out" | jq -e '
+    (.disclosures[1].headings == [])
+      and (.disclosures[1].panelText | test("Plain unstructured paragraph one"))
+      and (.disclosures[1].panelText | test("Plain paragraph two"))
+      and (.disclosures[2].panelText | test("Flat merge note"))
+      and (.disclosures[3].panelText | test("No longer-form context"))
+  ' >/dev/null || fail "unstructured, merge, or missing detail did not render legibly: $out"
+  pass "every card renders its detail behind a collapsed disclosure; structure is optional"
+}
+
+test_documented_detail_labels_and_paragraph_boundaries() {
+  local home calls out
+  home=$(make_home detail-contract)
+  calls=$(node "$ROOT/tests/assets/board-detail-cases.js" "$ROOT/.agents/skills/bearings/SKILL.md" "$home/cases.json") || fail "could not load the owned detail-label contract"
+  out=$(render_board "$home" '[]' '[]' 0 0 "$calls")
+  # shellcheck disable=SC2016 # single-quoted on purpose: ${...} below are JS template literals
+  printf '%s' "$out" | node -e '
+const fs = require("fs");
+const cases = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+const rendered = JSON.parse(fs.readFileSync(0, "utf8"));
+const assert = (ok, message) => { if (!ok) throw new Error(message); };
+assert(!rendered.error && rendered.disclosures.length === cases.length, "Missing cards");
+const reached = new Set();
+for (const [i, c] of cases.entries()) {
+  const d = rendered.disclosures[i];
+  assert(d.paragraphs.every((p) => p.length && !p.startsWith("\n")), `Empty/leading paragraph ${i}`);
+  assert(d.items.every((p) => !p.includes(": \n")), `Leading option newline ${i}`);
+  if (c.recognized) {
+    const sections = d.sections.filter((s) => s.text.includes(c.sentinel));
+    assert(sections.length === 1 && d.headings.length === 1, `Unrecognized documented label ${i}`);
+    reached.add(sections[0].heading);
+  } else if (c.boundary) {
+    assert(JSON.stringify(d.headings) === JSON.stringify([
+      "What was done or found", "What each option means and costs"
+    ]), "Empty labelled sections survived");
+    assert(JSON.stringify(d.paragraphs) === JSON.stringify([
+      "Why this matters now:", "Found:", "checked", "Option A:"
+    ]), "Bodiless labels were not kept as plain paragraphs");
+    assert(JSON.stringify(d.items) === JSON.stringify(["Option B: body", "second paragraph", "Recommend:"]), "Option boundary lost");
+  } else if (c.prose) {
+    assert(d.headings.length === 0 && JSON.stringify(d.paragraphs) === JSON.stringify(c.prose),
+      `Colon-less prose was dropped or altered ${i}`);
+    assert(!/No longer-form context/.test(d.panelText), `Prose fell back to the empty notice ${i}`);
+  } else {
+    assert(d.headings.length === 0 && d.panelText === c.detail, `Prose became a heading ${i}`);
+  }
+}
+assert(JSON.stringify([...reached]) === JSON.stringify([
+  "Why this matters now", "What was done or found", "What each option means and costs",
+  "Why the recommendation beats the alternatives", "If nothing is chosen"
+]), "Documented labels do not cover all five headings");
+' "$home/cases.json" || fail "detail renderer violated the owned label contract or paragraph boundaries"
+  pass "documented labels reach all five headings; prose and paragraph boundaries survive"
+}
+
+# Lay a decision card out in a real browser and drive it: the disclosure starts
+# collapsed, a click expands and collapses it without submitting, and an answer
+# still queues while it is collapsed.
+test_the_disclosure_expands_on_activation_and_answering_works_collapsed() {
+  local home chrome probe width dom measured long
+  if ! chrome=$(find_chrome); then
+    echo "skip: no Chrome or Chromium found for the disclosure interaction check (set FM_TEST_CHROME)"
+    return 0
+  fi
+  home=$(make_home disclosure-browser)
+  long=$(printf 'tail-%.0s' $(seq 1 60))
+  render_board "$home" '[]' '[]' 0 0 "$(jq -cn --arg detail "$STRUCTURED_DETAIL"$'\n\n'"Unbroken: $long https://example.test/$long" '[
+    {key:"mig",type:"decision",repo:"sample",title:"Pick a migration window",
+     about:"Schema change",decide:"Which window?",detail:($detail + $detail + $detail),
+     options:[{value:"a",label:"Now",hint:"Fastest"},{value:"b",label:"Wait",hint:"Safe"},{value:"c",label:"Skip"}],
+     recommend_value:"b"}]')" >/dev/null
+  probe="$home/probe.html"
+  node -e '
+    const fs = require("fs");
+    const [src, probeJs, dest] = process.argv.slice(1);
+    let html = fs.readFileSync(src, "utf8");
+    const stub = "<script>window.__queued = []; window.lavish = { queuePrompt: function (p, c) { window.__queued.push({ prompt: p, ctx: c }); } };</script>\n";
+    html = html.replace("<script id=\"bearings-data\"", () => stub + "<script id=\"bearings-data\"");
+    html = html.replace("</body>", () => "<script>" + fs.readFileSync(probeJs, "utf8") + "</script></body>");
+    fs.writeFileSync(dest, html);
+  ' "$home/.lavish/bearings-board.html" "$ROOT/tests/assets/board-disclosure-probe.js" "$probe"
+  # headless Chrome will not open a window narrower than 500px, so each width is
+  # an iframe of exactly that width and the wrapper copies the probe's report out.
+  for width in 390 1280; do
+    printf '%s' "<!doctype html><body style=\"margin:0\"><iframe id=f src=\"file://$probe\" style=\"border:0;width:${width}px;height:844px\"></iframe><script>document.getElementById(\"f\").addEventListener(\"load\", function () { var p = document.createElement(\"pre\"); p.id = \"disclosure-probe\"; p.textContent = this.contentDocument.getElementById(\"disclosure-probe\").textContent; document.body.appendChild(p); });</script>" > "$home/wrap-$width.html"
+    dom=$("$chrome" --headless=new --no-sandbox --disable-gpu --hide-scrollbars \
+      --allow-file-access-from-files --virtual-time-budget=5000 --window-size="1400,900" \
+      --dump-dom "file://$home/wrap-$width.html" 2>/dev/null) \
+      || fail "Chrome could not lay out the board at width $width"
+    measured=$(printf '%s' "$dom" | node -e '
+      let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+        const m = s.match(/<pre id="disclosure-probe">([\s\S]*?)<\/pre>/);
+        const unescape = (t) => t.replace(/&quot;/g, "\"").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+        process.stdout.write(m ? unescape(m[1]) : "");
+      });')
+    [ -n "$measured" ] || fail "the disclosure probe did not report at width $width"
+    printf '%s' "$measured" | jq -e '
+      .button.tag == "BUTTON" and .button.type == "button" and .button.tabIndex >= 0
+        and (.button.insideForm | not) and .button.controlsPanel
+        and .initial.expanded == "false" and (.initial.panelShown | not)
+    ' >/dev/null || fail "the disclosure was not a collapsed, tabbable button outside the form at width $width: $measured"
+    printf '%s' "$measured" | jq -e '
+      .opened.expanded == "true" and .opened.panelShown and .opened.queuedCalls == 0
+        and .closed.expanded == "false" and (.closed.panelShown | not)
+    ' >/dev/null || fail "activating the disclosure did not expand and collapse it without submitting at width $width: $measured"
+    printf '%s' "$measured" | jq -e '
+      (.answered.queued | length) == 1 and .answered.isQueued
+        and .answered.expanded == "false" and (.answered.panelShown | not)
+        and (.answered.queued[0].ctx.data.selection == "a")
+    ' >/dev/null || fail "an answer did not queue while the disclosure was collapsed at width $width: $measured"
+    printf '%s' "$measured" | jq -e '
+      (.opened.panelOverflowsX | not) and .opened.pageWidth <= .opened.viewport
+        and .opened.panelHeight <= (.opened.viewportHeight * 0.5)
+        and .opened.submitRight <= .opened.viewport and .opened.submitInCard
+    ' >/dev/null || fail "an open disclosure overflowed or pushed the answer control at width $width: $measured"
+  done
+  pass "the disclosure starts collapsed, toggles without submitting, and answering works collapsed"
+}
+
 test_a_long_charted_row_renders_its_full_title_and_reason
+test_decision_and_credential_cards_render_detail_behind_a_collapsed_disclosure
+test_documented_detail_labels_and_paragraph_boundaries
+test_the_disclosure_expands_on_activation_and_answering_works_collapsed
 test_a_long_charted_row_wraps_instead_of_clipping_in_a_browser
 test_an_underway_row_leads_with_the_task_name_and_keeps_its_run_status
 test_an_underway_identifier_label_is_not_replaced_by_run_status
