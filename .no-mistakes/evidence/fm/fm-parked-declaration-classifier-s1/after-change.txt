@@ -1,0 +1,58 @@
+=== fm-progress-sweep.sh --all (lab home /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.pXNGIq) ===
+progressing	s8-wide-window	paused
+progressing	s7-until-carried	paused
+orphan	s6-older-ruling-not-newest	worker-dead
+progressing	s5-other-key-pause	paused
+orphan	s4-retract-same-key	worker-dead
+orphan	s3b-negated-no-longer	worker-dead
+orphan	s3a-negated-stop-waiting	worker-dead
+orphan	s2-answer-ruling	worker-dead
+progressing	s1-wait-ruling	paused
+exit=0
+
+=== status_declared_wait_line + daemon classify_stale per task ===
+--- s1-wait-ruling
+  last status: resolved [key=billing]: answered: awaiting captain billing approval
+  declared wait: paused: answered: awaiting captain billing approval
+  until epoch: <none>
+  daemon classify_stale: pause|paused (awaiting external), rechecked on a long cadence: paused: answered: awaiting captain billing approval
+--- s2-answer-ruling
+  last status: resolved [key=api]: answered: use REST
+  declared wait: <none>
+  until epoch: <none>
+  daemon classify_stale: self|transient stale (%902): resolved [key=api]: answered: use REST
+--- s3a-negated-stop-waiting
+  last status: resolved [key=api]: answered: stop waiting on the vendor, use the mock
+  declared wait: <none>
+  until epoch: <none>
+  daemon classify_stale: self|transient stale (%903): resolved [key=api]: answered: stop waiting on the vendor, use the mock
+--- s3b-negated-no-longer
+  last status: resolved [key=legal]: answered: no longer awaiting legal; ship it
+  declared wait: <none>
+  until epoch: <none>
+  daemon classify_stale: self|transient stale (%904): resolved [key=legal]: answered: no longer awaiting legal; ship it
+--- s4-retract-same-key
+  last status: resolved [key=x]: answered: awaiting legal sign-off still
+  declared wait: <none>
+  until epoch: <none>
+  daemon classify_stale: self|transient stale (%905): resolved [key=x]: answered: awaiting legal sign-off still
+--- s5-other-key-pause
+  last status: resolved [key=y]: answered: awaiting captain billing approval
+  declared wait: paused: answered: awaiting captain billing approval
+  until epoch: <none>
+  daemon classify_stale: pause|paused (awaiting external), rechecked on a long cadence: paused: answered: awaiting captain billing approval
+--- s6-older-ruling-not-newest
+  last status: resolved [key=b]: answered: use REST
+  declared wait: <none>
+  until epoch: <none>
+  daemon classify_stale: self|transient stale (%907): resolved [key=b]: answered: use REST
+--- s7-until-carried
+  last status: resolved [key=ci]: answered: waiting on vendor CI restore until 2026-12-13T00:46Z
+  declared wait: paused: answered: waiting on vendor CI restore until 2026-12-13T00:46Z
+  until epoch: 1797122760
+  daemon classify_stale: pause|paused (awaiting external), rechecked on a long cadence: paused: answered: waiting on vendor CI restore until 2026-12-13T00:46Z
+--- s8-wide-window
+  last status: resolved [key=z]: answered: external wait on the registry mirror
+  declared wait: paused: answered: external wait on the registry mirror
+  until epoch: <none>
+  daemon classify_stale: pause|paused (awaiting external), rechecked on a long cadence: paused: answered: external wait on the registry mirror
