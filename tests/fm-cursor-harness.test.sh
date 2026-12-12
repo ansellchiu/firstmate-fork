@@ -715,7 +715,7 @@ test_unified_source_never_trusts_a_stale_marker_or_empty_transcript() {
   # The owning process is gone but the marker survived the crash: that proves
   # nothing, and with no recorded turn the verdict stays unknown, never busy.
   printf 'run-1\n' > "$root/sessions/$sid/grok-started-run"
-  ( exit 0 ) & dead=$!; wait "$dead" 2>/dev/null
+  dead=$(sh -c 'echo $$')
   printf '%s\n' "$dead" > "$root/session-leases/$sid.lock"
   out=$(fm_busy_classify tmux none cursor task "$state")
   [ "$out" = "unknown cursor-transcript" ] || fail "a stale marker must not read busy, got '$out'"
