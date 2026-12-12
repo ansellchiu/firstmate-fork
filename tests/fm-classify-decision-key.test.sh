@@ -595,6 +595,50 @@ test_keyless_wait_survives_stated_default_retraction
 test_declared_wait_survives_answers_past_the_event_window
 test_bare_prose_cannot_open_or_close_a_decision
 
+test_resolved_ruling_recording_a_wait_is_a_declared_wait() {
+  local dir f line i
+  dir=$(case_dir ruling-wait)
+  f="$dir/wait.status"
+  printf 'needs-decision [key=billing]: pick a plan\nresolved [key=billing] [at=1790000000]: answered: awaiting captain billing approval until 2026-12-20T00:00Z\n' > "$f"
+  line=$(status_declared_wait_line "$f")
+  status_is_paused "$line" || fail "a ruling recording a wait was not read as a pause: '$line'"
+  [ "$(status_paused_until "$line")" = "$(fm_utc_iso_to_epoch 2026-12-20T00:00Z)" ] \
+    || fail "the ruling's until time was lost: '$line'"
+  [ "$(status_line_at_epoch "$line")" = 1790000000 ] || fail "the ruling's stamp was lost: '$line'"
+
+  printf 'needs-decision [key=api]: REST or RPC\nresolved [key=api]: answered: use REST\n' > "$dir/proceed.status"
+  [ -z "$(status_declared_wait_line "$dir/proceed.status")" ] \
+    || fail "a ruling that only answers a decision was read as a wait"
+
+  printf 'resolved [key=billing]: answered: waiting on PR 17 billing\nworking: resumed\n' > "$dir/resumed.status"
+  [ -z "$(status_declared_wait_line "$dir/resumed.status")" ] \
+    || fail "a ruling followed by later work was read as a wait"
+
+  printf 'paused [key=legal]: awaiting counsel\nresolved [key=legal]: answered: waiting on the vendor\n' > "$dir/retract.status"
+  [ -z "$(status_declared_wait_line "$dir/retract.status")" ] \
+    || fail "a ruling for the pause's own key did not retract it"
+
+  printf 'needs-decision [key=y]: pick plan\npaused [key=x]: awaiting legal\nresolved [key=x]: answered: cleared\nresolved [key=y]: answered: awaiting captain billing approval\n' > "$dir/other-key.status"
+  status_is_paused "$(status_declared_wait_line "$dir/other-key.status")" \
+    || fail "a wait ruling past a pause retracted on another key was lost"
+
+  for line in 'answered: stop waiting on the vendor, use the mock' 'answered: no longer awaiting legal; ship it'; do
+    printf 'needs-decision [key=api]: vendor or mock\nresolved [key=api]: %s\n' "$line" > "$dir/negated.status"
+    [ -z "$(status_declared_wait_line "$dir/negated.status")" ] \
+      || fail "a ruling telling the crew to stop waiting was read as a wait: '$line'"
+  done
+
+  { printf 'resolved [key=billing]: answered: waiting on PR 17 billing\n'
+    i=0; while [ "$i" -lt 300 ]; do printf 'resolved [key=k%s]: answered: ok\n' "$i"; i=$((i + 1)); done; } > "$dir/wide.status"
+  [ -z "$(status_declared_wait_line "$dir/wide.status")" ] \
+    || fail "a ruling outside the newest event was read as a wait"
+  { i=0; while [ "$i" -lt 300 ]; do printf 'resolved [key=k%s]: answered: ok\n' "$i"; i=$((i + 1)); done; } > "$dir/all.status"
+  printf 'resolved [key=billing]: answered: waiting on PR 17 billing\n' >> "$dir/all.status"
+  status_is_paused "$(status_declared_wait_line "$dir/all.status")" \
+    || fail "a wait ruling over an all-resolved window was lost"
+  pass "a resolved ruling that records a wait is a declared wait"
+}
+
 # status_event_recorded is an idempotent retry check: a stamped retry matches,
 # and no later resolved line - for another key, outside the reserved-key
 # vocabulary, or the real close of that key - makes a recorded line new again.
@@ -634,4 +678,5 @@ test_recorded_line_stays_recorded_across_a_resolve() {
   pass "a recorded line stays recorded across a later resolve"
 }
 
+test_resolved_ruling_recording_a_wait_is_a_declared_wait
 test_recorded_line_stays_recorded_across_a_resolve
