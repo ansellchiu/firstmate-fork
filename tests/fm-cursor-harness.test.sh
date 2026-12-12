@@ -137,6 +137,69 @@ test_verify_executable_refuses_unrelated_agent() {
   pass "fm_cursor_verify_executable: the legacy alias is accepted only with cursor evidence"
 }
 
+# A fake unified Grok Build install shaped like the one Cursor started
+# shipping under its own names (grok 2.0.15 [unified], verified 2026-12-12):
+# one agent-host binary, with cursor-agent, agent, and grok all symlinked at it.
+make_unified_tree() {  # <root> -> echoes <bindir>
+  local root=$1
+  mkdir -p "$root/downloads" "$root/bin"
+  cat > "$root/downloads/agent-host-2.0.15" <<'FAKE'
+#!/bin/sh
+case "$1" in
+  --help) printf 'Grok Build TUI\n\nCommands:\n  worker  Run this machine as a Cursor private worker\n' ;;
+  --list-models) printf 'You are logged in with cursor.com.\n\nDefault model: grok-4.7\n\nAvailable models:\n  - default\n  * grok-4.7 (default)\n  - composer-2.5\n' ;;
+  *) exit 0 ;;
+esac
+FAKE
+  chmod +x "$root/downloads/agent-host-2.0.15"
+  ln -sf "$root/downloads/agent-host-2.0.15" "$root/bin/cursor-agent"
+  ln -sf "$root/downloads/agent-host-2.0.15" "$root/bin/agent"
+  ln -sf "$root/downloads/agent-host-2.0.15" "$root/bin/grok"
+  printf '%s\n' "$root/bin"
+}
+
+test_unified_binary_resolves_lists_models_and_identifies() {
+  local tree bin out
+  tree="$TMP_ROOT/unified"; bin=$(make_unified_tree "$tree")
+  fm_cursor_verify_executable "$bin/cursor-agent" \
+    || fail "the unified binary under the cursor-agent name must verify"
+  ! fm_cursor_verify_executable "$bin/agent" \
+    || fail "the unified binary under the bare agent name is Grok's own and must not verify"
+  ! fm_cursor_verify_executable "$bin/grok" \
+    || fail "the unified binary under the grok name must not verify as cursor"
+  out=$(PATH="$bin:/usr/bin:/bin" HOME="$tree/nohome" fm_cursor_resolve_binary) \
+    || fail "resolve must accept the unified binary as cursor-agent"
+  [ "$out" = "$bin/cursor-agent" ] || fail "resolve must print the stable cursor-agent path, got '$out'"
+  fm_cursor_list_models "$bin/cursor-agent" | fm_cursor_catalog_has_model grok-4.7 \
+    || fail "a bullet-row unified model id must be found"
+  fm_cursor_list_models "$bin/cursor-agent" | fm_cursor_catalog_has_model composer-2.5 \
+    || fail "a plain bullet row must be found"
+  ! fm_cursor_list_models "$bin/cursor-agent" | fm_cursor_catalog_has_model grok-4.7-medium \
+    || fail "an id absent from the unified list must not be found"
+  ! fm_cursor_list_models "$bin/cursor-agent" | fm_cursor_catalog_has_model default-model \
+    || fail "prose rows must not parse as model ids"
+  fm_cursor_process_matches agent-host-2.0. '' "$bin/cursor-agent" \
+    || fail "a unified pane started as cursor-agent must identify as cursor"
+  ! fm_cursor_process_matches agent-host-2.0. '' "$bin/grok" \
+    || fail "a unified pane started as grok must not identify as cursor"
+  ! fm_cursor_process_matches agent-host-2.0. '' "$bin/agent" \
+    || fail "a unified pane started as agent must not identify as cursor"
+  pass "unified Grok Build binary: resolves only as cursor-agent, models parse, pane identity keeps grok apart"
+}
+
+test_classic_cursor_still_resolves_beside_models_format() {
+  local tree bin
+  tree="$TMP_ROOT/classic-models"; bin=$(make_cursor_tree "$tree")
+  printf 'grok-4.7-medium - Grok 4.7 Medium\n  composer-2.5 - Composer\n' \
+    | fm_cursor_catalog_has_model grok-4.7-medium \
+    || fail "classic 'id - Name' rows must still parse"
+  ! printf 'grok-4.7-medium - Grok 4.7 Medium\n' | fm_cursor_catalog_has_model grok-4.7 \
+    || fail "classic rows must match the whole id"
+  [ "$(PATH="$bin:/usr/bin:/bin" fm_cursor_resolve_binary)" = "$bin/cursor-agent" ] \
+    || fail "classic cursor-agent must keep resolving"
+  pass "classic cursor-agent: model rows and resolution unchanged"
+}
+
 test_resolve_binary_skips_broken_cursor_agent() {
   # Measured on a real host: Cursor's installer wrote its `cursor` IDE shim
   # through ~/.local/bin/cursor -> cursor-agent into an older versioned
@@ -617,3 +680,5 @@ test_transcript_fold_handles_partially_appended_records
 test_transcript_fold_is_unknown_never_idle_when_unresolvable
 test_transcript_binding_matches_workspace_exactly
 test_transcript_fold_excludes_prior_conversations
+test_unified_binary_resolves_lists_models_and_identifies
+test_classic_cursor_still_resolves_beside_models_format
