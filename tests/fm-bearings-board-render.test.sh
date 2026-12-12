@@ -457,6 +457,7 @@ process.stdout.write(JSON.stringify(cases.map((c, i) => ({
 JS
   ) || fail "could not load the owned detail-label contract"
   out=$(render_board "$home" '[]' '[]' 0 0 "$calls")
+  # shellcheck disable=SC2016 # single-quoted on purpose: ${...} below are JS template literals
   printf '%s' "$out" | node -e '
 const fs = require("fs");
 const cases = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
