@@ -10,7 +10,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Firstmate's code, private files, or project location | [FM_HOME](#fm_home) and [operational home layout](#operational-home-layout-and-state) |
 | Task windows and worker tools | [Runtime backend](#runtime-backend-configbackend--fm_backend) and [harness support](#harness-support) |
 | Worker permissions, accounts, or environment | [Codex approval review](#codex-automatic-approval-review), [Claude permission mode](#claude-permission-mode-configclaude-permission-mode), [Codex permission mode](#codex-permission-mode-configcodex-permission-mode), [persistent managed-policy failover](#persistent-managed-policy-failover), [worker account pin](#worker-account-pin-configclaude-account-configpi-account), [several Claude accounts](#several-claude-accounts-configclaude-accounts), [several Codex accounts](#several-codex-accounts-configcodex-accounts), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist), and its [Orca environment source](#orca-environment-source-configlaunch-env-tmux-session) |
-| Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), [external memory tiers](#external-memory-tiers-memory-layering-section), [record export](#record-export-configrecord-export-root), [startup memory budget](#startup-memory-budget-configstartup-memory-budget), and [stow guard](#stow-guard-configstow-guard) |
+| Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), [external memory tiers](#external-memory-tiers-memory-layering-section), [record export](#record-export-configrecord-export-root), [startup memory budget](#startup-memory-budget-configstartup-memory-budget), [stow guard](#stow-guard-configstow-guard), and [Pi pre-compaction checkpoint](#pi-pre-compaction-checkpoint) |
 | Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), [Codex native Stop park](#codex-native-stop-park-configcodex-stop-park), [warm-cache compaction](#warm-cache-compaction-configwarm-compact), [freshness gate](#freshness-gate-configfm-ask-freshness), and [Calm preference](#calm-preference-configcalm) |
 | Persistent secondmates | [Secondmate routes](#secondmate-routes-datasecondmatesmd) |
 | Review bots on owned GitHub pull requests | [Contribution review bots](#contribution-review-bots-configcontribution-review-bots) |
@@ -268,6 +268,24 @@ Before enabling the managed guard, preserve both legacy files and any existing c
 Retain the backup and deliberately review the existing configuration before setting `enabled: true` and reloading extensions normally.
 No automatic migration, removal, overwrite, reload or live-process change occurs.
 For a locally installed file at either new managed path, preflight the update and use Git's `--no-overwrite-ignore` fast-forward option; an older updater does not protect arbitrary ignored-path collisions.
+
+## Pi pre-compaction checkpoint
+
+The tracked `.pi/extensions/fm-primary-precompact-checkpoint.ts` extension asks a Pi or Pi-signed primary for a checkpoint before Pi's automatic compaction.
+It is on in every primary and inert in a worker session, and it has no setting of its own.
+Its trigger line is the active model's context window minus the reserve Pi resolves for that model: the `compaction.modelOverrides` entry, then the ordinary `compaction.reserveTokens`, then Pi's default of 16384.
+Its stow line sits 40000 tokens below the trigger.
+A `modelOverrides` key that matches no model moves both lines to that fallback instead of turning the checkpoint off.
+When context reaches the stow line, the next request carries one displayed message that asks for the checkpoint.
+It asks again only after context falls below two-thirds of the stow line, the same hysteresis as the [stow guard](#stow-guard-configstow-guard).
+If a threshold compaction arrives before a checkpoint, including when one step jumps past both lines, the extension cancels it once per crossing and asks for the checkpoint instead, provided at least 80000 tokens of window remain.
+It never cancels a manual or overflow compaction.
+The checkpoint restates the work the session is holding, persists its open records through `bin/fm-tasks-axi.sh`, and notes a read-only `bin/fm-startup-memory-budget.sh report`.
+The agent marks it with a line that reads exactly `FM-PRECOMPACT-CHECKPOINT`.
+It writes no memory file and never runs `/stow`.
+With the captain present, the agent may ask whether to run `/stow`; under `/afk` or `/quiet`, and in a secondmate home, it does not ask.
+After a marked checkpoint, the extension compacts the idle session with an instruction to keep the checkpoint block, unless Pi has already compacted it.
+The extension header owns the exact mechanics.
 
 ## Pi supervision branch
 
