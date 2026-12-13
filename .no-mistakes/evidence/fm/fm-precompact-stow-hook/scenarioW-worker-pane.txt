@@ -1,0 +1,48 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+
+ Working. filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler
+ filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler
+ filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler
+ filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler
+ filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler filler
+ filler filler filler filler filler filler filler filler filler filler filler
+
+
+ $ echo step-1
+
+ step-1
+
+ Took 0.0s
+
+
+
+ [compaction]
+
+ Compacted from 463,512 tokens (ctrl+o to expand)
+
+
+ No plan in context; idle.
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/.no-mistakes/worktrees/d9c8a3404af5/01M9PJKWQMM38CBXEKS40PKRXH (detached)
+↑589k ↓40 2.0%/1.0M (auto)                                                                                                                               fake-1m

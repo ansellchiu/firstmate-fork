@@ -1,0 +1,48 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+
+
+ [fm-precompact-checkpoint]
+
+ Context is at 925012 of 1000000 tokens; automatic compaction is expected at about 400000, within about two turns.
+ Run the pre-compaction checkpoint now, then continue the work you were in:
+ 1. Post one checkpoint message whose first line is exactly FM-PRECOMPACT-CHECKPOINT. For each piece of work this session is holding, restate: the brief path,
+    the inbox path, the delivery mode, the current step, the no-mistakes run id and gate, whether respond was sent, the PR URL, the pending acknowledgement
+    command, and open decisions. Write n/a for any field that does not apply.
+ 2. Persist the open records for that work through bin/fm-tasks-axi.sh, inspecting each note before updating it. Skip this step in a lock-refused read-only
+    session.
+ 3. Run bin/fm-startup-memory-budget.sh report (read-only) and note its result in the checkpoint.
+    Write no memory file, and do no archive move, eviction, offload proposal, captain hold, or secondmate cascade: those belong to a captain-invoked /stow
+    only.
+    Then you may ask the captain whether to run the full /stow now; do not run it without their word.
+
+
+
+ [compaction]
+
+ Compacted from 925,284 tokens (ctrl+o to expand)
+
+
+ No plan in context; idle.
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/.no-mistakes/worktrees/d9c8a3404af5/01M9PJKWQMM38CBXEKS40PKRXH (detached)
+↑1.1M ↓40 2.0%/1.0M (auto)                                                                                                                               fake-1m

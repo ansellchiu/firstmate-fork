@@ -1,0 +1,48 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+
+ FM-PRECOMPACT-CHECKPOINT
+ - brief path: n/a
+ - inbox path: n/a
+ - delivery mode: n/a
+ - current step: lab fixture
+ - no-mistakes run id and gate: n/a
+ - respond sent: n/a
+ - PR URL: n/a
+ - pending acknowledgement command: n/a
+ - open decisions: none
+ - memory budget report: not run in fixture
+
+
+ [compaction]
+
+ Compacted from 370,010 tokens (ctrl+o to expand)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/.no-mistakes/worktrees/d9c8a3404af5/01M9PJKWQMM38CBXEKS40PKRXH (detached)
+↑745k ↓40 ?/1.0M (auto)                                                                                                                                  fake-1m

@@ -1,0 +1,1 @@
+{"providers":{"fakelab":{"name":"Fake lab","baseUrl":"http://127.0.0.1:18737/v1","apiKey":"lab-dummy","api":"openai-completions","compat":{"supportsStore":false,"supportsReasoningEffort":false,"supportsDeveloperRole":false},"models":[{"id":"fake-1m","name":"fake-1m","contextWindow":1000000,"maxTokens":4096,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0}}]}}}

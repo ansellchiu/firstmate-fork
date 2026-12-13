@@ -1,0 +1,21 @@
+# Lab home snapshot before D/W runs (data/ memory fixtures created, A/B/E/C already run with zero files created)
+b4fa6322431bdba388537c2af91ebe47e3be82c8b76cafc84263a305d829b5d0  .fm-lab-home
+22e5f3916eee3b093e5820d15267af49e8240ff14798c2537ecc0ae2ab64a0e7  data/backlog.md
+b07962cd001a6ffe47276d9426ca84b9fdcc728a09e18363315d10396fb5cd94  data/captain-shared.md
+1d7b062ce88ed98930e0c204a3f38f15035296d343a931c8a2fad5a5278ab332  data/captain.md
+494db81169337353fe269f6219d332ed783c0dd7640aaa4d6a9b043605fe8f6e  data/learnings.md
+1797129717 data/backlog.md
+1797129717 data/captain-shared.md
+1797129717 data/captain.md
+1797129717 data/learnings.md
+
+# After all scenarios (afk-contract/legacy .afk fixtures removed); diff exit 0 = identical
+b4fa6322431bdba388537c2af91ebe47e3be82c8b76cafc84263a305d829b5d0  .fm-lab-home
+22e5f3916eee3b093e5820d15267af49e8240ff14798c2537ecc0ae2ab64a0e7  data/backlog.md
+b07962cd001a6ffe47276d9426ca84b9fdcc728a09e18363315d10396fb5cd94  data/captain-shared.md
+1d7b062ce88ed98930e0c204a3f38f15035296d343a931c8a2fad5a5278ab332  data/captain.md
+494db81169337353fe269f6219d332ed783c0dd7640aaa4d6a9b043605fe8f6e  data/learnings.md
+1797129717 data/backlog.md
+1797129717 data/captain-shared.md
+1797129717 data/captain.md
+1797129717 data/learnings.md

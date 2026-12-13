@@ -1,0 +1,19 @@
+{
+  "defaultProvider": "fakelab",
+  "defaultModel": "fake-1m",
+  "quietStartup": "header",
+  "defaultProjectTrust": "never",
+  "retry": {
+    "enabled": false
+  },
+  "compaction": {
+    "enabled": true,
+    "modelOverrides": {
+      "fakelab/fake-1m": {
+        "reserveTokens": 600000,
+        "keepRecentTokens": 50
+      }
+    }
+  },
+  "lastChangelogVersion": "1.10.0"
+}
