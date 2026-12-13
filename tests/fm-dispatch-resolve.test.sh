@@ -1929,6 +1929,23 @@ TYPESAFE_API_KEY=$KEY FAKE_CURL_HTTP=500 run code out err "$BRIEF"
 assert_contains "$out" '  status: error' "http 500 is a TOON error outcome"
 pass "API, transport, and response failures are error outcomes with exit 0"
 
+for effort in low medium high xhigh; do
+  for choice in rule_1 default; do
+    jq -n --arg effort "$effort" '{shared_quota:true,
+      rules:[{when:"Cursor work",use:[{harness:"cursor",effort:$effort}]}],
+      default:{harness:"cursor",effort:$effort}}' > "$RULES"
+    reset_log
+    jq -n --arg choice "$choice" '{model:"jev-1.13.0",
+      answers:{rule:{type:"choice",choice:$choice,confidence:0.99,
+        probabilities:(if $choice == "rule_1" then {rule_1:0.99,default:0.01} else {rule_1:0.01,default:0.99} end)}},
+      usage:{input_tokens:100,output_tokens:60}}' > "$RESPONSE"
+    TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+    expect_code 0 "$code" "Cursor $effort profile is valid in $choice: $err"
+    assert_contains "$out" "  profile: --harness 'cursor' --effort '$effort'" "Cursor $effort reaches dispatch output for $choice"
+  done
+done
+pass "Cursor's documented efforts resolve through rule and default profiles"
+
 # --- configuration errors exit 2 and select nothing ----------------------------------
 reset_log
 TYPESAFE_API_KEY=$KEY run code out err
@@ -1945,6 +1962,8 @@ TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
 expect_code 2 "$code" "non-JSON rules exits 2"
 assert_contains "$err" 'not JSON' "non-JSON rules is named"
 for bad in \
+  '{"rules":[{"when":"x","use":{"harness":"cursor","effort":"max"}}]}|each use profile effort must be supported by its harness and model' \
+  '{"default":[{"harness":"cursor","effort":"max"}]}|each default profile effort must be supported by its harness and model' \
   '{"rules":[{"when":"x","use":{"harness":"claude"},"approval":"firstmate"}]}|approval must be "captain" when present' \
   '{"rules":[{"when":"x","use":{"harness":"claude"},"select":"mystery"}]}|unknown select: mystery' \
   '{"shared_quota":"yes","rules":[{"when":"x","use":{"harness":"claude"}}]}|shared_quota must be true or false when present' \

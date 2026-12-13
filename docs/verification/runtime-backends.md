@@ -3197,7 +3197,7 @@ This row is a delivery guard for submit acknowledgement only; recorded worker st
 | Workspace trust | `--trust` suppressed the prompt; `--yolo` alone did NOT, and the prompt blocks a fresh worktree |
 | Autonomy | `--yolo` (alias of `--force`); the footer renders `Run Everything` |
 | Worktree | `-w/--worktree` allocates a SECOND worktree under `~/.cursor/worktrees` and is never passed |
-| Effort | no effort flag exists; requested effort stays in task metadata |
+| Effort | the classic 2026.08.11 build was checked here and the requested effort stayed in task metadata; superseded by the unified build below, whose `--help` documents `--reasoning-effort <EFFORT>` (alias `--effort`) and which `bin/fm-spawn.sh` now passes |
 | Interrupt | single Escape; the pane showed `Cancelled` and the composer returned to its placeholder, so no clear key is needed |
 | Exit | `/exit` |
 | Skill invocation | `/<skill>`; cursor discovers firstmate's user-level skills, and `/no-mistakes` autocompleted with firstmate's own description and invoked the skill |
@@ -3214,6 +3214,22 @@ A throwaway scout was spawned through `bin/fm-spawn.sh --scout --backend tmux` o
 5. `bin/fm-control.sh <id> interrupt` cancelled a running turn;
 6. `bin/fm-control.sh <id> exit` stopped the agent;
 7. `bin/fm-teardown.sh` refused until the scout's report and decision gate were satisfied, then removed the session record.
+
+### Unified Grok Build behind cursor-agent (2026-12-12)
+
+`cursor-agent` and `agent` now symlink to `~/.grok/bin/agent-host`, which reports `grok 2.0.15 [unified]`.
+The check ran the real `bin/fm-spawn.sh` (recording tmux and treehouse stubs, real `cursor-agent` resolution) for a `--harness cursor --effort high` ship, then ran that exact recorded launch in a real tmux pane and read it with the real `fm_busy_classify` against the `state/<id>.cursor-session` sidecar the spawn wrote:
+
+| Fact | Observed |
+| --- | --- |
+| Launch | `cursor-agent --trust --yolo --reasoning-effort 'high' --workspace <worktree> "$(... encode launch-brief ...)"`; `ps` showed `--reasoning-effort high` on the running process |
+| Effort reached the binary | `sessions/<sid>/grok-session-effort` read `high`, and the footer read `Grok 4.7 (high)` |
+| Accepted values | `low`, `medium`, `high`, `xhigh` ran; `max` and `bogus` exited with `unknown effort level '<value>'; use one of: low, medium, high, xhigh`, so `fm-spawn.sh` refuses them with the value named |
+| Transcript path | `~/.grok/agent-host/projects/<workspace-slug>/agent-transcripts/<sid>/<sid>.jsonl`, for example `.../projects/Users-achiu-firstmate-data-fm-cursor-busy-reader-live-wt/agent-transcripts/c8c54484-92df-4c63-a9d4-a9de36b28ec5/c8c54484-92df-4c63-a9d4-a9de36b28ec5.jsonl` |
+| Transcript shape | `{"role":"user","message":...}` and `{"role":"assistant","message":...}` records only: no `turn_ended`, no `.workspace-trusted`; appended when a turn ends (a 25-second tool turn left it untouched until it finished) |
+| Open-turn marker | `sessions/<sid>/grok-started-run` held a run id from turn start to turn end and was removed by a `Ctrl+c` cancel; a single Escape did not cancel |
+| Workspace binding | `sessions/<sid>/meta.json` `workspacePaths` held the exact worktree path; `session-leases/<sid>.lock` line 1 held the owning pid |
+| Reader samples (1 s apart from launch) | `unknown`, then `busy` while the brief's turn ran, then `idle` from turn end onward, all as `cursor-transcript`; a stale marker whose owner is gone reads `unknown` |
 
 ### Herdr backend
 

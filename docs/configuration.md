@@ -2462,7 +2462,8 @@ This single-provider table is separate from the frozen legacy mapping used by `f
 - OpenCode receives the effort as its default `build` agent's `variant`, keyed to the resolved model, inside the `OPENCODE_CONFIG_CONTENT` JSON its launch already writes (the per-model reasoning-effort field of the config schema, verified on opencode 1.18.32); with no model resolved, the effort is recorded in task metadata but omitted from the launch.
 - Every profile array is an implicit quota-aware choice resolved through `quota-array-dispatch`.
 - If no dispatch rule fits, firstmate resolves `default` through the same object-or-array path before falling back to `config/crew-harness`.
-- On pane backends, except for `ultra` under the native-effort contract above, an effort value the chosen harness does not accept is recorded as `effort=` in task meta for traceability but omitted from the launch flags.
+- Cursor receives the effort as `--reasoning-effort` and accepts only `low`, `medium`, `high`, or `xhigh`; `fm-spawn.sh` and the dispatch resolver refuse any other value instead of omitting it ([Cursor adapter](../.agents/skills/harness-adapters/references/harness/cursor.md) owns the verification).
+- On pane backends, except for `ultra` under the native-effort contract above and Cursor's refusal above, an effort value the chosen harness does not accept is recorded as `effort=` in task meta for traceability but omitted from the launch flags.
   For T3 Code, follow the [catalog validation contract](t3code-backend.md#provider-instances-and-models).
 - Bootstrap reports unsupported harness/model/effort combinations as a `CREW_DISPATCH` diagnostic when they are visible in the file.
 

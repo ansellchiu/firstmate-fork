@@ -661,6 +661,99 @@ test_transcript_fold_excludes_prior_conversations() {
   pass "cursor transcript fold: a prior conversation is excluded so a relaunch folds its own turn"
 }
 
+# --- 4b. The unified Grok Build transcript busy source -----------------------
+
+# Build a unified-store workspace the way the live 2026-12-12 launch laid it
+# out: sessions/<sid>/meta.json carries the exact workspacePaths, the transcript
+# sits under projects/<slug>/agent-transcripts/<sid>/<sid>.jsonl, and
+# grok-started-run exists only while a turn is in flight. Echoes <state-dir>.
+make_unified_binding() {  # <case> <session-id>
+  local case_name=$1 sid=$2 root ws state
+  root="$TMP_ROOT/$case_name/agent-host"
+  ws="$TMP_ROOT/$case_name/worktree"
+  state="$TMP_ROOT/$case_name/state"
+  mkdir -p "$root/sessions/$sid" "$root/session-leases" "$root/projects/opaque-slug-$case_name/agent-transcripts/$sid" "$ws" "$state"
+  printf '{"schemaVersion":1,"sessionId":"%s","workspacePaths":["%s"]}\n' "$sid" "$ws" \
+    > "$root/sessions/$sid/meta.json"
+  : > "$root/projects/opaque-slug-$case_name/agent-transcripts/$sid/$sid.jsonl"
+  printf 'projects_root=%s\nworkspace_root=%s\nunified_root=%s\n' \
+    "$TMP_ROOT/$case_name/no-classic-projects" "$ws" "$root" > "$state/task.cursor-session"
+  printf '%s' "$state"
+}
+
+test_unified_source_reads_marker_and_transcript() {
+  local state root sid=sess-a out
+  state=$(make_unified_binding unified-a "$sid")
+  root="$TMP_ROOT/unified-a/agent-host"
+
+  # Launched, nothing submitted yet: no transcript record and no marker.
+  out=$(fm_busy_classify tmux none cursor task "$state")
+  [ "$out" = "unknown cursor-transcript" ] || fail "an unsubmitted pane must be unknown, got '$out'"
+
+  # Mid-turn: the marker exists and the transcript is still untouched, which is
+  # exactly what the live launch showed (the transcript lands at turn end).
+  printf 'run-1\n' > "$root/sessions/$sid/grok-started-run"
+  printf '%s\n' "$$" > "$root/session-leases/$sid.lock"
+  out=$(fm_busy_classify tmux none cursor task "$state")
+  [ "$out" = "busy cursor-transcript" ] || fail "a started run with a live owner must be busy, got '$out'"
+
+  # Turn ends: marker removed, transcript gains the user and assistant records.
+  rm -f "$root/sessions/$sid/grok-started-run"
+  printf '{"role":"user","message":{"content":[{"type":"text","text":"hi"}]}}\n{"role":"assistant","message":{"content":[{"type":"text","text":"ok"}]}}\n' \
+    > "$root/projects/opaque-slug-unified-a/agent-transcripts/$sid/$sid.jsonl"
+  out=$(fm_busy_classify tmux none cursor task "$state")
+  [ "$out" = "idle cursor-transcript" ] || fail "a finished turn with no marker must be idle, got '$out'"
+
+  pass "cursor unified source: marker means busy, no marker plus a recorded turn means idle"
+}
+
+test_unified_source_never_trusts_a_stale_marker_or_empty_transcript() {
+  local state root sid=sess-b out dead
+  state=$(make_unified_binding unified-b "$sid")
+  root="$TMP_ROOT/unified-b/agent-host"
+
+  # The owning process is gone but the marker survived the crash: that proves
+  # nothing, and with no recorded turn the verdict stays unknown, never busy.
+  printf 'run-1\n' > "$root/sessions/$sid/grok-started-run"
+  dead=$(sh -c 'echo $$')
+  printf '%s\n' "$dead" > "$root/session-leases/$sid.lock"
+  out=$(fm_busy_classify tmux none cursor task "$state")
+  [ "$out" = "unknown cursor-transcript" ] || fail "a stale marker must not read busy, got '$out'"
+
+  # A transcript with no user record and no marker proves no finished turn.
+  rm -f "$root/sessions/$sid/grok-started-run"
+  printf '{"role":"assistant"}\nnot json\n' \
+    > "$root/projects/opaque-slug-unified-b/agent-transcripts/$sid/$sid.jsonl"
+  out=$(fm_busy_classify tmux none cursor task "$state")
+  [ "$out" = "unknown cursor-transcript" ] || fail "a transcript without a user turn must be unknown, got '$out'"
+  pass "cursor unified source: a stale marker or turn-less transcript is unknown, never guessed"
+}
+
+test_unified_source_binds_exact_workspace_and_excludes_prior_sessions() {
+  local state root out
+  state=$(make_unified_binding unified-c sess-new)
+  root="$TMP_ROOT/unified-c/agent-host"
+  printf '{"role":"user"}\n' > "$root/projects/opaque-slug-unified-c/agent-transcripts/sess-new/sess-new.jsonl"
+
+  # A session that merely sits in a PARENT of the workspace never binds.
+  mkdir -p "$root/sessions/sess-parent" "$root/projects/opaque-slug-parent/agent-transcripts/sess-parent"
+  printf '{"workspacePaths":["%s"]}\n' "$TMP_ROOT/unified-c" > "$root/sessions/sess-parent/meta.json"
+  printf 'run\n' > "$root/sessions/sess-parent/grok-started-run"
+  printf '%s\n' "$$" > "$root/session-leases/sess-parent.lock"
+  out=$(fm_busy_classify tmux none cursor task "$state")
+  [ "$out" = "idle cursor-transcript" ] || fail "a parent workspace's session must not bind, got '$out'"
+
+  # A predecessor session recorded at launch is excluded even if it is busy.
+  mkdir -p "$root/sessions/sess-old" "$root/projects/opaque-slug-old/agent-transcripts/sess-old"
+  printf '{"workspacePaths":["%s"]}\n' "$TMP_ROOT/unified-c/worktree" > "$root/sessions/sess-old/meta.json"
+  printf 'run\n' > "$root/sessions/sess-old/grok-started-run"
+  printf '%s\n' "$$" > "$root/session-leases/sess-old.lock"
+  printf 'prior_session=sess-old\n' >> "$state/task.cursor-session"
+  out=$(fm_busy_classify tmux none cursor task "$state")
+  [ "$out" = "idle cursor-transcript" ] || fail "a prior session must be excluded, got '$out'"
+  pass "cursor unified source: exact workspace only, and prior sessions never fold"
+}
+
 test_identity_accepts_cursor_shapes_rejects_lookalikes
 test_identity_signals_diverge
 test_verify_executable_refuses_unrelated_agent
@@ -682,3 +775,6 @@ test_transcript_binding_matches_workspace_exactly
 test_transcript_fold_excludes_prior_conversations
 test_unified_binary_resolves_lists_models_and_identifies
 test_classic_cursor_still_resolves_beside_models_format
+test_unified_source_reads_marker_and_transcript
+test_unified_source_never_trusts_a_stale_marker_or_empty_transcript
+test_unified_source_binds_exact_workspace_and_excludes_prior_sessions
