@@ -8,7 +8,10 @@ set -eu
 
 TMP_ROOT=$(fm_test_tmproot fm-precompact)
 
-if ! results=$(
+# The heredoc lives in a function body, not inside $( ... ): stock macOS
+# Bash 3.2 mis-scans template-literal backticks in a heredoc nested in a
+# command substitution and fails to parse the file.
+run_assertions() {
   cd "$ROOT"
   FM_PRECOMPACT_TMP="$TMP_ROOT" NODE_NO_WARNINGS=1 node --input-type=module-typescript <<'TS'
 import assert from "node:assert/strict";
@@ -281,7 +284,9 @@ check("a worker session registers nothing", () => {
   }
 });
 TS
-); then
+}
+
+if ! results=$(run_assertions); then
   printf '%s\n' "$results" >&2
   fail 'pre-compaction checkpoint assertions failed'
 fi
