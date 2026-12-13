@@ -209,14 +209,24 @@ check("a modelOverrides key typo falls back to the default reserve instead of di
   assert.equal(thrown.advisory(thrown.turn(943_616)).length, 1);
 });
 
-check("away or quiet mode removes the /stow ask; a present captain may be asked", () => {
+check("the /afk away-posture record removes the /stow ask; a leftover daemon flag does not, and a present captain may be asked", () => {
   const present = harness();
   assert.match(present.advisory(present.turn(360_000))[0].content, /may ask the captain whether to run the full \/stow/);
   const away = harness();
-  writeFileSync(join(away.home.state, ".afk"), "quiet\n");
+  writeFileSync(join(away.home.state, ".afk-contract"), [
+    "version: 2",
+    "entered: 2026-12-13T02:00:00Z",
+    "confirmed: 2026-12-13T02:00:05Z",
+    "words: |-",
+    "  reviewing the checkpoint hook",
+    "",
+  ].join("\n"));
   const content = away.advisory(away.turn(360_000))[0].content;
   assert.doesNotMatch(content, /may ask the captain/);
   assert.match(content, /do not ask about \/stow/);
+  const legacy = harness();
+  writeFileSync(join(legacy.home.state, ".afk"), "quiet\n");
+  assert.match(legacy.advisory(legacy.turn(360_000))[0].content, /may ask the captain whether to run the full \/stow/);
 });
 
 function snapshot(dir: string, out = new Map<string, string>()): Map<string, string> {

@@ -283,7 +283,9 @@ It never cancels a manual or overflow compaction.
 The checkpoint restates the work the session is holding, persists its open records through `bin/fm-tasks-axi.sh`, and notes a read-only `bin/fm-startup-memory-budget.sh report`.
 The agent marks it with a line that reads exactly `FM-PRECOMPACT-CHECKPOINT`.
 It writes no memory file and never runs `/stow`.
-With the captain present, the agent may ask whether to run `/stow`; under `/afk` or `/quiet`, and in a secondmate home, it does not ask.
+With the captain present, the agent may ask whether to run `/stow`.
+Under `/afk`, detected by the away-posture record `state/.afk-contract`, and in a secondmate home, it does not ask.
+Pi `/quiet` writes no record, so the extension cannot detect it; under Pi quiet the captain is present, and the agent's own posture knowledge is the remaining guard.
 After a marked checkpoint, the extension compacts the idle session with an instruction to keep the checkpoint block, unless Pi has already compacted it.
 The extension header owns the exact mechanics.
 

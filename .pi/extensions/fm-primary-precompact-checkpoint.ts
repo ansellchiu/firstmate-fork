@@ -26,6 +26,7 @@ import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { afkPostureRecordPresent } from "./lib/fm-branch-dispatch.ts";
 
 export const CHECKPOINT_MARKER = "FM-PRECOMPACT-CHECKPOINT";
 export const MESSAGE_TYPE = "fm-precompact-checkpoint";
@@ -69,8 +70,8 @@ type Options = {
 };
 
 function captainAsk(options: Options): string {
-  if (existsSync(join(options.state, ".afk"))) {
-    return "Away or quiet mode is on: do only the checkpoint, and do not ask about /stow.";
+  if (afkPostureRecordPresent(options.state)) {
+    return "Away mode is on: do only the checkpoint, and do not ask about /stow.";
   }
   if (existsSync(join(options.root, ".fm-secondmate-home"))) {
     return "This is a secondmate home: do only the checkpoint, and do not ask about /stow.";
