@@ -72,6 +72,24 @@ fm_nm_gate_strip_url() {
   printf '%s\n' "$url"
 }
 
+# fm_nm_gate_sql <db> <query>
+# Read-only query. A WAL-mode database left without its -wal/-shm sidecars (as
+# no-mistakes leaves it on exit) cannot be opened with -readonly, because a
+# read-only connection cannot recreate -shm; with no -wal file the main database
+# is complete, so retry it as an immutable (still read-only) URI.
+fm_nm_gate_sql() {
+  local db=$1 sql=$2 uri
+  sqlite3 -readonly "$db" "$sql" 2>/dev/null && return 0
+  if [ ! -f "$db" ] || [ -e "$db-wal" ]; then
+    sqlite3 -readonly "$db" "$sql"
+    return
+  fi
+  uri=${db//%/%25}
+  uri=${uri//\?/%3f}
+  uri=${uri//#/%23}
+  sqlite3 -readonly "file:$uri?immutable=1" "$sql"
+}
+
 # fm_nm_gate_runs_note <gate-dir> <clone-path>
 # Prints a sentence about recorded runs when the state database lists any for the
 # gate; empty when none or when the database is unreadable.
@@ -84,7 +102,7 @@ fm_nm_gate_runs_note() {
   case "$repo_id" in
   *[!A-Za-z0-9_-]* | '') return 0 ;;
   esac
-  count=$(sqlite3 -readonly "$db" "SELECT count(*) FROM runs WHERE repo_id = '$repo_id'" 2>/dev/null) || return 0
+  count=$(fm_nm_gate_sql "$db" "SELECT count(*) FROM runs WHERE repo_id = '$repo_id'" 2>/dev/null) || return 0
   case "$count" in
   '' | 0 | *[!0-9]*) return 0 ;;
   esac
@@ -118,7 +136,7 @@ fm_nm_gate_check_clone() {
   gate_origin=$(git --git-dir="$gate" remote get-url origin 2>/dev/null) || gate_origin=
   db=$(fm_nm_state_db "$clone")
   if [ -f "$db" ] && command -v sqlite3 >/dev/null 2>&1; then
-    registry_origin=$(sqlite3 -readonly "$db" "SELECT upstream_url FROM repos WHERE working_path = '${clone//\'/\'\'}'" 2>/dev/null) || registry_origin=
+    registry_origin=$(fm_nm_gate_sql "$db" "SELECT upstream_url FROM repos WHERE working_path = '${clone//\'/\'\'}'" 2>/dev/null) || registry_origin=
   fi
   clone_name=$(fm_nm_gate_strip_url "$clone_origin")
   gate_name=$(fm_nm_gate_strip_url "$gate_origin")
@@ -167,7 +185,7 @@ fm_nm_gate_check_all() {
     echo "error: --all needs sqlite3" >&2
     return 2
   }
-  if ! paths=$(sqlite3 -readonly "$db" 'SELECT working_path FROM repos ORDER BY working_path'); then
+  if ! paths=$(fm_nm_gate_sql "$db" 'SELECT working_path FROM repos ORDER BY working_path'); then
     printf 'error: cannot read registered repos from %s\n' "$db" >&2
     return 2
   fi

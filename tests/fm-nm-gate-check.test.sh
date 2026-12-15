@@ -288,6 +288,36 @@ test_all_reports_database_read_failures() {
   pass "--all distinguishes unreadable databases from an empty inventory"
 }
 
+test_closed_wal_database_without_sidecars_is_readable() {
+  local rec clone gate db="$NM_HOME/state.sqlite" before after
+  rec=$(make_pair wal sha256 sha1)
+  clone=${rec%%|*}
+  gate=${rec##*|}
+  # The no-mistakes state database is WAL-mode; once no process holds it open
+  # its -wal/-shm sidecars are gone, which a plain read-only open cannot handle.
+  sqlite3 "$db" "PRAGMA journal_mode=WAL;
+    CREATE TABLE repos (id TEXT PRIMARY KEY, working_path TEXT NOT NULL UNIQUE, upstream_url TEXT);
+    CREATE TABLE runs (id TEXT, repo_id TEXT);
+    INSERT INTO repos VALUES ('w', '$clone', 'https://github.com/example/renamed.git');
+    INSERT INTO runs VALUES ('r1', '$(basename "$gate" .git)'), ('r2', '$(basename "$gate" .git)');
+    PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null
+  rm -f "$db-wal" "$db-shm"
+  before=$(cksum < "$db")
+  run_check --all
+  expect_code 1 "$RC" "--all must read a closed WAL database and report the drift"
+  assert_contains "$OUT" "$clone: no-mistakes gate object-format mismatch" "--all did not walk the closed WAL database"
+  assert_contains "$OUT" "2 recorded run(s): get the supervisor's approval" "recorded runs were dropped for a closed WAL database"
+  assert_contains "$OUT" "registry=https://github.com/example/renamed.git" "the registry origin was not read from a closed WAL database"
+  run_check "$clone"
+  expect_code 1 "$RC" "the single-clone check should report the drift"
+  assert_contains "$OUT" "2 recorded run(s): get the supervisor's approval" "single-clone check dropped the recorded runs"
+  after=$(cksum < "$db")
+  [ "$before" = "$after" ] || fail "reading a closed WAL database must not write it"
+  [ ! -e "$db-wal" ] && [ ! -e "$db-shm" ] || fail "reading a closed WAL database must not recreate its sidecars"
+  rm -f "$db"
+  pass "a closed WAL-mode state database without sidecars is read read-only"
+}
+
 test_database_home_resolution() (
   local rec clone home config mode
   rec=$(make_pair resolved sha256 sha1)
@@ -407,6 +437,7 @@ test_clone_without_gate_remote_is_out_of_scope
 test_all_walks_registered_clones_read_only
 test_all_skips_repos_it_cannot_check
 test_all_reports_database_read_failures
+test_closed_wal_database_without_sidecars_is_readable
 test_database_home_resolution
 test_spawn_refuses_a_drifted_gate
 test_spawn_relaunch_refuses_a_drifted_gate
