@@ -55,9 +55,9 @@ The account is chosen once, at intake: a relaunch keeps the recorded one, and on
 ## Read the default TOON
 
 When the home declares the [shared-quota opt-out](#shared-quota-opt-out), skip this section's quota reading and every quota-derived check built on it (quota rows, floors, runway, and `spendPriority`); catalog eligibility and reasoning-class fit still apply.
-Before taking the intake snapshot, identify each candidate's provider family from its profile `provider` declaration or `harness-adapters` catalog discovery and form the comma-separated union of those candidate providers (omitting any surface `quota-axi` does not model).
+Before taking the intake snapshot, identify each candidate's provider family from its profile `provider` declaration or `harness-adapters` catalog discovery and form the comma-separated union of those candidate providers, omitting any surface `quota-axi` does not model and any keychain-storage Muse candidate (see below), whose quota is never read at intake.
 Start each intake by running `quota-axi --provider <providers>` once with no `--json`, and reuse that TOON for every candidate.
-Never run an unscoped `quota-axi` call that enumerates unrelated providers.
+Never run an unscoped `quota-axi` call that enumerates unrelated providers, and never let the scoped TOON, its `--json` fallback, or an `auth` read name a provider or credential source a candidate does not use.
 Post-consolidation quota-axi (the floor owned by `bin/fm-quota-axi-lib.sh`) puts `spendPriority` in the default `quota[]` block beside `effectivePercentRemaining`, `runway`, `confidence`, `limitedBy`, and `resetsAt`.
 Sparse `exhaustion[]` carries finite-runway seconds only for `projected_exhaustion` and `exhausted_now`.
 Sparse `attention[]` names auth, stale, and unmeasurable facts.
@@ -73,9 +73,9 @@ Below-floor is rare: bootstrap enforces `FM_QUOTA_AXI_MIN` and normally reports 
 Read `quota-axi auth --provider <provider> --json` only when a candidate's credential surface is in question, and never pass `--allow-keychain-prompt` in an unattended intake.
 
 When Muse is a candidate, current `quota-axi` checks macOS Keychain item presence (`ai.meta.dev.credentials`, account `meta`) without prompting when no grant marker exists and skips the value read as `keychain_prompt_required`.
-However, if a prior attended `--allow-keychain-prompt` run wrote a grant marker under `${XDG_CACHE_HOME:-~/.cache}/quota-axi`, plain `quota-axi` quota calls still perform a `-w` value read (and `quota-axi` currently has no flag on the `quota` command to ignore that marker), which raises an unanswered partition prompt whenever the item ACL excludes `/usr/bin/security`.
+However, if a prior attended `--allow-keychain-prompt` run wrote a grant marker under `${XDG_CACHE_HOME:-~/.cache}/quota-axi`, any quota call that includes `muse` still performs a `-w` value read (and `quota-axi` currently has no flag on the `quota` command to ignore that marker), which raises an unanswered partition prompt whenever the item ACL excludes `/usr/bin/security`.
 By contrast, `quota-axi auth --provider muse --json` without `--allow-keychain-prompt` always stays presence-only even when a grant marker exists.
-When Muse is a candidate with macOS Keychain storage (`storage: "keychain"` in `~/.config/muse/auth.json` and no inline token or `META_API_KEY`), rely on presence-only evidence (`quota-axi auth --provider muse --json`, or the `keychain_prompt_required` skip when no grant marker exists) and treat Muse as eligible with disclosed uncertainty (unmeasured quota, unrankable by `spendPriority`) rather than performing an unattended value read.
+When Muse is a candidate with macOS Keychain storage (`storage: "keychain"` in `~/.config/muse/auth.json` and no inline token or `META_API_KEY`), omit it from the quota TOON and scoped `--json` provider union entirely, so no intake quota read names `muse` and none can trigger that value read; take Muse's evidence only from `quota-axi auth --provider muse --json` (presence is `available`, with an existing `keychain_prompt_required` fact equally presence-only) and treat Muse as eligible with disclosed uncertainty (unmeasured quota, unrankable by `spendPriority`) rather than performing an unattended value read.
 
 For each candidate, preserve explicit `harness`, `model`, and `provider`; `harness-adapters` owns identity, and model/provider never infer harness.
 

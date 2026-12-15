@@ -1517,6 +1517,33 @@ write_floor_response "$RESPONSE" rule_2 0.55 0.05 0.55 0.05 0.25 0.10
 TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
 assert_contains "$out" '  status: ambiguous' "a runner-up below its own floor is not taken"
 assert_contains "$out" '  reason: rule_2 probability 0.55 below its floor 0.9; no other option clears its own floor' "the missed runner-up floor is named"
+
+# A runner-up that is actually taken is resolved like a matched rule, so its
+# rule-floor provider and the default its declared floor can fall through to
+# belong to the same single scoped read; omitting them escalates instead of
+# resolving.
+FALLBACK_FLOOR_RULES="$TMP_ROOT/fallback-floor-rules.json"
+FALLBACK_BELOW_QUOTA="$TMP_ROOT/fallback-below-quota.json"
+jq '.rules[0] = {"when":"A routine dispatch.","min_confidence":0.9,"use":{"harness":"cursor","model":"cursor-grok-4.6-medium"}}
+    | .rules[1] = {"when":"A fallback dispatch.","min_confidence":0.5,"floor":{"scope":"all_models","min_percent":20,"provider":"codex"},"use":{"harness":"claude","model":"sonnet","effort":"high"}}' \
+  "$BASE_RULES" > "$FALLBACK_FLOOR_RULES"
+cp "$FALLBACK_FLOOR_RULES" "$RULES"
+reset_log
+write_floor_response "$RESPONSE" rule_1 0.4 0.4 0.6 0 0 0
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+expect_code 0 "$code" "a declared-floor fallback exits 0: $err"
+assert_equals '--provider claude,codex,cursor --json' "$(cat "$LOG/quota-axi.calls")" "a taken fallback scopes quota-axi to its rule, floor, and default providers"
+assert_contains "$out" '  status: clear' "a taken fallback resolves clear when its floor provider row is requested"
+assert_contains "$out" '  fallback: rule_2 (A fallback dispatch.) probability 0.6 clears its floor 0.5; rule_1 probability 0.4 is below its floor 0.9' "the taken fallback is reported"
+assert_contains "$out" "  profile: --harness 'claude' --model 'sonnet' --effort 'high'" "the fallback rule's profile is selected"
+
+jq '(.providers[] | select(.provider == "codex") | .quotaSemantics.effectiveAvailability[0].effectivePercentRemaining) = 10' "$QUOTA" > "$FALLBACK_BELOW_QUOTA"
+reset_log
+TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$FALLBACK_BELOW_QUOTA" run code out err "$BRIEF"
+expect_code 0 "$code" "a taken fallback whose floor is below exits 0: $err"
+assert_equals '--provider claude,codex,cursor --json' "$(cat "$LOG/quota-axi.calls")" "a taken fallback still requests its floor provider when that floor is below"
+assert_contains "$out" '  note: rule rule_2 floor all_models below 20%: fall through to default' "a taken fallback falls through to default when its floor is below"
+assert_contains "$out" "  profile: --harness 'cursor' --model 'cursor-grok-4.6-high'" "the default pool is ranked from the same scoped snapshot"
 cp "$BASE_RULES" "$RULES"
 
 reset_log

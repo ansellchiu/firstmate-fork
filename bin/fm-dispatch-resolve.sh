@@ -662,6 +662,11 @@ RULE_CHOICE_JQ='
    end) as $fb |
   (if $fb.to then $fb.to else $picked end) as $choice |
   (rule_at($choice)) as $rule |
+  def answer_profiles($cfg; $rule; $choice):
+    if $choice != "default" and $rule == null then []
+    elif $rule == null then profiles($cfg.default // null)
+    else profiles($rule.use)
+    end;
 '
 
 # ---- quota evidence: one provider-scoped quota-axi --json snapshot, skipped
@@ -676,14 +681,11 @@ else
     --slurpfile resp "$RESP_FILE" --slurpfile rules "$RULES" '
     ($resp[0]) as $r | ($rules[0]) as $cfg | ($r.answers.rule) as $a |
     '"$RULE_CHOICE_JQ"'
-    (if $choice != "default" and $rule == null then []
-     elif $rule == null then profiles($cfg.default // null)
-     elif $fb.below or (($rule.approval // "") == "captain") then profiles($rule.use)
-     elif ($rule.floor // null) != null then
-       profiles($rule.use) + profiles($cfg.default // null)
-     else profiles($rule.use)
-     end) as $cand_profiles |
-    (if $rule != null and ($fb.below | not) and (($rule.approval // "") != "captain") and ($rule.floor // null) != null
+    (($fb.below and ($fb.to | not)) or (($rule.approval // "") == "captain")) as $narrow |
+    (answer_profiles($cfg; $rule; $choice)
+     + (if ($narrow | not) and $rule != null and ($rule.floor // null) != null
+        then profiles($cfg.default // null) else [] end)) as $cand_profiles |
+    (if ($narrow | not) and $rule != null and ($rule.floor // null) != null
      then [$rule.floor.provider] else [] end) as $floor_providers |
     (([$cand_profiles[] | provider_of(.)] + $floor_providers)
       | map(select(type == "string" and length > 0))
@@ -775,10 +777,7 @@ RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg non
       end
     end;
   (if $sq or $rule == null then "none" else floor_state($rule.floor; $rule.floor.provider; "") end) as $rule_floor_state |
-  (if $choice != "default" and $rule == null then []
-   elif $rule == null then profiles($cfg.default // null)
-   else profiles($rule.use)
-   end) as $answer_use |
+  (answer_profiles($cfg; $rule; $choice)) as $answer_use |
   (if $choice != "default" and $rule == null then {invalid: "rule \($choice) is not in the rules file"}
    elif $rule == null then {source: "default", use: profiles($cfg.default // null), note: "no rule matched"}
    elif ($rule.approval // "") == "captain" then {source: $choice, escalate: "rule requires the captain'"'"'s explicit approval before dispatch"}
