@@ -11,7 +11,19 @@ set -u
 CHECK="$ROOT/bin/fm-nm-gate-check.sh"
 TMP_ROOT=$(fm_test_tmproot fm-nm-gate-check)
 export NM_HOME="$TMP_ROOT/nm-home"
-mkdir -p "$NM_HOME"
+mkdir -p "$NM_HOME" "$TMP_ROOT/tools"
+cat > "$TMP_ROOT/tools/gh-axi" <<'GH'
+#!/usr/bin/env bash
+[ "${TEST_GH_OFFLINE:-0}" = 0 ] || exit 1
+if [ -n "${TEST_GH_CANONICAL:-}" ]; then
+  printf '%s\n' "$TEST_GH_CANONICAL"
+else
+  printf '%s\n' "${2#repos/}"
+fi
+GH
+printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP_ROOT/tools/gh"
+chmod +x "$TMP_ROOT/tools/gh" "$TMP_ROOT/tools/gh-axi"
+export PATH="$TMP_ROOT/tools:$PATH"
 
 GIT_ID=(-c user.name='Firstmate Tests' -c user.email='tests@example.invalid')
 
@@ -60,6 +72,18 @@ test_trailing_dot_git_on_origin_is_not_drift() {
   pass "a trailing .git on one origin is not drift"
 }
 
+test_equivalent_origin_transports_are_not_drift() {
+  local rec url
+  rec=$(make_pair transports sha1 sha1 https://github.com/example/proj.git/)
+  for url in git@GitHub.COM:example/proj ssh://git@GitHub.COM:22/example/proj.git/ ssh://GitHub.COM/example/proj; do
+    git --git-dir="${rec##*|}" remote set-url origin "$url"
+    run_check "${rec%%|*}"
+    expect_code 0 "$RC" "equivalent SSH and HTTPS origins should pass: $OUT"
+    [ -z "$OUT" ] || fail "equivalent origins printed drift: $OUT"
+  done
+  pass "SSH and HTTPS origin forms compare equal"
+}
+
 test_sha256_clone_behind_sha1_gate_is_reported() {
   local rec clone gate
   rec=$(make_pair fmt sha256 sha1)
@@ -98,6 +122,29 @@ test_origin_drift_is_reported() {
   assert_contains "$OUT" "origin mismatch" "origin drift was not named"
   assert_contains "$OUT" "remote set-url origin https://github.com/example/vantage.git" "the origin remedy was not named"
   pass "a gate origin naming a renamed repository is reported"
+}
+
+test_registry_origin_and_redirect_drift() {
+  local rec clone db="$NM_HOME/state.sqlite"
+  rec=$(make_pair registry sha1 sha1 https://github.com/example/vantage.git)
+  clone=${rec%%|*}
+  sqlite3 "$db" "CREATE TABLE repos (working_path TEXT, upstream_url TEXT);
+    INSERT INTO repos VALUES ('$clone', 'git@github.com:example/old.git');"
+  run_check "$clone"
+  expect_code 1 "$RC" "stale registry origin must fail"
+  assert_contains "$OUT" "registry=git@github.com:example/old.git" "registry value missing"
+  rm "$db"
+  export TEST_GH_CANONICAL=example/new-name
+  run_check "$clone"
+  expect_code 1 "$RC" "a redirect must fail even when stored origins agree"
+  assert_contains "$OUT" "rename mismatch" "rename was not reported"
+  unset TEST_GH_CANONICAL
+  export TEST_GH_OFFLINE=1
+  run_check "$clone"
+  expect_code 0 "$RC" "offline redirect lookup must not block"
+  assert_contains "$OUT" "redirect check skipped" "offline skip was not reported"
+  unset TEST_GH_OFFLINE
+  pass "registry drift and live rename redirects are checked, offline is explicit"
 }
 
 test_missing_hooks_are_reported_one_per_line() {
@@ -145,6 +192,7 @@ test_all_walks_registered_clones_read_only() {
   before=$(cksum < "$db")
   run_check --all
   after=$(cksum < "$db")
+  [ "${OUT%%$'\n'*}" = "state database: $db" ] || fail "database path must be first: $OUT"
   expect_code 1 "$RC" "--all should fail when a registered clone drifts"
   assert_contains "$OUT" "${bad%%|*}: no-mistakes gate object-format mismatch" "the drifting clone was not named"
   assert_contains "$OUT" "ok ${good%%|*}" "a clean clone was not listed as ok"
@@ -190,7 +238,7 @@ test_all_reports_database_read_failures() {
   sqlite3 "$db" 'CREATE TABLE repos (working_path TEXT);'
   run_check --all
   expect_code 0 "$RC" "an empty readable inventory should pass"
-  [ -z "$OUT" ] || fail "an empty inventory should print nothing: $OUT"
+  [ "$OUT" = "state database: $db" ] || fail "an empty inventory should identify its database: $OUT"
   rm "$db"
   pass "--all distinguishes unreadable databases from an empty inventory"
 }
@@ -258,10 +306,12 @@ test_spawn_refuses_a_drifted_gate() {
 
 test_matching_sha1_gate_is_clean
 test_trailing_dot_git_on_origin_is_not_drift
+test_equivalent_origin_transports_are_not_drift
 test_sha256_clone_behind_sha1_gate_is_reported
 test_recorded_runs_are_called_out_in_the_remedy
 test_origin_drift_is_reported
 test_missing_hooks_are_reported_one_per_line
+test_registry_origin_and_redirect_drift
 test_gate_remote_to_missing_path_is_reported
 test_clone_without_gate_remote_is_out_of_scope
 test_all_walks_registered_clones_read_only

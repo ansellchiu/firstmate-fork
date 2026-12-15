@@ -14,20 +14,24 @@
 #
 # Checked, for the clone's `no-mistakes` remote resolved to its gate directory:
 #   - object format: the clone's vs the gate's `git rev-parse --show-object-format`
-#   - origin: the gate's `origin` URL vs the clone's, ignoring a trailing `.git`
+#   - origin: gate, clone and available registry upstream_url, normalised across
+#     SSH/HTTPS URL forms; GitHub rename redirects via gh-axi when available
+#     (offline/unavailable redirect checks are reported on stderr, not failures)
 #   - managed hooks: the gate's hooks/pre-receive and hooks/post-receive exist
 #   - the remote points at a path that exists
 # A clone with no `no-mistakes` remote is out of scope: nothing printed, exit 0.
 # Every mismatch line names its remedy. This script never applies one: it only
 # reads, and a remedy that replaces a gate is the operator's or firstmate's call.
 #
-# --all walks the repos table of the no-mistakes state database (read-only, under
-# the home selected by fm_nm_state_db) and prints a line for every registered
+# --all walks the repos table of the no-mistakes state database read-only, in
+# one home resolved for the current directory (NM_HOME or the configured resolver).
+# It does not enumerate other homes. Homes sharing that database share this
+# inventory. The state-database path is printed first, then a line for every registered
 # repo: `ok <path>`, the path-prefixed mismatch lines, or `skipped <path>: clone
 # missing`, `skipped <path>: not a git repo`, or `skipped <path>: no gate remote`
 # (never `ok` for a repo that was not checked). A skip is not a mismatch. It
-# exits 1 when any repo mismatches and 2 on a database read error. The gate is
-# the side that is wrong; no remedy changes a repo's history or delivery mode.
+# exits 1 when any repo mismatches and 2 on a database read error.
+# No remedy changes a repo's history or delivery mode.
 set -u
 
 . "$(dirname "${BASH_SOURCE[0]}")/fm-nm-run-lib.sh"
@@ -37,7 +41,23 @@ usage() {
 }
 
 fm_nm_gate_strip_url() {
-  local url=$1
+  local url=$1 host path
+  case "$url" in
+  https://* | ssh://*)
+    url=${url#*://}
+    host=${url%%/*}
+    path=${url#*/}
+    host=${host##*@}
+    host=${host%%:*}
+    url="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')/$path"
+    ;;
+  *@*:*)
+    host=${url%%:*}
+    host=${host##*@}
+    path=${url#*:}
+    url="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')/$path"
+    ;;
+  esac
   url=${url%/}
   url=${url%.git}
   printf '%s\n' "$url"
@@ -66,10 +86,12 @@ fm_nm_gate_runs_note() {
 # Prints one line per mismatch; returns 1 when any was printed.
 fm_nm_gate_check_clone() {
   local clone=$1 prefix=$2 gate_url gate clone_fmt gate_fmt clone_origin gate_origin found=0 hook runs_note
+  local db registry_origin='' clone_name gate_name registry_name name host repo resolved seen=''
   git -C "$clone" rev-parse --git-dir >/dev/null 2>&1 || return 0
   gate_url=$(git -C "$clone" remote get-url no-mistakes 2>/dev/null) || return 0
   [ -n "$gate_url" ] || return 0
   gate=${gate_url#file://}
+  case "$gate" in /*) ;; *) gate="$clone/$gate" ;; esac
   if [ ! -d "$gate" ]; then
     printf '%sno-mistakes gate missing: remote no-mistakes points at %s, which does not exist; remedy: run "no-mistakes init" in %s to recreate the gate, or remove the stale remote with "git -C %s remote remove no-mistakes" first.\n' \
       "$prefix" "$gate_url" "$clone" "$clone"
@@ -84,14 +106,40 @@ fm_nm_gate_check_clone() {
     found=1
   fi
   clone_origin=$(git -C "$clone" remote get-url origin 2>/dev/null) || clone_origin=
-  if [ -n "$clone_origin" ]; then
-    gate_origin=$(git --git-dir="$gate" remote get-url origin 2>/dev/null) || gate_origin=
-    if [ "$(fm_nm_gate_strip_url "$clone_origin")" != "$(fm_nm_gate_strip_url "$gate_origin")" ]; then
-      printf '%sno-mistakes gate origin mismatch: clone origin is %s but gate %s origin is %s, so the pipeline pushes and opens its PR against the wrong repository; remedy: "git --git-dir=%s remote set-url origin %s".\n' \
-        "$prefix" "$clone_origin" "$gate" "${gate_origin:-unset}" "$gate" "$clone_origin"
-      found=1
-    fi
+  gate_origin=$(git --git-dir="$gate" remote get-url origin 2>/dev/null) || gate_origin=
+  db=$(fm_nm_state_db "$clone")
+  if [ -f "$db" ] && command -v sqlite3 >/dev/null 2>&1; then
+    registry_origin=$(sqlite3 -readonly "$db" "SELECT upstream_url FROM repos WHERE working_path = '${clone//\'/\'\'}'" 2>/dev/null) || registry_origin=
   fi
+  clone_name=$(fm_nm_gate_strip_url "$clone_origin")
+  gate_name=$(fm_nm_gate_strip_url "$gate_origin")
+  registry_name=$(fm_nm_gate_strip_url "$registry_origin")
+  if [ "$clone_name" != "$gate_name" ] || { [ -n "$registry_name" ] && [ "$clone_name" != "$registry_name" ]; }; then
+    printf '%sno-mistakes gate origin mismatch: clone=%s gate=%s registry=%s; remedy: verify the intended upstream, then "git --git-dir=%s remote set-url origin %s" and run "no-mistakes init" in %s to refresh registration.\n' \
+      "$prefix" "${clone_origin:-unset}" "${gate_origin:-unset}" "${registry_origin:-unavailable}" "$gate" "$clone_origin" "$clone"
+    found=1
+  fi
+  for name in "$clone_name" "$gate_name" "$registry_name"; do
+    [ -n "$name" ] || continue
+    case "|$seen|" in *"|$name|"*) continue ;; esac
+    seen="${seen:+$seen|}$name"
+    host=${name%%/*}
+    repo=${name#*/}
+    # Only normalised host/owner/repo names are GitHub API candidates.
+    case "$host" in *.*) ;; *) continue ;; esac
+    case "$repo" in */*) ;; *) continue ;; esac
+    if command -v gh >/dev/null 2>&1 && command -v gh-axi >/dev/null 2>&1 &&
+      resolved=$(fm_nm_bounded "$clone" 10 gh-axi api "repos/$repo" --hostname "$host" --jq .full_name 2>/dev/null) &&
+      [ -n "$resolved" ]; then
+      if [ "$resolved" != "$repo" ]; then
+        printf '%sno-mistakes origin rename mismatch: %s resolves to %s/%s; remedy: update clone and gate origins to the canonical repository and run "no-mistakes init" in %s to refresh registration.\n' \
+          "$prefix" "$name" "$host" "$resolved" "$clone"
+        found=1
+      fi
+    else
+      printf '%srename redirect check skipped: %s (GitHub CLI unavailable or offline).\n' "$prefix" "$name" >&2
+    fi
+  done
   for hook in pre-receive post-receive; do
     if [ ! -e "$gate/hooks/$hook" ]; then
       printf '%sno-mistakes gate missing managed hook: %s/hooks/%s does not exist, so pushes bypass the pipeline; remedy: run "no-mistakes init" in %s to reinstall the managed hooks.\n' \
@@ -105,6 +153,7 @@ fm_nm_gate_check_clone() {
 fm_nm_gate_check_all() {
   local db working_path paths out rc=0
   db=$(fm_nm_state_db "$PWD")
+  printf 'state database: %s\n' "$db"
   command -v sqlite3 >/dev/null 2>&1 || {
     echo "error: --all needs sqlite3" >&2
     return 2
