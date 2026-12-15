@@ -4524,7 +4524,7 @@ fi
 # A no-mistakes ship pushes through the project's gate, so refuse a gate that
 # records an older posture than the clone before a run is spent.
 # bin/fm-nm-gate-check.sh owns the checks and remedies; there is no override.
-if [ "$RELAUNCH" -eq 0 ] && [ "$KIND" = ship ] && [ "$MODE" = no-mistakes ]; then
+if [ "$KIND" = ship ] && [ "$MODE" = no-mistakes ]; then
   if ! SPAWN_GATE_CHECK=$("$SCRIPT_DIR/fm-nm-gate-check.sh" "$PROJ_ABS" 2>&1); then
     echo "error: spawn refused: the no-mistakes gate for $PROJ_ABS does not match the project:" >&2
     printf '%s\n' "$SPAWN_GATE_CHECK" >&2

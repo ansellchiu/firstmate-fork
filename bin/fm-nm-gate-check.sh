@@ -15,8 +15,10 @@
 # Checked, for the clone's `no-mistakes` remote resolved to its gate directory:
 #   - object format: the clone's vs the gate's `git rev-parse --show-object-format`
 #   - origin: gate, clone and available registry upstream_url, normalised across
-#     SSH/HTTPS URL forms; GitHub rename redirects via gh-axi when available
-#     (offline/unavailable redirect checks are reported on stderr, not failures)
+#     SSH/HTTPS URL forms (host case-folded; owner/repo case-folded only on
+#     github.com, where case is not part of repository identity); GitHub rename
+#     redirects via gh-axi when available (offline/unavailable redirect checks
+#     are reported on stderr, not failures)
 #   - managed hooks: the gate's hooks/pre-receive and hooks/post-receive exist
 #   - the remote points at a path that exists
 # A clone with no `no-mistakes` remote is out of scope: nothing printed, exit 0.
@@ -40,8 +42,12 @@ usage() {
   sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
 }
 
+fm_nm_gate_lower() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
+}
+
 fm_nm_gate_strip_url() {
-  local url=$1 host path
+  local url=$1 host='' path
   case "$url" in
   https://* | ssh://*)
     url=${url#*://}
@@ -49,16 +55,18 @@ fm_nm_gate_strip_url() {
     path=${url#*/}
     host=${host##*@}
     host=${host%%:*}
-    url="$host/$path"
     ;;
   *@*:*)
     host=${url%%:*}
     host=${host##*@}
     path=${url#*:}
-    url="$host/$path"
     ;;
   esac
-  url=$(printf '%s' "$url" | tr '[:upper:]' '[:lower:]')
+  if [ -n "$host" ]; then
+    host=$(fm_nm_gate_lower "$host")
+    [ "$host" != github.com ] || path=$(fm_nm_gate_lower "$path")
+    url="$host/$path"
+  fi
   url=${url%/}
   url=${url%.git}
   printf '%s\n' "$url"
@@ -87,7 +95,7 @@ fm_nm_gate_runs_note() {
 # Prints one line per mismatch; returns 1 when any was printed.
 fm_nm_gate_check_clone() {
   local clone=$1 prefix=$2 gate_url gate clone_fmt gate_fmt clone_origin gate_origin found=0 hook runs_note
-  local db registry_origin='' clone_name gate_name registry_name name host repo resolved resolved_name seen=''
+  local db registry_origin='' clone_name gate_name registry_name name host repo resolved seen=''
   git -C "$clone" rev-parse --git-dir >/dev/null 2>&1 || return 0
   gate_url=$(git -C "$clone" remote get-url no-mistakes 2>/dev/null) || return 0
   [ -n "$gate_url" ] || return 0
@@ -132,8 +140,7 @@ fm_nm_gate_check_clone() {
     if command -v gh >/dev/null 2>&1 && command -v gh-axi >/dev/null 2>&1 &&
       resolved=$(fm_nm_bounded "$clone" 10 gh-axi api "repos/$repo" --hostname "$host" --jq .full_name 2>/dev/null) &&
       [ -n "$resolved" ]; then
-      resolved_name=$(printf '%s' "$resolved" | tr '[:upper:]' '[:lower:]')
-      if [ "$resolved_name" != "$repo" ]; then
+      if [ "$(fm_nm_gate_lower "$resolved")" != "$(fm_nm_gate_lower "$repo")" ]; then
         printf '%sno-mistakes origin rename mismatch: %s resolves to %s/%s; remedy: update clone and gate origins to the canonical repository and run "no-mistakes init" in %s to refresh registration.\n' \
           "$prefix" "$name" "$host" "$resolved" "$clone"
         found=1

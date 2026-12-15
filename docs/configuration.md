@@ -1176,7 +1176,7 @@ The file is a home-local site choice and is not inherited by secondmate homes; `
 A project's no-mistakes gate is a bare repository that no-mistakes creates once with a plain `git init --bare`, so it always takes git's default SHA-1 object format, and `no-mistakes init` never repairs an existing gate.
 A gate can therefore record an older posture than its clone has now, and the pipeline's push step then fails or misroutes after a worker has already spent a run.
 `bin/fm-nm-gate-check.sh <clone>` reads the clone's `no-mistakes` remote and prints one line per mismatch, each naming its remedy, exiting 1 when any is found.
-It checks the object format against the clone's, the gate's `origin` against the clone's `origin` and available registry `upstream_url` (SSH and HTTPS URLs are normalised to a lowercase host plus owner/repo, stripping a trailing `.git` and slash; GitHub owner/repo case is not part of repository identity, so origins that differ only in case still agree), the gate's managed `pre-receive` and `post-receive` hooks, and that the remote's path exists.
+It checks the object format against the clone's, the gate's `origin` against the clone's `origin` and available registry `upstream_url` (SSH and HTTPS URLs are normalised to a lowercase host plus owner/repo, stripping a trailing `.git` and slash; on `github.com` owner/repo case is not part of repository identity, so GitHub origins that differ only in case still agree, while other hosts such as Gerrit keep owner/repo case significant), the gate's managed `pre-receive` and `post-receive` hooks, and that the remote's path exists.
 GitHub rename redirects are checked through `gh-axi` when available; unavailable or offline lookups print an explicit skip to stderr and do not block.
 A clone with no `no-mistakes` remote prints nothing and exits 0.
 `--all` covers the single no-mistakes home resolved for the current directory (`NM_HOME` or the configured resolver), including every Firstmate home sharing that database; it does not enumerate separate no-mistakes homes.
@@ -1184,7 +1184,7 @@ It prints the state-database path first, then one line for every repo registered
 Origin disagreements require confirming the intended upstream; no remedy changes a repo's history or delivery mode.
 The check never repairs anything.
 
-`bin/fm-spawn.sh` runs it against the project clone for every fresh `no-mistakes` ship and refuses the spawn with the check's lines on a mismatch.
+`bin/fm-spawn.sh` runs it against the project clone for every `no-mistakes` ship spawn, including a relaunch, and refuses the spawn with the check's lines on a mismatch.
 There is no override: mismatches indicate a failed push, a different upstream target, or missing pipeline enforcement.
 For an object-format mismatch on a gate with no runs, the remedy is to move the gate aside, run `git init --bare --object-format=<repo format> <gate>`, then run `no-mistakes init` in the clone, whose bare-repo step is a no-op on the existing gate.
 When the gate has recorded runs the line says so, and the supervisor decides before the gate is replaced.

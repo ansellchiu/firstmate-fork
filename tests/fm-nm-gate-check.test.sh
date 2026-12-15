@@ -175,6 +175,23 @@ test_github_canonical_full_name_case_is_not_a_rename() {
   pass "the GitHub API canonical full_name is compared case-insensitively"
 }
 
+test_non_github_owner_repo_case_is_identity() {
+  local rec
+  rec=$(make_pair case-gerrit sha1 sha1 ssh://git@Gerrit.Example.com:29418/Team/Proj)
+  git --git-dir="${rec##*|}" remote set-url origin ssh://git@gerrit.example.com:29418/team/proj
+  export TEST_GH_OFFLINE=1
+  run_check "${rec%%|*}"
+  unset TEST_GH_OFFLINE
+  expect_code 1 "$RC" "case-distinct projects on a case-sensitive forge must not agree: $OUT"
+  assert_contains "$OUT" "origin mismatch" "the case-distinct Gerrit project was not reported"
+  git --git-dir="${rec##*|}" remote set-url origin ssh://git@GERRIT.example.com:29418/Team/Proj.git
+  export TEST_GH_OFFLINE=1
+  run_check "${rec%%|*}"
+  unset TEST_GH_OFFLINE
+  expect_code 0 "$RC" "a host differing only in case must still agree: $OUT"
+  pass "owner/repo case stays significant on non-GitHub hosts"
+}
+
 test_missing_hooks_are_reported_one_per_line() {
   local rec gate
   rec=$(make_pair hooks sha1 sha1)
@@ -332,6 +349,48 @@ test_spawn_refuses_a_drifted_gate() {
   pass "spawn refuses a no-mistakes ship behind a drifted gate"
 }
 
+test_spawn_relaunch_refuses_a_drifted_gate() {
+  local rec clone gate origin id home fakebin out status
+  origin="$TMP_ROOT/relaunch-origin.git"
+  rec=$(make_pair spawn-relaunch sha256 sha256 "$origin")
+  clone=${rec%%|*}
+  gate=${rec##*|}
+  git init --quiet --bare -b main --object-format=sha256 "$origin"
+  git -C "$clone" push --quiet origin main
+  id='gate-drift-relaunch'
+  home="$TMP_ROOT/relaunch-home"
+  mkdir -p "$home/data" "$home/projects" "$home/state" "$home/config"
+  printf 'codex\n' > "$home/config/crew-harness"
+  fm_test_spawn_brief "$home" "$id"
+  touch "$home/state/.last-watcher-beat"
+  fakebin=$(make_spawn_fakebin "$TMP_ROOT/relaunch-fake")
+  git -C "$clone" worktree add --quiet -b wt-relaunch "$TMP_ROOT/relaunch-pool"
+  out=$(fm_test_run_spawn "$home" "$TMP_ROOT/relaunch-pool" "$fakebin" \
+    "$id" "$clone" --mode no-mistakes --yolo off 2>&1)
+  status=$?
+  expect_code 0 "$status" "spawn behind a matching gate should succeed: $out"
+  [ -e "$home/state/$id.meta" ] || fail "the fresh spawn left no task record"
+  rm -rf "$gate"
+  git init --quiet --bare --object-format=sha1 "$gate"
+  git --git-dir="$gate" remote add origin "$origin"
+  : > "$gate/hooks/pre-receive"
+  : > "$gate/hooks/post-receive"
+  mkdir -p "$TMP_ROOT/relaunch-idle"
+  cat > "$TMP_ROOT/relaunch-idle/tmux" <<SH
+#!/usr/bin/env bash
+case "\$*" in *pane_current_command*) echo zsh; exit 0 ;; esac
+exec "$fakebin/tmux" "\$@"
+SH
+  chmod +x "$TMP_ROOT/relaunch-idle/tmux"
+  out=$(PATH="$fakebin:$PATH" fm_test_run_spawn "$home" "$TMP_ROOT/relaunch-pool" "$TMP_ROOT/relaunch-idle" \
+    "$id" --relaunch 2>&1)
+  status=$?
+  expect_code 1 "$status" "relaunch should refuse a gate that drifted since the fresh spawn: $out"
+  assert_contains "$out" "spawn refused" "the relaunch refusal was not stated"
+  assert_contains "$out" "object-format mismatch" "the check's line was not relayed on relaunch"
+  pass "relaunch of a no-mistakes ship refuses a drifted gate"
+}
+
 test_matching_sha1_gate_is_clean
 test_trailing_dot_git_on_origin_is_not_drift
 test_equivalent_origin_transports_are_not_drift
@@ -340,6 +399,7 @@ test_recorded_runs_are_called_out_in_the_remedy
 test_origin_drift_is_reported
 test_github_owner_repo_case_is_not_identity
 test_github_canonical_full_name_case_is_not_a_rename
+test_non_github_owner_repo_case_is_identity
 test_missing_hooks_are_reported_one_per_line
 test_registry_origin_and_redirect_drift
 test_gate_remote_to_missing_path_is_reported
@@ -349,5 +409,6 @@ test_all_skips_repos_it_cannot_check
 test_all_reports_database_read_failures
 test_database_home_resolution
 test_spawn_refuses_a_drifted_gate
+test_spawn_relaunch_refuses_a_drifted_gate
 
 echo "# all fm-nm-gate-check tests passed"
