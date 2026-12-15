@@ -36,6 +36,7 @@
 # No remedy changes a repo's history or delivery mode.
 set -u
 
+# shellcheck source=bin/fm-nm-run-lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/fm-nm-run-lib.sh"
 
 usage() {
@@ -74,12 +75,12 @@ fm_nm_gate_strip_url() {
 
 # fm_nm_gate_sql <db> <query>
 # Read-only query. A WAL-mode database left without its -wal/-shm sidecars (as
-# no-mistakes leaves it on exit) cannot be opened with -readonly, because a
-# read-only connection cannot recreate -shm; with no -wal file the main database
-# is complete, so retry it as an immutable (still read-only) URI.
+# no-mistakes leaves it on exit) must not be opened with -readonly: depending on
+# the SQLite build that either fails or recreates the sidecars on disk. With no
+# -wal file the main database is complete, so read it as an immutable (still
+# read-only) URI, which never touches the sidecars.
 fm_nm_gate_sql() {
   local db=$1 sql=$2 uri
-  sqlite3 -readonly "$db" "$sql" 2>/dev/null && return 0
   if [ ! -f "$db" ] || [ -e "$db-wal" ]; then
     sqlite3 -readonly "$db" "$sql"
     return
