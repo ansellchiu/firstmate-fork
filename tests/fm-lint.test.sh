@@ -441,6 +441,20 @@ fm_lint_mem_mech() {
   fi
 }
 
+# fm_lint_host_memory_kib: physical memory in KiB as the OS reports it, the
+# independent oracle for the default per-root RSS ceiling. Empty when this
+# host exposes no total, where the ceiling falls back to a static value.
+fm_lint_host_memory_kib() {
+  local bytes
+  bytes=$(sysctl -n hw.memsize 2>/dev/null | tr -d '[:space:]')
+  case "$bytes" in
+    ''|*[!0-9]*) ;;
+    *) printf '%s\n' "$((bytes / 1024))"; return 0 ;;
+  esac
+  [ -r /proc/meminfo ] || return 0
+  awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo 2>/dev/null
+}
+
 # fm_lint_stub_reactive_shellcheck <fakebin-dir>: a ShellCheck stub whose
 # behavior is steered by the basename of the root it is asked to analyze, so
 # bounded-execution tests can mix a hang, a memory-limit death, and clean
@@ -2315,6 +2329,146 @@ SH
   pass "an over-ceiling root is killed by name and retries without sources through this host's memory mechanism"
 }
 
+test_default_rss_ceiling_accounts_for_worker_count() {
+  if ! fm_lint_bounds_supported; then
+    pass "SKIP (host cannot enforce the bounded envelope): RSS-ceiling sizing check"
+    return
+  fi
+  local tmp fakebin fixture host_kib expected_one expected_two one two out rc
+  tmp=$(fm_test_tmproot fm-lint-rss-sizing)
+  fakebin=$(fm_fakebin "$tmp")
+  fixture="$tmp/clean.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$fixture"
+  fm_lint_stub_shellcheck "$fakebin" "$tmp/shellcheck.log"
+  host_kib=$(fm_lint_host_memory_kib)
+  if [ -n "$host_kib" ]; then
+    expected_one=$((host_kib / 2))
+    expected_two=$((host_kib / 4))
+  else
+    expected_one=8388608
+    expected_two=8388608
+  fi
+
+  # The default per-root ceiling is host memory divided by twice the worker
+  # count, so the default worker pair leaves half of RAM for the OS. The
+  # expectation comes from the OS-reported total and the worker count, not
+  # from the code under test.
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 "$LINT" --telemetry "$tmp/one.tsv" "$fixture" 2>&1) || rc=$?
+  [ "$rc" -eq 0 ] || fail "the single-worker sizing run failed"$'\n'"$out"
+  one=$(awk -F '\t' '$1 == "meta" && $2 == "root_rss_limit_kib" { print $3 }' "$tmp/one.roots.tsv")
+  [ "$one" = "$expected_one" ] \
+    || fail "one worker got an RSS ceiling of ${one:-none} KiB, expected ${expected_one} from ${host_kib:-no} host KiB"$'\n'"$out"
+
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=2 "$LINT" --telemetry "$tmp/two.tsv" "$fixture" 2>&1) || rc=$?
+  [ "$rc" -eq 0 ] || fail "the two-worker sizing run failed"$'\n'"$out"
+  two=$(awk -F '\t' '$1 == "meta" && $2 == "root_rss_limit_kib" { print $3 }' "$tmp/two.roots.tsv")
+  [ "$two" = "$expected_two" ] \
+    || fail "two workers got an RSS ceiling of ${two:-none} KiB each, expected ${expected_two} from ${host_kib:-no} host KiB"$'\n'"$out"
+  pass "the default per-root RSS ceiling divides host memory by twice the worker count"
+}
+
+test_rss_monitor_recovers_from_failed_polls() {
+  if [ "$(fm_lint_mem_mech)" != rss ]; then
+    pass "SKIP (host does not use the RSS monitor): failed-poll recovery check"
+    return
+  fi
+  local tmp fakebin real_ps flag hoarder blocker out rc duration_ms
+  tmp=$(fm_test_tmproot fm-lint-rss-failed-poll)
+  fakebin=$(fm_fakebin "$tmp")
+  real_ps=$(command -v ps)
+  flag="$tmp/ps.fail"
+  hoarder="$tmp/hoarder.sh"
+  blocker="$tmp/blocker.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$hoarder"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$blocker"
+  # Only the monitor's process-tree snapshot fails while the flag exists; the
+  # monitor's group lookup and every other ps caller pass through to the real
+  # tool.
+  cat > "$fakebin/ps" <<SH
+#!/usr/bin/env bash
+if [ "\$*" = "-e -o pid= -o ppid= -o rss=" ] && [ -e "$flag" ]; then
+  exit 1
+fi
+exec "$real_ps" "\$@"
+SH
+  chmod +x "$fakebin/ps"
+  cat > "$fakebin/shellcheck" <<'SH'
+#!/usr/bin/env bash
+if [ "${1:-}" = --version ]; then
+  printf 'ShellCheck - shell script analysis tool\nversion: 0.11.0\n'
+  exit 0
+fi
+target=${!#}
+follow=no
+for arg in "$@"; do
+  [ "$arg" = --external-sources ] && follow=yes
+done
+case "$target" in
+  *hoarder*)
+    [ "$follow" = yes ] || exit 0
+    : > "${FM_TEST_PS_FAIL_FLAG:?}"
+    sleep 1.2
+    rm -f "$FM_TEST_PS_FAIL_FLAG"
+    alloc_rc=0
+    alloc_err=$(perl -e 'my $s = ""; for (1..64) { $s .= "x" x 8388608; select undef, undef, undef, 0.02 } sleep($ENV{FM_TEST_HOARD_SECS} // 30)' 2>&1 >/dev/null) \
+      || alloc_rc=$?
+    if [ "$alloc_rc" -ne 0 ]; then
+      printf '%s\n' "$alloc_err" >&2
+      case "$alloc_err" in
+        *"Out of memory"*) exit 251 ;;
+      esac
+      exit "$alloc_rc"
+    fi
+    ;;
+  *blocker*)
+    : > "${FM_TEST_PS_FAIL_FLAG:?}"
+    exec sleep 300
+    ;;
+esac
+exit 0
+SH
+  chmod +x "$fakebin/shellcheck"
+
+  # A transient snapshot failure - the memory pressure this envelope targets
+  # can make ps or a fork fail - must not retire the ceiling. The hoarder
+  # clears the failure after a short window, so a monitor that retries the
+  # poll still sees the balloon and kills it; one that quits on the first bad
+  # read loses the ceiling and lets the root finish under only its deadline.
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 \
+    FM_LINT_ROOT_MEMORY_KIB=262144 FM_LINT_ROOT_RSS_KIB=131072 \
+    FM_TEST_PS_FAIL_FLAG="$flag" FM_TEST_HOARD_SECS=15 \
+    "$LINT" --telemetry "$tmp/transient.tsv" "$hoarder" 2>&1) || rc=$?
+  [ "$rc" -eq 0 ] \
+    || fail "a root that outgrew the ceiling during a failed poll was not killed and retried"$'\n'"$out"
+  assert_contains "$out" "hit the memory ceiling with --external-sources (reason=memory rc=251); retried without it" \
+    "a transient snapshot failure retired the RSS ceiling"$'\n'"$out"
+  awk -F '\t' '$1 == "end" && $3 ~ /hoarder\.sh$/ && $9 == 0 && $10 == "memory-fallback" { found=1 } END { exit !found }' \
+    "$tmp/transient.roots.tsv" || fail "the retried root lost its memory-fallback record"
+
+  # A snapshot that never answers again is a ceiling that cannot be enforced,
+  # so a live root is stopped instead of being left to grow for its deadline.
+  rm -f "$flag"
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 \
+    FM_LINT_ROOT_MEMORY_KIB=262144 FM_LINT_ROOT_RSS_KIB=131072 \
+    FM_LINT_ROOT_SECONDS=60 FM_LINT_ROOT_GRACE=1 FM_LINT_FALLBACK_SECONDS=10 \
+    FM_TEST_PS_FAIL_FLAG="$flag" \
+    "$LINT" --telemetry "$tmp/persistent.tsv" "$blocker" 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "a root outlived a ceiling that could never be measured"$'\n'"$out"
+  assert_contains "$out" "fallback reason=memory" \
+    "an unmeasurable root was not reported as stopped by the ceiling"$'\n'"$out"
+  duration_ms=$(awk -F '\t' '$1 == "end" && $3 ~ /blocker\.sh$/ { print $8 }' "$tmp/persistent.roots.tsv")
+  case "$duration_ms" in
+    ''|*[!0-9]*) fail "the unmeasurable root left no duration record" ;;
+  esac
+  [ "$duration_ms" -lt 20000 ] \
+    || fail "an unmeasurable root ran to its 60s wall deadline instead of being stopped: ${duration_ms}ms"
+  pass "the RSS monitor retries failed polls and stops a root its ceiling can never measure"
+}
+
 test_sourceless_timeout_fails_named_with_its_bound() {
   if ! fm_lint_bounds_supported; then
     pass "SKIP (host cannot enforce the bounded envelope): sourceless-timeout check"
@@ -2767,6 +2921,8 @@ test_memory_fallback_spends_only_the_remaining_root_deadline
 test_timeout_retries_without_sources_and_names_the_file
 test_timeout_retry_is_bounded_and_names_the_file
 test_rss_ceiling_kills_and_retries_without_sources
+test_default_rss_ceiling_accounts_for_worker_count
+test_rss_monitor_recovers_from_failed_polls
 test_sourceless_timeout_fails_named_with_its_bound
 test_memory_evidence_outranks_findings_and_signal_reasons
 test_source_excerpt_with_oom_text_stays_findings

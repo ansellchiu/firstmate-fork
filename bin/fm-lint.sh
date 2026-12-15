@@ -73,8 +73,9 @@
 # per analysis process); where the host refuses them (macOS rejects ulimit
 # -v) each root is watched by a polling resident-memory monitor that kills
 # the root's process tree when its total RSS passes FM_LINT_ROOT_RSS_KIB
-# (default half of host physical memory, so two default workers peak inside
-# RAM - 12 GiB on a 24 GiB host). The sizing rationale and RSS reduction
+# (default host physical memory divided by twice the worker count, so the
+# default two workers peak near half of RAM: 6 GiB per root and 12 GiB
+# together on a 24 GiB host). The sizing rationale and RSS reduction
 # threshold live beside ROOT_MEMORY_KIB below. The watchdog uses the shared
 # bin/fm-timeout-lib.sh group-kill pattern, so a deadline or an interrupt
 # removes the owned process group. The envelope is proven BEFORE any root
@@ -218,23 +219,24 @@ fm_lint_max_root_rss() {  # <rss-kib> <rss-kib>
   fi
 }
 
-# Default RSS ceiling in KiB: half of host physical memory, so two default
-# workers peak inside RAM. Falls back to a static 8 GiB where neither macOS
-# nor Linux exposes the total.
-fm_lint_default_rss_kib() {
-  local bytes total
+# Default RSS ceiling in KiB for one root: host physical memory divided by
+# twice the worker count, so the default two workers peak near half of RAM and
+# leave the other half for the OS and its page cache. Falls back to a static
+# 8 GiB where neither macOS nor Linux exposes the total.
+fm_lint_default_rss_kib() {  # <jobs>
+  local bytes total jobs=$1
   if command -v sysctl >/dev/null 2>&1; then
     bytes=$(sysctl -n hw.memsize 2>/dev/null | tr -d '[:space:]')
     case "$bytes" in
       ''|*[!0-9]*) ;;
-      *) printf '%s\n' "$((bytes / 2048))"; return 0 ;;
+      *) printf '%s\n' "$((bytes / (2048 * jobs)))"; return 0 ;;
     esac
   fi
   if [ -r /proc/meminfo ]; then
     total=$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null | tr -d '[:space:]')
     case "$total" in
       ''|*[!0-9]*) ;;
-      *) printf '%s\n' "$((total / 2))"; return 0 ;;
+      *) printf '%s\n' "$((total / (2 * jobs)))"; return 0 ;;
     esac
   fi
   printf '8388608\n'
@@ -281,34 +283,50 @@ fm_lint_rss_selftest() {
 # Poll a root attempt's process tree once a second and kill the tree when its
 # total RSS passes the limit, recording the kill in the marker file. The
 # parent maps a marked nonzero exit onto 251 so the normal memory-failure
-# path names the root and retries without source following. Exits quietly
-# when the tree is gone or ps cannot answer; the preflight self-test owns
+# path names the root and retries without source following. A poll that
+# cannot read the tree is retried a bounded number of times; a live tree that
+# still cannot be measured is killed rather than left to grow for the rest of
+# its deadline, because a ceiling that cannot be measured must not run
+# uncapped. Exits quietly once the tree is gone; the preflight self-test owns
 # refusing a host where ps cannot answer at all.
 fm_lint_watch_rss() {  # <root-pid> <limit-kib> <grace-seconds> <marker-file>
-  local root_pid=$1 limit_kib=$2 grace=$3 marker=$4 total pgid
+  local root_pid=$1 limit_kib=$2 grace=$3 marker=$4 total pgid misses=0
   # The first check runs immediately: a tree already over the limit at launch
   # (a tiny test ceiling, a reused heavy runtime) dies on this poll instead
   # of racing one sleep interval.
   while :; do
     kill -0 "$root_pid" 2>/dev/null || return 0
     total=$(fm_lint_subtree_rss_kib "$root_pid")
-    case "$total" in ''|*[!0-9]*) return 0 ;; esac
-    if [ "$total" -gt "$limit_kib" ]; then
-      printf 'memory\n' > "$marker"
-      pgid=$(ps -o pgid= -p "$root_pid" 2>/dev/null | tr -d '[:space:]')
-      case "$pgid" in ''|*[!0-9]*) pgid= ;; esac
-      if [ -n "$pgid" ]; then
-        kill -TERM -- "-$pgid" 2>/dev/null || true
-        sleep "$grace"
-        kill -KILL -- "-$pgid" 2>/dev/null || true
-      else
-        kill -TERM "$root_pid" 2>/dev/null || true
-        sleep "$grace"
-        kill -KILL "$root_pid" 2>/dev/null || true
-      fi
-      return 0
+    case "$total" in
+      ''|*[!0-9]*)
+        misses=$((misses + 1))
+        if [ "$misses" -lt 3 ]; then
+          sleep 1
+          continue
+        fi
+        kill -0 "$root_pid" 2>/dev/null || return 0
+        ;;
+      *)
+        misses=0
+        if [ "$total" -le "$limit_kib" ]; then
+          sleep 1
+          continue
+        fi
+        ;;
+    esac
+    printf 'memory\n' > "$marker"
+    pgid=$(ps -o pgid= -p "$root_pid" 2>/dev/null | tr -d '[:space:]')
+    case "$pgid" in ''|*[!0-9]*) pgid= ;; esac
+    if [ -n "$pgid" ]; then
+      kill -TERM -- "-$pgid" 2>/dev/null || true
+      sleep "$grace"
+      kill -KILL -- "-$pgid" 2>/dev/null || true
+    else
+      kill -TERM "$root_pid" 2>/dev/null || true
+      sleep "$grace"
+      kill -KILL "$root_pid" 2>/dev/null || true
     fi
-    sleep 1
+    return 0
   done
 }
 
@@ -367,7 +385,9 @@ fm_lint_classify_root() {  # <rc> <root-stderr-file>
 # worker-side RSS monitor kills the attempt's tree past its RSS ceiling and a
 # marked nonzero exit is reported as 251, so the normal memory-failure path
 # retries without source following. A marked attempt that still exited 0 won
-# its race with the monitor and keeps its clean status.
+# its race with the monitor and keeps its clean status, and a marked attempt
+# the watchdog itself stopped at the wall deadline keeps its timeout status
+# so the timeout fallback still gets its second chance.
 fm_lint_exec_root() {  # <path> <stdout-file> <stderr-file> <rss-file> <seconds> <args...>
   local path=$1 root_out=$2 root_err=$3 rss_file=$4 seconds=$5 invocation_rc=0
   local memkill_file="${rss_file}.memkill" monitor_pid=
@@ -400,7 +420,10 @@ fm_lint_exec_root() {  # <path> <stdout-file> <stderr-file> <rss-file> <seconds>
     FM_LINT_MONITOR_PID=
   fi
   if [ -s "$memkill_file" ] && [ "$invocation_rc" -ne 0 ]; then
-    invocation_rc=251
+    case "$invocation_rc" in
+      124) ;;
+      *) invocation_rc=251 ;;
+    esac
   fi
   rm -f "$memkill_file"
   FM_LINT_LAST_RC=$invocation_rc
@@ -1292,7 +1315,7 @@ fi
 # compatible alias from when bounds were opt-in.
 ROOT_SECONDS=${FM_LINT_ROOT_SECONDS:-1200}
 ROOT_GRACE=${FM_LINT_ROOT_GRACE:-5}
-ROOT_RSS_KIB=${FM_LINT_ROOT_RSS_KIB:-$(fm_lint_default_rss_kib)}
+ROOT_RSS_KIB=${FM_LINT_ROOT_RSS_KIB:-$(fm_lint_default_rss_kib "$JOBS")}
 FALLBACK_SECONDS=${FM_LINT_FALLBACK_SECONDS:-300}
 # 16 GiB of virtual address space per analysis process. ulimit -v caps
 # address space, not resident memory; ShellCheck's GHC runtime reserves about
