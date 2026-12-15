@@ -115,6 +115,9 @@ valid_percent() {
 # fm_quota_axi_version_compatible, then probes --json once.
 # A slow or failing probe stays 1/4; "incompatible" is reserved for an actual
 # unsupported or unparseable version string.
+# quota-axi exits 1 when every requested provider is unavailable yet still
+# prints a valid snapshot (a scoped read of one unmeasured provider, such as a
+# presence-only Muse); a non-zero exit with a valid snapshot is a good read.
 quota_json() {
   local timeout=${1:-} output rc=0
   if ! command -v quota-axi >/dev/null 2>&1; then
@@ -138,14 +141,16 @@ quota_json() {
       if fm_timed_out "$rc"; then
         return 1
       fi
-      return 4
+      printf '%s\n' "$output" | fm_quota_json_valid || return 4
     fi
   else
     rc=0
     output=$(quota-axi --version 2>/dev/null </dev/null) || rc=$?
     [ "$rc" -eq 0 ] || return 4
     fm_quota_axi_version_compatible "$output" || return 3
-    output=$(quota-axi "$@" 2>/dev/null </dev/null) || return 4
+    rc=0
+    output=$(quota-axi "$@" 2>/dev/null </dev/null) || rc=$?
+    [ "$rc" -eq 0 ] || printf '%s\n' "$output" | fm_quota_json_valid || return 4
   fi
   printf '%s\n' "$output"
 }

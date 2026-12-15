@@ -694,8 +694,14 @@ else
     printf '{"providers":[]}\n' > "$QUOTA"
   else
     command -v quota-axi >/dev/null 2>&1 || emit_error "quota-axi not installed"
-    quota-axi --provider "$NEEDED_PROVIDERS" --json > "$QUOTA" 2>/dev/null || emit_error "quota-axi --json failed"
-    fm_quota_json_valid < "$QUOTA" || emit_error "quota-axi --json returned an invalid snapshot"
+    # quota-axi exits 1 when every requested provider is unavailable but still
+    # prints a valid snapshot; that snapshot is evidence of unmeasured providers.
+    QUOTA_RC=0
+    quota-axi --provider "$NEEDED_PROVIDERS" --json > "$QUOTA" 2>/dev/null || QUOTA_RC=$?
+    if ! fm_quota_json_valid < "$QUOTA"; then
+      [ "$QUOTA_RC" -eq 0 ] || emit_error "quota-axi --json failed"
+      emit_error "quota-axi --json returned an invalid snapshot"
+    fi
   fi
 fi
 

@@ -203,8 +203,11 @@ if [ "${QUOTA_AXI_SLOW_FIRST:-0}" = 1 ]; then
   exit 0
 fi
 if [ "${QUOTA_AXI_MUSE_PRESENCE_THEN_EXHAUSTED:-0}" = 1 ]; then
-  if [ "$count" -eq 1 ]; then
+  # Like real quota-axi, a read whose every requested provider is unavailable
+  # prints the snapshot and exits 1.
+  if [ "$count" -le 3 ]; then
     printf '{"schemaVersion":5,"providers":[{"provider":"muse","state":{"status":"unavailable","error":"keychain_prompt_required"},"quotaSemantics":{"status":"unknown","effectiveAvailability":[]}}]}\n' | filter_snapshot
+    [ "$req_provider" != muse ] || exit 1
   else
     printf '{"schemaVersion":5,"providers":[{"provider":"muse","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":0,"runway":{"status":"exhausted_now"}}]}}]}\n' | filter_snapshot
   fi
@@ -564,9 +567,16 @@ rm -f "$COUNT" "$ARGV_LOG"
 out=$(QUOTA_AXI_MUSE_PRESENCE_THEN_EXHAUSTED=1 QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
   "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider muse --timeout 1)
 printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "muse provider watch did not survive unmeasured presence-only poll: $out"
-printf '%s\n' "$out" | grep -qx 'condition_polls: 2' || fail "muse presence-only poll did not continue to poll 2: $out"
-[ "$(cat "$ARGV_LOG")" = $'--json --provider muse\n--json --provider muse' ] \
+printf '%s\n' "$out" | grep -qx 'condition_polls: 4' || fail "muse presence-only polls did not continue to poll 4: $out"
+[ "$(cat "$ARGV_LOG")" = $'--json --provider muse\n--json --provider muse\n--json --provider muse\n--json --provider muse' ] \
   || fail "muse watch passed unexpected quota-axi argv: $(cat "$ARGV_LOG")"
 ok "muse provider watch passes --provider muse and keeps unmeasured presence-only state healthy"
+
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_MUSE_PRESENCE_THEN_EXHAUSTED=1 QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider muse)
+printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "untimed muse watch did not survive all-unavailable exit-1 reads: $out"
+printf '%s\n' "$out" | grep -qx 'condition_polls: 4' || fail "untimed muse presence-only polls did not continue to poll 4: $out"
+ok "untimed muse watch treats an all-unavailable exit-1 snapshot as a healthy read"
 
 printf '# all fm-procevent-quota tests passed\n'

@@ -222,6 +222,13 @@ jq --arg csv "$providers_csv" '
   ($csv | split(",")) as $wanted |
   .providers |= map(select(.provider as $p | $wanted | index($p)))
 ' "${QUOTA_AXI_FIXTURE:?}"
+# Like real quota-axi, exit 1 (after printing the snapshot) when every
+# requested provider is unavailable.
+jq -e --arg csv "$providers_csv" '
+  ($csv | split(",")) as $wanted |
+  [.providers[] | select(.provider as $p | $wanted | index($p))
+   | select((.state.status // "") != "unavailable")] | length > 0
+' "${QUOTA_AXI_FIXTURE:?}" >/dev/null || exit 1
 SH
 chmod +x "$FAKEBIN/quota-axi"
 
@@ -2235,6 +2242,22 @@ assert_equals '--provider claude,cursor,muse --json' "$(cat "$LOG/quota-axi.call
 assert_contains "$out" '  note: rule rule_3 floor model:fable below 20%: fall through to default' "rule floor fallthrough reaches default"
 assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=muse  -> eligible, unranked: provider muse unmeasured (unknown): disclosed uncertainty' "default Muse remains eligible unranked on fallthrough"
 assert_contains "$out" "  profile: --harness 'cursor' --model 'cursor-grok-4.6-high'" "default measured cursor candidate clears"
+
+# Muse as the only candidate: real quota-axi exits 1 on the all-unavailable
+# scoped read but still prints a valid snapshot, so Muse stays eligible.
+printf '%s\n' '{"rules":[{"when":"Muse-only task.","use":{"harness":"muse","model":"muse-spark-1.3"}}]}' > "$RULES"
+cat > "$RESPONSE" <<'JSON'
+{ "model": "jev-1.13.0",
+  "answers": { "rule": { "type": "choice", "choice": "rule_1", "confidence": 0.95,
+    "probabilities": { "rule_1": 0.95, "default": 0.05 } } },
+  "usage": { "input_tokens": 812, "output_tokens": 60 } }
+JSON
+reset_log
+TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
+expect_code 0 "$code" "Muse-only candidate exits 0: $err"
+assert_equals '--provider muse --json' "$(cat "$LOG/quota-axi.calls")" "Muse-only rule scopes quota-axi to muse"
+assert_not_contains "$out" '  status: error' "an all-unavailable scoped read is not a quota-axi failure"
+assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=muse  -> eligible, unranked: provider muse unmeasured (unknown): disclosed uncertainty' "Muse-only candidate stays eligible and unranked"
 
 jq '.shared_quota = true' "$MUSE_SCOPED_RULES" > "$RULES"
 cat > "$RESPONSE" <<'JSON'
