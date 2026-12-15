@@ -147,6 +147,34 @@ test_registry_origin_and_redirect_drift() {
   pass "registry drift and live rename redirects are checked, offline is explicit"
 }
 
+test_github_owner_repo_case_is_not_identity() {
+  local rec gate db="$NM_HOME/state.sqlite"
+  rec=$(make_pair case-origin sha1 sha1 https://github.com/AnsellChiu/Firstmate-Fork.git)
+  gate=${rec##*|}
+  git --git-dir="$gate" remote set-url origin https://github.com/ansellchiu/firstmate-fork
+  run_check "${rec%%|*}"
+  expect_code 0 "$RC" "origins differing only by GitHub owner/repo case must pass: $OUT"
+  [ -z "$OUT" ] || fail "case-variant origins printed drift: $OUT"
+  sqlite3 "$db" "CREATE TABLE repos (working_path TEXT, upstream_url TEXT);
+    INSERT INTO repos VALUES ('${rec%%|*}', 'git@github.com:ANSELLCHIU/firstmate-fork.git');"
+  run_check "${rec%%|*}"
+  expect_code 0 "$RC" "a case-variant registry origin must pass: $OUT"
+  [ -z "$OUT" ] || fail "a case-variant registry origin printed drift: $OUT"
+  rm -f "$db"
+  pass "GitHub owner/repo case is not part of repository identity"
+}
+
+test_github_canonical_full_name_case_is_not_a_rename() {
+  local rec
+  rec=$(make_pair case-api sha1 sha1 https://github.com/AnsellChiu/Firstmate-Fork.git)
+  export TEST_GH_CANONICAL=ansellchiu/firstmate-fork
+  run_check "${rec%%|*}"
+  unset TEST_GH_CANONICAL
+  expect_code 0 "$RC" "a same-repository canonical full_name must not read as a rename: $OUT"
+  [ -z "$OUT" ] || fail "canonical-case full_name printed drift: $OUT"
+  pass "the GitHub API canonical full_name is compared case-insensitively"
+}
+
 test_missing_hooks_are_reported_one_per_line() {
   local rec gate
   rec=$(make_pair hooks sha1 sha1)
@@ -310,6 +338,8 @@ test_equivalent_origin_transports_are_not_drift
 test_sha256_clone_behind_sha1_gate_is_reported
 test_recorded_runs_are_called_out_in_the_remedy
 test_origin_drift_is_reported
+test_github_owner_repo_case_is_not_identity
+test_github_canonical_full_name_case_is_not_a_rename
 test_missing_hooks_are_reported_one_per_line
 test_registry_origin_and_redirect_drift
 test_gate_remote_to_missing_path_is_reported
