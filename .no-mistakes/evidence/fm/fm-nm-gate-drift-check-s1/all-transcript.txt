@@ -1,0 +1,30 @@
+$ cd $W && NM_HOME=$W/nm bin/fm-nm-gate-check.sh --all
+state database: $W/nm/state.sqlite
+ok $W/clones/case-gh
+$W/clones/gerrit: no-mistakes gate origin mismatch: clone=ssh://git@gerrit.example.invalid:29418/Team/Proj gate=ssh://git@gerrit.example.invalid:29418/team/proj registry=ssh://git@gerrit.example.invalid:29418/Team/Proj; remedy: verify the intended upstream, then "git --git-dir=$W/nm/repos/gerrit.git remote set-url origin ssh://git@gerrit.example.invalid:29418/Team/Proj" and run "no-mistakes init" in $W/clones/gerrit to refresh registration.
+ok $W/clones/healthy-sha256
+$W/clones/missinggate: no-mistakes gate missing: remote no-mistakes points at $W/nm/repos/missinggate.git, which does not exist; remedy: run "no-mistakes init" in $W/clones/missinggate to recreate the gate, or remove the stale remote with "git -C $W/clones/missinggate remote remove no-mistakes" first.
+$W/clones/nohooks: no-mistakes gate missing managed hook: $W/nm/repos/nohooks.git/hooks/pre-receive does not exist, so pushes bypass the pipeline; remedy: run "no-mistakes init" in $W/clones/nohooks to reinstall the managed hooks.
+$W/clones/nohooks: no-mistakes gate missing managed hook: $W/nm/repos/nohooks.git/hooks/post-receive does not exist, so pushes bypass the pipeline; remedy: run "no-mistakes init" in $W/clones/nohooks to reinstall the managed hooks.
+skipped $W/clones/noremote: no gate remote
+$W/clones/pfo-ocr: no-mistakes gate object-format mismatch: clone is sha256 but gate $W/nm/repos/pfo-ocr.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 $W/nm/repos/pfo-ocr.git", then run "no-mistakes init" in $W/clones/pfo-ocr (its bare-repo step is a no-op on an existing gate). The gate has 2 recorded run(s): get the supervisor's approval before replacing it.
+ok $W/clones/plexus
+$W/clones/renamed: no-mistakes gate origin mismatch: clone=https://github.com/vercel/next.js.git gate=git@github.com:zeit/next.js.git registry=https://github.com/vercel/next.js.git; remedy: verify the intended upstream, then "git --git-dir=$W/nm/repos/renamed.git remote set-url origin https://github.com/vercel/next.js.git" and run "no-mistakes init" in $W/clones/renamed to refresh registration.
+$W/clones/renamed: no-mistakes origin rename mismatch: github.com/zeit/next.js resolves to github.com/vercel/next.js; remedy: update clone and gate origins to the canonical repository and run "no-mistakes init" in $W/clones/renamed to refresh registration.
+skipped $W/clones/vanished: clone missing
+[exit 1]
+state db+wal sha256 before: 97e6855af8daf71332f346d4dfa2604b631f5c6c2608aea26b66499710927f34 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 
+state db+wal sha256 after:  97e6855af8daf71332f346d4dfa2604b631f5c6c2608aea26b66499710927f34 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 
+database unchanged (read-only)
+
+# corrupt database -> error, exit 2 (not an empty "all good" inventory)
+state database: $W/badnm/state.sqlite
+Error: in prepare, file is not a database (26)
+error: cannot read registered repos from $W/badnm/state.sqlite
+[exit 2]
+
+# missing database
+state database: $W/emptynm/state.sqlite
+Error: unable to open database "$W/emptynm/state.sqlite": unable to open database file
+error: cannot read registered repos from $W/emptynm/state.sqlite
+[exit 2]

@@ -1,0 +1,90 @@
+# real bin/fm-spawn.sh run from the lab primary pane on a private fm-lab tmux socket (marked lab home $LAB, NM_HOME=$W/nm in the closed-WAL state)
+# config/project-capacity held an invalid line for the drift/healthy/case/stale/local/direct spawns so an admitted spawn stops right after the gate guard, before any worker launch
+=== drift
+$ FM_HOME=$LAB NM_HOME=$W/nm bin/fm-spawn.sh live-drift $W/clones/pfo-ocr --mode no-mistakes --yolo off
+(TMUX=$LAB/tmux/tmux-501/fm-lab,99361,0)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: spawn refused: the no-mistakes gate for $W/clones/pfo-ocr does not match the project:
+no-mistakes gate object-format mismatch: clone is sha256 but gate $W/nm/repos/pfo-ocr.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 $W/nm/repos/pfo-ocr.git", then run "no-mistakes init" in $W/clones/pfo-ocr (its bare-repo step is a no-op on an existing gate). The gate has 2 recorded run(s): get the supervisor's approval before replacing it.
+rename redirect check skipped: github.com/example/pfo-ocr (GitHub CLI unavailable or offline).
+[spawn exit 1]
+=== healthy
+$ FM_HOME=$LAB NM_HOME=$W/nm bin/fm-spawn.sh live-healthy $W/clones/healthy --mode no-mistakes --yolo off
+(TMUX=$LAB/tmux/tmux-501/fm-lab,99361,0)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+rename redirect check skipped: github.com/example/healthy (GitHub CLI unavailable or offline).
+error: spawn refused: the project capacity declaration is unreadable ($LAB/config/project-capacity line 1 gives lab-probe a capacity that is not a positive integer); fix it so the captain's worker limits are known (docs/configuration.md "Project capacity")
+[spawn exit 1]
+=== casegh
+$ FM_HOME=$LAB NM_HOME=$W/nm bin/fm-spawn.sh live-case $W/clones/case-gh --mode no-mistakes --yolo off
+(TMUX=$LAB/tmux/tmux-501/fm-lab,99361,0)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: spawn refused: the project capacity declaration is unreadable ($LAB/config/project-capacity line 1 gives lab-probe a capacity that is not a positive integer); fix it so the captain's worker limits are known (docs/configuration.md "Project capacity")
+[spawn exit 1]
+=== stale
+$ FM_HOME=$LAB NM_HOME=$W/nm bin/fm-spawn.sh live-stale $W/clones/stale-both --mode no-mistakes --yolo off
+(TMUX=$LAB/tmux/tmux-501/fm-lab,99361,0)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: spawn refused: the no-mistakes gate for $W/clones/stale-both does not match the project:
+no-mistakes origin rename mismatch: github.com/zeit/next.js resolves to github.com/vercel/next.js; remedy: update clone and gate origins to the canonical repository and run "no-mistakes init" in $W/clones/stale-both to refresh registration.
+[spawn exit 1]
+=== local
+$ FM_HOME=$LAB NM_HOME=$W/nm bin/fm-spawn.sh live-local $W/clones/pfo-ocr --mode local-only --yolo off
+(TMUX=$LAB/tmux/tmux-501/fm-lab,99361,0)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: spawn refused: the project capacity declaration is unreadable ($LAB/config/project-capacity line 1 gives lab-probe a capacity that is not a positive integer); fix it so the captain's worker limits are known (docs/configuration.md "Project capacity")
+[spawn exit 1]
+=== direct
+$ FM_HOME=$LAB NM_HOME=$W/nm bin/fm-spawn.sh live-direct $W/clones/pfo-ocr --mode direct-PR --yolo off
+(TMUX=$LAB/tmux/tmux-501/fm-lab,99361,0)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: spawn refused: the project capacity declaration is unreadable ($LAB/config/project-capacity line 1 gives lab-probe a capacity that is not a positive integer); fix it so the captain's worker limits are known (docs/configuration.md "Project capacity")
+[spawn exit 1]
+=== fresh2: capacity block removed; real fresh no-mistakes ship spawn on a healthy sha256 gate (real Claude worker launched, then exited at its trust prompt)
+$ FM_HOME=$LAB NM_HOME=$W/nm bin/fm-spawn.sh live-relaunch2 $W/clones/relaunchable --mode no-mistakes --yolo off --harness claude
+(TMUX=$LAB/tmux/tmux-501/fm-lab,99361,0)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+spawned live-relaunch2 harness=claude kind=ship mode=no-mistakes yolo=off window=primary:fm-live-relaunch2 worktree=~/.treehouse/relaunchable-cc1096/1/relaunchable
+[spawn exit 0]
+=== gate drifted after the fresh spawn: $W/nm/repos/relaunchable.git recreated by a plain 'git init --bare' (sha1)
+=== relaunch
+$ FM_HOME=$LAB NM_HOME=$W/nm bin/fm-spawn.sh live-relaunch2 --relaunch --harness claude
+(TMUX=$LAB/tmux/tmux-501/fm-lab,99361,0)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  watcher supervision needs Stop-owned automatic recovery; inspect the hook registration and startup status before ending the turn.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error: spawn refused: the no-mistakes gate for $W/clones/relaunchable does not match the project:
+no-mistakes gate object-format mismatch: clone is sha256 but gate $W/nm/repos/relaunchable.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 $W/nm/repos/relaunchable.git", then run "no-mistakes init" in $W/clones/relaunchable (its bare-repo step is a no-op on an existing gate).
+[spawn exit 1]
+=== lab state after all spawns (only the admitted live-relaunch2 task has a record):
+live-relaunch2.meta
+=== lab tmux windows (relaunch launched no new worker; task pane is a bare shell):
+primary:bash bash
+primary:fm-live-relaunch2 zsh
+=== lab primary pane:
+$LAB/run-spawn.sh drift live-drift $W/clones/pfo-ocr --mode no-mistakes --
+yolo off
+bash-5.3$ $LAB/run-spawn.sh drift live-drift $W/clones/pfo-ocr --mode no-m
+istakes --yolo off
+bash-5.3$ $LAB/run-spawn.sh healthy live-healthy $W/clones/healthy --mode
+no-mistakes --yolo off
+bash-5.3$ $LAB/run-spawn.sh casegh live-case $W/clones/case-gh --mode no-m
+istakes --yolo off
+bash-5.3$ $LAB/run-spawn.sh stale live-stale $W/clones/stale-both --mode n
+o-mistakes --yolo off
+bash-5.3$ $LAB/run-spawn.sh local live-local $W/clones/pfo-ocr --mode loca
+l-only --yolo off
+bash-5.3$ $LAB/run-spawn.sh direct live-direct $W/clones/pfo-ocr --mode di
+rect-PR --yolo off
+bash-5.3$ $LAB/run-cmd.sh brief bin/fm-brief.sh live-relaunch healthy --mode no-mistakes
+bash-5.3$ $LAB/run-spawn.sh fresh live-relaunch $W/clones/healthy --mode n
+o-mistakes --yolo off --harness claude
+bash-5.3$ $LAB/run-spawn.sh fresh2 live-relaunch2 $W/clones/relaunchable -
+-mode no-mistakes --yolo off --harness claude
+bash-5.3$ $LAB/run-spawn.sh relaunch live-relaunch2 --relaunch --harness claude
+bash-5.3$

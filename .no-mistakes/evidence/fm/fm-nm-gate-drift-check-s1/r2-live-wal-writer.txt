@@ -1,0 +1,11 @@
+# a live writer holds $W/livenm/state.sqlite open with a committed but un-checkpointed run row for plexus in the -wal
+$ ls -la $W/livenm | grep state
+139264 state.sqlite
+32768 state.sqlite-shm
+8272 state.sqlite-wal
+$ sqlite3 -readonly 'file:$W/livenm/state.sqlite?immutable=1' "select count(*) from runs where repo_id='plexus'"   # what a stale immutable read would see
+0
+$ NM_HOME=$W/livenm bin/fm-nm-gate-check.sh $W/clones/plexus
+no-mistakes gate object-format mismatch: clone is sha256 but gate $W/nm/repos/plexus.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 $W/nm/repos/plexus.git", then run "no-mistakes init" in $W/clones/plexus (its bare-repo step is a no-op on an existing gate). The gate has 1 recorded run(s): get the supervisor's approval before replacing it.
+[exit 1]
+holder exit 0

@@ -1,0 +1,63 @@
+=== drift
+$ FM_HOME=$LAB NM_HOME=$W/nm bin/fm-spawn.sh live-drift $W/clones/pfo-ocr --mode no-mistakes --yolo off
+(TMUX=$LAB/tmux/tmux-501/fm-lab,45041,0)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: spawn refused: the no-mistakes gate for $W/clones/pfo-ocr does not match the project:
+no-mistakes gate object-format mismatch: clone is sha256 but gate $W/nm/repos/pfo-ocr.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 $W/nm/repos/pfo-ocr.git", then run "no-mistakes init" in $W/clones/pfo-ocr (its bare-repo step is a no-op on an existing gate). The gate has 2 recorded run(s): get the supervisor's approval before replacing it.
+rename redirect check skipped: github.com/example/pfo-ocr (GitHub CLI unavailable or offline).
+[spawn exit 1]
+$ FM_HOME=$LAB NM_HOME=$W/nm bin/fm-spawn.sh live-drift $W/clones/pfo-ocr --mode no-mistakes --yolo off
+(TMUX=$LAB/tmux/tmux-501/fm-lab,45041,0)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: spawn refused: the no-mistakes gate for $W/clones/pfo-ocr does not match the project:
+no-mistakes gate object-format mismatch: clone is sha256 but gate $W/nm/repos/pfo-ocr.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 $W/nm/repos/pfo-ocr.git", then run "no-mistakes init" in $W/clones/pfo-ocr (its bare-repo step is a no-op on an existing gate). The gate has 2 recorded run(s): get the supervisor's approval before replacing it.
+rename redirect check skipped: github.com/example/pfo-ocr (GitHub CLI unavailable or offline).
+[spawn exit 1]
+=== healthy
+$ FM_HOME=$LAB NM_HOME=$W/nm bin/fm-spawn.sh live-healthy $W/clones/healthy-sha256 --mode no-mistakes --yolo off
+(TMUX=$LAB/tmux/tmux-501/fm-lab,45041,0)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+rename redirect check skipped: github.com/example/healthy (GitHub CLI unavailable or offline).
+error: spawn refused: the project capacity declaration is unreadable ($LAB/config/project-capacity line 1 gives lab-probe a capacity that is not a positive integer); fix it so the captain's worker limits are known (docs/configuration.md "Project capacity")
+[spawn exit 1]
+=== casegh
+$ FM_HOME=$LAB NM_HOME=$W/nm bin/fm-spawn.sh live-case $W/clones/case-gh --mode no-mistakes --yolo off
+(TMUX=$LAB/tmux/tmux-501/fm-lab,45041,0)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: spawn refused: the project capacity declaration is unreadable ($LAB/config/project-capacity line 1 gives lab-probe a capacity that is not a positive integer); fix it so the captain's worker limits are known (docs/configuration.md "Project capacity")
+[spawn exit 1]
+=== renamed
+$ FM_HOME=$LAB NM_HOME=$W/nm bin/fm-spawn.sh live-renamed $W/clones/renamed --mode no-mistakes --yolo off
+(TMUX=$LAB/tmux/tmux-501/fm-lab,45041,0)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: spawn refused: the no-mistakes gate for $W/clones/renamed does not match the project:
+no-mistakes gate origin mismatch: clone=https://github.com/vercel/next.js.git gate=git@github.com:zeit/next.js.git registry=https://github.com/vercel/next.js.git; remedy: verify the intended upstream, then "git --git-dir=$W/nm/repos/renamed.git remote set-url origin https://github.com/vercel/next.js.git" and run "no-mistakes init" in $W/clones/renamed to refresh registration.
+no-mistakes origin rename mismatch: github.com/zeit/next.js resolves to github.com/vercel/next.js; remedy: update clone and gate origins to the canonical repository and run "no-mistakes init" in $W/clones/renamed to refresh registration.
+[spawn exit 1]
+=== local
+$ FM_HOME=$LAB NM_HOME=$W/nm bin/fm-spawn.sh live-local $W/clones/pfo-ocr --mode local-only --yolo off
+(TMUX=$LAB/tmux/tmux-501/fm-lab,45041,0)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: spawn refused: the project capacity declaration is unreadable ($LAB/config/project-capacity line 1 gives lab-probe a capacity that is not a positive integer); fix it so the captain's worker limits are known (docs/configuration.md "Project capacity")
+[spawn exit 1]
+=== lab state dir after all spawns (no task records):
+.
+..
+=== lab tmux windows (no worker windows):
+primary:0: bash* (1 panes) [200x50] 
+=== pfo-ocr worktrees (none added):
+/private$W/clones/pfo-ocr 26e74c8 [main]
+=== lab primary pane:
+bash-5.3$ $LAB/run-spawn.sh drift live-drift $W/clones/pfo-ocr --mod
+e no-mistakes --yolo off
+bash-5.3$ $LAB/run-spawn.sh drift2 live-drift $W/clones/pfo-ocr --mo
+de no-mistakes --yolo off
+bash-5.3$ $LAB/run-spawn.sh healthy live-healthy $W/clones/healthy-s
+ha256 --mode no-mistakes --yolo off
+bash-5.3$ $LAB/run-spawn.sh casegh live-case $W/clones/case-gh --mod
+e no-mistakes --yolo off
+bash-5.3$ $LAB/run-spawn.sh renamed live-renamed $W/clones/renamed -
+-mode no-mistakes --yolo off
+bash-5.3$ $LAB/run-spawn.sh local live-local $W/clones/pfo-ocr --mod
+e local-only --yolo off
+bash-5.3$

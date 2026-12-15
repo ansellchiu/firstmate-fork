@@ -1,0 +1,11 @@
+$ FM_HOME=$LAB NM_HOME=$W/nm bin/fm-spawn.sh live-relaunch --relaunch
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: spawn refused: the no-mistakes gate for $W/clones/healthy-sha256 does not match the project:
+no-mistakes gate object-format mismatch: clone is sha256 but gate $W/nm/repos/healthy-sha256.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 $W/nm/repos/healthy-sha256.git", then run "no-mistakes init" in $W/clones/healthy-sha256 (its bare-repo step is a no-op on an existing gate).
+rename redirect check skipped: github.com/example/healthy (GitHub CLI unavailable or offline).
+[spawn exit 1]
+=== lab windows after relaunch (task window still agent-free, no worker launched):
+bash bash
+fm-live-relaunch bash
+=== disposable CLAUDE_CONFIG_DIR tripwire (empty = no claude launched):
+       0

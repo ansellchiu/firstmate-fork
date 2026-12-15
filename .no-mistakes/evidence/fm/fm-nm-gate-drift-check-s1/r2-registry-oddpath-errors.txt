@@ -1,0 +1,29 @@
+# registry upstream_url drift, read from the closed WAL DB (clone and gate origins agree; only the registry differs)
+$ ls $W/nm | grep state
+state.sqlite
+$ NM_HOME=$W/nm bin/fm-nm-gate-check.sh $W/clones/regdrift
+no-mistakes gate origin mismatch: clone=https://github.com/example/regdrift.git gate=https://github.com/example/regdrift.git registry=https://github.com/example/old-upstream.git; remedy: verify the intended upstream, then "git --git-dir=$W/nm/repos/regdrift.git remote set-url origin https://github.com/example/regdrift.git" and run "no-mistakes init" in $W/clones/regdrift to refresh registration.
+[exit 1]
+
+# closed WAL DB under a home whose path contains space, %, ?, # (URI-escaping of the immutable fallback)
+$ ls "$W/odd dir %41?#x/nm"
+state.sqlite
+$ NM_HOME="$W/odd dir %41?#x/nm" bin/fm-nm-gate-check.sh $W/clones/pfo-ocr
+no-mistakes gate object-format mismatch: clone is sha256 but gate $W/nm/repos/pfo-ocr.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 $W/nm/repos/pfo-ocr.git", then run "no-mistakes init" in $W/clones/pfo-ocr (its bare-repo step is a no-op on an existing gate). The gate has 2 recorded run(s): get the supervisor's approval before replacing it.
+[exit 1]
+$ cd $W && NM_HOME="$W/odd dir %41?#x/nm" bin/fm-nm-gate-check.sh --all 2>/dev/null | grep -c . ; (lines: 1 header + repo lines)
+[exit 1]
+state database: $W/odd dir %41?#x/nm/state.sqlite
+repos listed: 16 lines; distinct repo paths: 14
+
+# corrupt and missing databases are errors (exit 2), never an empty 'all good' inventory
+$ NM_HOME=$W/badnm bin/fm-nm-gate-check.sh --all
+state database: $W/badnm/state.sqlite
+Error: in prepare, file is not a database (26)
+error: cannot read registered repos from $W/badnm/state.sqlite
+[exit 2]
+$ NM_HOME=$W/emptynm bin/fm-nm-gate-check.sh --all
+state database: $W/emptynm/state.sqlite
+Error: unable to open database "$W/emptynm/state.sqlite": unable to open database file
+error: cannot read registered repos from $W/emptynm/state.sqlite
+[exit 2]

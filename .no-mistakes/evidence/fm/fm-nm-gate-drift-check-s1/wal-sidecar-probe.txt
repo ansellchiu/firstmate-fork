@@ -1,0 +1,18 @@
+# same home, DB checkpointed and closed: WAL sidecars absent, as a no-mistakes process leaves it on exit
+state.sqlite
+journal mode header bytes: 0202 (0202 = WAL)
+$ NM_HOME=$W/nm bin/fm-nm-gate-check.sh --all
+state database: $W/nm/state.sqlite
+Error: in prepare, unable to open database file (14)
+error: cannot read registered repos from $W/nm/state.sqlite
+[exit 2]
+$ NM_HOME=$W/nm bin/fm-nm-gate-check.sh clones/pfo-ocr   (gate has 2 recorded runs)
+no-mistakes gate object-format mismatch: clone is sha256 but gate $W/nm/repos/pfo-ocr.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 $W/nm/repos/pfo-ocr.git", then run "no-mistakes init" in $W/clones/pfo-ocr (its bare-repo step is a no-op on an existing gate).
+[exit 1]
+
+# control: same DB opened by a plain reader once, so sidecars exist again
+10
+state.sqlite
+state.sqlite-shm
+state.sqlite-wal
+The gate has 2 recorded run(s): get the supervisor's approval before replacing it.

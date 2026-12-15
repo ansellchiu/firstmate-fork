@@ -1,0 +1,12 @@
+# remedy for plexus (gate has no recorded runs), as printed by the check
+$ mv $W/nm/repos/plexus.git $W/plexus-sha1-aside.git
+$ git init --bare --object-format=sha256 $W/nm/repos/plexus.git
+[exit 0]
+# (no-mistakes init is forbidden inside this gate step; restoring what its non-bare steps install: origin + managed hooks)
+$ bin/fm-nm-gate-check.sh clones/plexus
+rename redirect check skipped: github.com/example/plexus (GitHub CLI unavailable or offline).
+[exit 0]
+$ git -C clones/plexus push no-mistakes main
+To $W/nm/repos/plexus.git
+ * [new branch]      main -> main
+[push exit 0]

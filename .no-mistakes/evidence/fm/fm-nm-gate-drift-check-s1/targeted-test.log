@@ -1,0 +1,20 @@
+ok - sha1 clone behind a sha1 gate is clean
+ok - a trailing .git on one origin is not drift
+ok - SSH and HTTPS origin forms compare equal
+ok - sha256 clone behind a sha1 gate is reported with its remedy
+ok - recorded runs on a mismatched gate are called out
+ok - a gate origin naming a renamed repository is reported
+ok - GitHub owner/repo case is not part of repository identity
+ok - the GitHub API canonical full_name is compared case-insensitively
+ok - owner/repo case stays significant on non-GitHub hosts
+ok - each missing managed hook is its own line
+ok - registry drift and live rename redirects are checked, offline is explicit
+ok - a no-mistakes remote at a nonexistent path is reported
+ok - a clone with no no-mistakes remote is out of scope
+ok - --all lists every registered repo without writing
+ok - --all skips unchecked repos instead of reporting ok
+ok - --all distinguishes unreadable databases from an empty inventory
+ok - inventory and run warnings use relative and resolver-selected homes
+ok - spawn refuses a no-mistakes ship behind a drifted gate
+ok - relaunch of a no-mistakes ship refuses a drifted gate
+# all fm-nm-gate-check tests passed

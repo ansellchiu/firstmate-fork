@@ -1,0 +1,50 @@
+$ git -C clones/pfo-ocr push no-mistakes main    # the original symptom, before any check
+fatal: the receiving end does not support this repository's hash algorithm
+[push exit 128]
+
+$ NM_HOME=$W/nm bin/fm-nm-gate-check.sh clones/healthy-sha256
+rename redirect check skipped: github.com/example/healthy (GitHub CLI unavailable or offline).
+[exit 0]
+
+$ NM_HOME=$W/nm bin/fm-nm-gate-check.sh clones/pfo-ocr
+no-mistakes gate object-format mismatch: clone is sha256 but gate $W/nm/repos/pfo-ocr.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 $W/nm/repos/pfo-ocr.git", then run "no-mistakes init" in $W/clones/pfo-ocr (its bare-repo step is a no-op on an existing gate). The gate has 2 recorded run(s): get the supervisor's approval before replacing it.
+rename redirect check skipped: github.com/example/pfo-ocr (GitHub CLI unavailable or offline).
+[exit 1]
+
+$ NM_HOME=$W/nm bin/fm-nm-gate-check.sh clones/plexus
+no-mistakes gate object-format mismatch: clone is sha256 but gate $W/nm/repos/plexus.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 $W/nm/repos/plexus.git", then run "no-mistakes init" in $W/clones/plexus (its bare-repo step is a no-op on an existing gate).
+rename redirect check skipped: github.com/example/plexus (GitHub CLI unavailable or offline).
+[exit 1]
+
+$ NM_HOME=$W/nm bin/fm-nm-gate-check.sh clones/renamed
+no-mistakes gate origin mismatch: clone=https://github.com/vercel/next.js.git gate=git@github.com:zeit/next.js.git registry=https://github.com/vercel/next.js.git; remedy: verify the intended upstream, then "git --git-dir=$W/nm/repos/renamed.git remote set-url origin https://github.com/vercel/next.js.git" and run "no-mistakes init" in $W/clones/renamed to refresh registration.
+no-mistakes origin rename mismatch: github.com/zeit/next.js resolves to github.com/vercel/next.js; remedy: update clone and gate origins to the canonical repository and run "no-mistakes init" in $W/clones/renamed to refresh registration.
+[exit 1]
+
+$ NM_HOME=$W/nm bin/fm-nm-gate-check.sh clones/case-gh
+[exit 0]
+
+$ NM_HOME=$W/nm bin/fm-nm-gate-check.sh clones/gerrit
+no-mistakes gate origin mismatch: clone=ssh://git@gerrit.example.invalid:29418/Team/Proj gate=ssh://git@gerrit.example.invalid:29418/team/proj registry=ssh://git@gerrit.example.invalid:29418/Team/Proj; remedy: verify the intended upstream, then "git --git-dir=$W/nm/repos/gerrit.git remote set-url origin ssh://git@gerrit.example.invalid:29418/Team/Proj" and run "no-mistakes init" in $W/clones/gerrit to refresh registration.
+rename redirect check skipped: gerrit.example.invalid/Team/Proj (GitHub CLI unavailable or offline).
+rename redirect check skipped: gerrit.example.invalid/team/proj (GitHub CLI unavailable or offline).
+[exit 1]
+
+$ NM_HOME=$W/nm bin/fm-nm-gate-check.sh clones/nohooks
+rename redirect check skipped: github.com/example/nohooks (GitHub CLI unavailable or offline).
+no-mistakes gate missing managed hook: $W/nm/repos/nohooks.git/hooks/pre-receive does not exist, so pushes bypass the pipeline; remedy: run "no-mistakes init" in $W/clones/nohooks to reinstall the managed hooks.
+no-mistakes gate missing managed hook: $W/nm/repos/nohooks.git/hooks/post-receive does not exist, so pushes bypass the pipeline; remedy: run "no-mistakes init" in $W/clones/nohooks to reinstall the managed hooks.
+[exit 1]
+
+$ NM_HOME=$W/nm bin/fm-nm-gate-check.sh clones/missinggate
+no-mistakes gate missing: remote no-mistakes points at $W/nm/repos/missinggate.git, which does not exist; remedy: run "no-mistakes init" in $W/clones/missinggate to recreate the gate, or remove the stale remote with "git -C $W/clones/missinggate remote remove no-mistakes" first.
+[exit 1]
+
+$ NM_HOME=$W/nm bin/fm-nm-gate-check.sh clones/noremote
+[exit 0]
+
+$ bin/fm-nm-gate-check.sh   (no args)
+[exit 2]
+$ bin/fm-nm-gate-check.sh /nonexistent
+error: clone path is not a directory: /nonexistent
+[exit 2]

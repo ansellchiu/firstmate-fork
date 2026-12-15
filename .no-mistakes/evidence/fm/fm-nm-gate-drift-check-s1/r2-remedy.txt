@@ -1,0 +1,25 @@
+# incident reproduction: a sha256 clone pushing to its plain-'git init --bare' (sha1) gate
+$ git -C $W/clones/plexus push no-mistakes main
+fatal: the receiving end does not support this repository's hash algorithm
+[push exit 128]
+
+# the check names it first (plexus has no recorded runs, so no approval sentence)
+$ NM_HOME=$W/nm bin/fm-nm-gate-check.sh $W/clones/plexus
+no-mistakes gate object-format mismatch: clone is sha256 but gate $W/nm/repos/plexus.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 $W/nm/repos/plexus.git", then run "no-mistakes init" in $W/clones/plexus (its bare-repo step is a no-op on an existing gate).
+[exit 1]
+
+# follow the printed remedy
+$ mv $W/nm/repos/plexus.git $W/plexus-sha1-aside.git
+$ git init --bare --object-format=sha256 $W/nm/repos/plexus.git
+[exit 0]
+# ('no-mistakes init' is out of bounds inside this gate step; restoring what its non-bare steps install - gate origin + managed hooks - by hand)
+$ NM_HOME=$W/nm bin/fm-nm-gate-check.sh $W/clones/plexus
+[exit 0]
+$ git -C $W/clones/plexus push no-mistakes main
+To $W/nm/repos/plexus.git
+ * [new branch]      main -> main
+[push exit 0]
+
+# the check never repaired anything itself: pfo-ocr's gate is still sha1 after every run above
+$ git --git-dir=$W/nm/repos/pfo-ocr.git rev-parse --show-object-format
+sha1
