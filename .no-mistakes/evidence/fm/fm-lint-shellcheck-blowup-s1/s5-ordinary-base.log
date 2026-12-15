@@ -1,0 +1,23 @@
+fm-lint.sh: ShellCheck 0.11.0 (pinned 0.11.0)
+fm-lint.sh: full ShellCheck extended analysis enabled
+
+In <fixture>/defect.sh line 4:
+  echo $x
+       ^-- SC2086 (info): Double quote to prevent globbing and word splitting.
+
+Did you mean:
+  echo "$x"
+
+
+In <fixture>/defect.sh line 5:
+  rm -rf $HOME/$2
+         ^------^ SC2115 (warning): Use "${var:?}" to ensure this never expands to / .
+         ^---^ SC2086 (info): Double quote to prevent globbing and word splitting.
+               ^-- SC2086 (info): Double quote to prevent globbing and word splitting.
+
+Did you mean:
+  rm -rf "$HOME"/"$2"
+
+For more information:
+  https://www.shellcheck.net/wiki/SC2115 -- Use "${var:?}" to ensure this nev...
+  https://www.shellcheck.net/wiki/SC2086 -- Double quote to prevent globbing ...

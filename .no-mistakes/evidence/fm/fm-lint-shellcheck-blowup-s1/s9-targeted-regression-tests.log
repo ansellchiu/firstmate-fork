@@ -1,0 +1,15 @@
+ok - a root pinned at the wall deadline fails by name, reaps its tree, and leaves the sentinel alive
+ok - a root refused by its enforced memory limit fails by name with a memory reason
+ok - memory failures retry without source following, exclude cross-file codes, and preserve a real fallback finding
+ok - a memory fallback runs only within the time left in its root's original deadline
+ok - a root that times out with sources retries without them, passes named, and stays bounded
+ok - a root spinning past its retry budget fails named and stays within deadline plus fallback budget
+ok - an over-ceiling root is killed by name and retries without sources through this host's memory mechanism
+ok - the default per-root RSS ceiling divides host memory by twice the worker count
+ok - the RSS monitor retries failed polls and stops a root its ceiling can never measure
+ok - a sourceless root spinning past its deadline fails named with its bound and peak RSS
+ok - FM_LINT_REQUIRE_BOUNDS refuses missing enforcement and proceeds when enforceable
+ok - jobs=1 and jobs=2 stop complete worker trees with and without telemetry
+ok - fm-lint.sh passes a clean fixture
+ok - fm-lint.sh catches a real lint defect the old no-op gate passed
+rc=0 wall=171s

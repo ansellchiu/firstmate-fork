@@ -1,0 +1,8 @@
+$ PATH=<ps-that-fails-6s-after-launch>:$PATH FM_LINT_JOBS=1 FM_LINT_ROOT_SECONDS=120 bin/fm-lint.sh <copy of tests/fm-progress-sweep.test.sh>
+fm-lint.sh: ShellCheck 0.11.0 (pinned 0.11.0)
+fm-lint.sh: full ShellCheck extended analysis enabled
+fm-lint: <fixture>/s7-sweep-copy.sh hit the memory ceiling with --external-sources (reason=memory rc=251); retried without it; fallback passed with cross-file codes excluded (SC1091,SC2034,SC2153,SC2329)
+exit=0 wall=9s (deadline 120s, RSS ceiling 12 GiB never approached)
+root began at +0ms; ps broken at +3091ms; root (attempt+fallback) ended at +6159ms
+end	1	<fixture>/s7-sweep-copy.sh	0	full	1797366160129	1797366166288	6159	0	memory-fallback	78240	0
+leftover shellcheck procs: none

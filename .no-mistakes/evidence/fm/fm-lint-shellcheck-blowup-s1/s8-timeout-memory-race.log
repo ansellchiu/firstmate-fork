@@ -1,0 +1,13 @@
+$ PATH=<256MiB-holding analyzer + ps misreporting pgid>:$PATH FM_LINT_ROOT_SECONDS=4 FM_LINT_ROOT_RSS_KIB=131072 FM_LINT_FALLBACK_SECONDS=10 bin/fm-lint.sh racer.sh
+== target-1b9838c7
+fm-lint: <fixture>/racer.sh hit the wall deadline of 4s with --external-sources (reason=timeout rc=124); retried without it (up to 10s); fallback passed with cross-file codes excluded (SC1091,SC2034,SC2153,SC2329)
+exit=0 wall=8s
+attempt follow=yes
+attempt follow=no
+end	1	<fixture>/racer.sh	0	full	1797366222512	1797366227163	4651	0	timeout-fallback	7024	0
+== pre-fix-6e31a1b3
+fm-lint: end <fixture>/racer.sh reason=memory rc=251 duration_ms=4284 rss_kib=unavailable
+fm-lint: <fixture>/racer.sh hit the memory ceiling with --external-sources (reason=memory rc=251); no time left in its 4s deadline to retry without it
+exit=251 wall=7s
+attempt follow=yes
+end	1	<fixture>/racer.sh	0	full	1797366229976	1797366234260	4284	251	memory	unavailable	1

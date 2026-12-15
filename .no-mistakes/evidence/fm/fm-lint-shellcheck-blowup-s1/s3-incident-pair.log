@@ -1,0 +1,5 @@
+fm-lint.sh: ShellCheck 0.11.0 (pinned 0.11.0)
+fm-lint.sh: full ShellCheck extended analysis enabled
+fm-lint: tests/fm-public-followup.test.sh hit the wall deadline of 30s with --external-sources (reason=timeout rc=124); retried without it (up to 300s); fallback passed with cross-file codes excluded (SC1091,SC2034,SC2153,SC2329)
+fm-lint: tests/fm-progress-sweep.test.sh hit the wall deadline of 30s with --external-sources (reason=timeout rc=124); retried without it (up to 300s); fallback passed with cross-file codes excluded (SC1091,SC2034,SC2153,SC2329)
+rc=0 wall=37s

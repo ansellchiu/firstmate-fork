@@ -1,0 +1,7 @@
+host hw.memsize=25769803776 bytes = 25165824 KiB (oracle)
+jobs=1 root_rss_limit_kib=12582912 expected=12582912
+jobs=2 root_rss_limit_kib=6291456 expected=6291456
+FM_LINT_ROOT_RSS_KIB=abc -> exit=2: fm-lint.sh: FM_LINT_ROOT_RSS_KIB must be a positive integer, got abc.
+FM_LINT_ROOT_RSS_KIB=0 -> exit=2: fm-lint.sh: FM_LINT_ROOT_RSS_KIB must be a positive integer, got 0.
+FM_LINT_FALLBACK_SECONDS=-5 -> exit=2: fm-lint.sh: FM_LINT_FALLBACK_SECONDS must be a positive integer, got -5.
+(fm-lint.sh accepts only jobs 1 or 2: FM_LINT_JOBS=4 -> 'jobs must be 1 or 2, got 4.' exit 2)
