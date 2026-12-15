@@ -45,11 +45,12 @@ record() {
   printf '%s\n' "$1" >> "${QUOTA_AXI_CALLS:?}"
 }
 emit_toon() {
-  python3 - "${QUOTA_AXI_FIXTURE:?}" <<'PY'
+  python3 - "${QUOTA_AXI_FIXTURE:?}" "${1:-}" <<'PY'
 import json
 import sys
 
 data = json.load(open(sys.argv[1], encoding="utf-8"))
+wanted = {item.strip() for item in sys.argv[2].split(",") if item.strip()}
 generated = data.get("generatedAt", "unknown")
 quota = []
 exhaustion = []
@@ -64,6 +65,8 @@ def join_ids(ids):
 
 for provider in data.get("providers") or []:
     name = provider.get("provider", "unknown")
+    if wanted and name not in wanted:
+        continue
     windows = {window.get("id"): window for window in (provider.get("windows") or [])}
     semantics = provider.get("quotaSemantics") or {}
     for scope in semantics.get("effectiveAvailability") or []:
@@ -137,20 +140,46 @@ print("  Run `quota-axi --full` for windows, pace, reserve, and account evidence
 PY
 }
 
-case "$*" in
-  ""|quota)
-    record TOON
-    emit_toon
-    ;;
-  --json)
-    record JSON
+providers_csv=''
+want_json=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    quota) shift ;;
+    --json) want_json=1; shift ;;
+    --provider)
+      [ $# -ge 2 ] && [ -n "$2" ] || exit 64
+      providers_csv="${providers_csv:+$providers_csv,}$2"
+      shift 2
+      ;;
+    --provider=*)
+      val=${1#--provider=}
+      [ -n "$val" ] || exit 64
+      providers_csv="${providers_csv:+$providers_csv,}$val"
+      shift
+      ;;
+    *)
+      printf 'unexpected quota-axi invocation: %s\n' "$*" >&2
+      exit 64
+      ;;
+  esac
+done
+if [ "$want_json" = 1 ]; then
+  record JSON
+  if [ -n "$providers_csv" ]; then
+    python3 - "${QUOTA_AXI_FIXTURE:?}" "$providers_csv" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+wanted = {item.strip() for item in sys.argv[2].split(",") if item.strip()}
+data["providers"] = [p for p in (data.get("providers") or []) if p.get("provider") in wanted]
+print(json.dumps(data))
+PY
+  else
     cat "${QUOTA_AXI_FIXTURE:?}"
-    ;;
-  *)
-    printf 'unexpected quota-axi invocation: %s\n' "$*" >&2
-    exit 64
-    ;;
-esac
+  fi
+else
+  record TOON
+  emit_toon "$providers_csv"
+fi
 SH
 chmod +x "$FAKEBIN/quota-axi"
 

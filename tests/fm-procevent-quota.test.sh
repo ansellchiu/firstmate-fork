@@ -40,6 +40,35 @@ if [ "${1:-}" = "--version" ]; then
   printf 'quota-axi %s\n' "${QUOTA_AXI_VERSION:-0.1.51}"
   exit 0
 fi
+# Record non---version invocations and enforce optional provider scoping.
+[ -z "${QUOTA_AXI_ARGV_LOG:-}" ] || printf '%s\n' "$*" >> "$QUOTA_AXI_ARGV_LOG"
+req_provider=''
+saw_json=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --json) saw_json=1; shift ;;
+    --provider) [ -n "${2:-}" ] || exit 2; req_provider=$2; shift 2 ;;
+    --provider=*) req_provider=${1#--provider=}; [ -n "$req_provider" ] || exit 2; shift ;;
+    *) exit 2 ;;
+  esac
+done
+[ "$saw_json" = 1 ] || exit 2
+if [ "${QUOTA_AXI_FORBID_UNSCOPED:-0}" = 1 ] && [ -z "$req_provider" ]; then
+  exit 99
+fi
+if [ -n "${QUOTA_AXI_FORBID_PROVIDER:-}" ] && [ "$req_provider" = "$QUOTA_AXI_FORBID_PROVIDER" ]; then
+  exit 99
+fi
+filter_snapshot() {
+  if [ -n "$req_provider" ]; then
+    jq -c --arg p "$req_provider" '.providers |= map(select(.provider == $p))'
+  else
+    cat
+  fi
+}
+emit_json() {
+  filter_snapshot
+}
 case "${QUOTA_AXI_MALFORMED:-}" in
   schema)
     printf '{"schemaVersion":4,"providers":[]}\n'
@@ -90,19 +119,19 @@ esac
 # two rows keyed by accountKey; the schema 5 pair is the same state from an
 # older quota-axi that only knows one codex account.
 if [ "${QUOTA_AXI_SCHEMA6:-0}" = 1 ]; then
-  printf '{"schemaVersion":6,"providers":[{"provider":"codex","accountKey":"openai-codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":3,"runway":{"status":"projected_exhaustion"}}]}},{"provider":"codex","accountKey":"openai-codex-work","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":0,"runway":{"status":"exhausted_now"}}]}},{"provider":"cursor","accountKey":"default","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":5,"runway":{"status":"through_reset"}}]}}]}\n'
+  printf '{"schemaVersion":6,"providers":[{"provider":"codex","accountKey":"openai-codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":3,"runway":{"status":"projected_exhaustion"}}]}},{"provider":"codex","accountKey":"openai-codex-work","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":0,"runway":{"status":"exhausted_now"}}]}},{"provider":"cursor","accountKey":"default","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":5,"runway":{"status":"through_reset"}}]}}]}\n' | filter_snapshot
   exit 0
 fi
 if [ "${QUOTA_AXI_SCHEMA5_PAIR:-0}" = 1 ]; then
-  printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":3,"runway":{"status":"projected_exhaustion"}}]}},{"provider":"cursor","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":5,"runway":{"status":"through_reset"}}]}}]}\n'
+  printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":3,"runway":{"status":"projected_exhaustion"}}]}},{"provider":"cursor","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":5,"runway":{"status":"through_reset"}}]}}]}\n' | filter_snapshot
   exit 0
 fi
 if [ "${QUOTA_AXI_EXHAUSTED_DETAIL:-0}" = 1 ]; then
-  printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":10,"runway":{"status":"exhausted_now"}},{"scope":"model:foo","status":"known","effectivePercentRemaining":5,"runway":{"status":"through_reset"}}]}}]}\n'
+  printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":10,"runway":{"status":"exhausted_now"}},{"scope":"model:foo","status":"known","effectivePercentRemaining":5,"runway":{"status":"through_reset"}}]}}]}\n' | filter_snapshot
   exit 0
 fi
 if [ "${QUOTA_AXI_UNKNOWN_EXHAUSTED:-0}" = 1 ]; then
-  printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"unknown","runway":{"status":"exhausted_now"}}]}}]}\n'
+  printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"unknown","runway":{"status":"exhausted_now"}}]}}]}\n' | filter_snapshot
   exit 0
 fi
 if [ "${QUOTA_AXI_ALWAYS_SLOW:-0}" = 1 ] && [ "${1:-}" != "--version" ]; then
@@ -173,6 +202,14 @@ if [ "${QUOTA_AXI_SLOW_FIRST:-0}" = 1 ]; then
   printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":20,"runway":{"status":"through_reset"}},{"scope":"model:codex_bengalfox","status":"known","effectivePercentRemaining":%s,"runway":{"status":"%s"}}]}}]}\n' "$model_remaining" "$runway"
   exit 0
 fi
+if [ "${QUOTA_AXI_MUSE_PRESENCE_THEN_EXHAUSTED:-0}" = 1 ]; then
+  if [ "$count" -eq 1 ]; then
+    printf '{"schemaVersion":5,"providers":[{"provider":"muse","state":{"status":"unavailable","error":"keychain_prompt_required"},"quotaSemantics":{"status":"unknown","effectiveAvailability":[]}}]}\n' | filter_snapshot
+  else
+    printf '{"schemaVersion":5,"providers":[{"provider":"muse","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":0,"runway":{"status":"exhausted_now"}}]}}]}\n' | filter_snapshot
+  fi
+  exit 0
+fi
 if [ "$count" -eq 1 ]; then
   model_remaining=20
   runway=through_reset
@@ -180,7 +217,7 @@ else
   model_remaining=0
   runway=exhausted_now
 fi
-printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":20,"runway":{"status":"through_reset"}},{"scope":"model:codex_bengalfox","status":"known","effectivePercentRemaining":%s,"runway":{"status":"%s"}}]}},{"provider":"claude","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":50,"runway":{"status":"through_reset"}}]}}]}\n' "$model_remaining" "$runway"
+printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":20,"runway":{"status":"through_reset"}},{"scope":"model:codex_bengalfox","status":"known","effectivePercentRemaining":%s,"runway":{"status":"%s"}}]}},{"provider":"claude","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":50,"runway":{"status":"through_reset"}}]}}]}\n' "$model_remaining" "$runway" | filter_snapshot
 SH
 chmod +x "$FAKEBIN/quota-axi"
 
@@ -495,5 +532,41 @@ printf '%s\n' "$out" | grep -Fq 'incompatible' \
 [ "$(cat "$VERSION_COUNT")" = 4 ] \
   || fail "expected exactly four version launches across the slow streak, got $(cat "$VERSION_COUNT" 2>/dev/null)"
 ok "later slow version probe reports timeout not incompatible"
+
+# Provider watches pass --provider <provider> to quota-axi at read time, while
+# aggregate watches keep --json without --provider.
+ARGV_LOG="$LAB/argv.log"
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_FORBID_UNSCOPED=1 QUOTA_AXI_FORBID_PROVIDER=muse QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider codex --timeout 1)
+printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "scoped provider watch did not report exhaustion: $out"
+[ "$(cat "$ARGV_LOG")" = $'--json --provider codex\n--json --provider codex' ] \
+  || fail "provider watch passed unexpected quota-axi argv: $(cat "$ARGV_LOG")"
+ok "provider watch passes --provider at read time and never runs unscoped or enumerates Muse"
+
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider codex)
+printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "untimed scoped provider watch did not report exhaustion: $out"
+[ "$(cat "$ARGV_LOG")" = $'--json --provider codex\n--json --provider codex' ] \
+  || fail "untimed provider watch passed unexpected quota-axi argv: $(cat "$ARGV_LOG")"
+ok "untimed provider watch also passes --provider at read time"
+
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider '' --timeout 1)
+printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "aggregate watch failed after scoping fix: $out"
+[ "$(cat "$ARGV_LOG")" = $'--json\n--json' ] \
+  || fail "aggregate watch passed unexpected quota-axi argv: $(cat "$ARGV_LOG")"
+ok "aggregate watch keeps unscoped --json behavior when --provider is omitted or empty"
+
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_MUSE_PRESENCE_THEN_EXHAUSTED=1 QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider muse --timeout 1)
+printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "muse provider watch did not survive unmeasured presence-only poll: $out"
+printf '%s\n' "$out" | grep -qx 'condition_polls: 2' || fail "muse presence-only poll did not continue to poll 2: $out"
+[ "$(cat "$ARGV_LOG")" = $'--json --provider muse\n--json --provider muse' ] \
+  || fail "muse watch passed unexpected quota-axi argv: $(cat "$ARGV_LOG")"
+ok "muse provider watch passes --provider muse and keeps unmeasured presence-only state healthy"
 
 printf '# all fm-procevent-quota tests passed\n'

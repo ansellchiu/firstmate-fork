@@ -765,5 +765,9 @@ out=$(bash -c 'set -e; . "$1/fm-quota-axi-lib.sh"; fm_quota_single_provider_for_
   || fail "provider-table lookup exited nonzero under set -e"
 [ "$out" = claude ] || fail "provider-table lookup under set -e printed: $out"
 ok "provider-table lookup prints the provider when called directly under set -e"
+out=$(bash -c 'set -e; . "$1/fm-quota-axi-lib.sh"; fm_quota_single_provider_for_harness muse' _ "$BIN") \
+  || fail "muse provider-table lookup exited nonzero under set -e"
+[ "$out" = muse ] || fail "muse single-provider lookup printed: $out"
+ok "muse single-provider lookup prints muse under set -e"
 
 printf '# all fm-quota-choose tests passed\n'

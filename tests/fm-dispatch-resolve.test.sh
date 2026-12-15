@@ -182,8 +182,46 @@ if [ -n "${FAKE_CANARY_FILE:-}" ] && env | grep -qF -- "$(cat "$FAKE_CANARY_FILE
 fi
 printf '%s\n' "$*" >> "${QUOTA_AXI_CALLS:?}"
 [ "${FAKE_QUOTA_FAIL:-0}" = 1 ] && exit 1
-[ "${1:-}" = --json ] || exit 2
-cat "${QUOTA_AXI_FIXTURE:?}"
+providers_csv=''
+saw_json=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --provider)
+      [ $# -ge 2 ] && [ -n "$2" ] || exit 2
+      providers_csv="${providers_csv:+$providers_csv,}$2"
+      shift 2
+      ;;
+    --provider=*)
+      val=${1#--provider=}
+      [ -n "$val" ] || exit 2
+      providers_csv="${providers_csv:+$providers_csv,}$val"
+      shift
+      ;;
+    --json)
+      saw_json=1
+      shift
+      ;;
+    *)
+      exit 2
+      ;;
+  esac
+done
+[ "$saw_json" = 1 ] || exit 2
+# Require explicit --provider scoping so any unscoped call fails the suite.
+[ -n "$providers_csv" ] || exit 2
+if [ -n "${FAKE_FORBID_PROVIDERS:-}" ]; then
+  IFS=',' read -r -a requested_list <<< "$providers_csv"
+  IFS=',' read -r -a forbidden_list <<< "$FAKE_FORBID_PROVIDERS"
+  for req in "${requested_list[@]}"; do
+    for bad in "${forbidden_list[@]}"; do
+      [ "$req" != "$bad" ] || exit 99
+    done
+  done
+fi
+jq --arg csv "$providers_csv" '
+  ($csv | split(",")) as $wanted |
+  .providers |= map(select(.provider as $p | $wanted | index($p)))
+' "${QUOTA_AXI_FIXTURE:?}"
 SH
 chmod +x "$FAKEBIN/quota-axi"
 
@@ -1772,7 +1810,7 @@ assert_contains "$out" 'candidate: pi:openai-codex-work/gpt-5.6-terra  provider=
 assert_contains "$out" 'candidate: pi:openai-codex/gpt-5.6-sol  provider=codex  scope=all_models  remaining=0%  spendPriority=-  runway=exhausted_now  -> not eligible: runway exhausted_now at all_models' "the sibling lane reads its own exhausted row"
 assert_contains "$out" 'candidate: codex:gpt-5.6-sol  provider=codex  -> eligible, unranked: provider codex has no quota row for account codex-home: disclosed uncertainty' "native Codex never infers an account from a Pi lane"
 assert_contains "$out" "  profile: --harness 'pi' --model 'openai-codex-work/gpt-5.6-terra'" "the lane with headroom is chosen"
-assert_equals '--json' "$(cat "$LOG/quota-axi.calls")" "schema 6 needs one quota-axi --json read"
+assert_equals '--provider codex --json' "$(cat "$LOG/quota-axi.calls")" "schema 6 needs one provider-scoped quota-axi --json read"
 
 SCHEMA6_NATIVE="$TMP_ROOT/schema6-native.json"
 jq '
@@ -1852,7 +1890,7 @@ reset_log
 write_response "$RESPONSE" rule_4 0.9
 TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
 expect_code 0 "$code" "quota-axi path exits 0"
-assert_equals '--json' "$(cat "$LOG/quota-axi.calls")" "quota-axi --json is called exactly once"
+assert_equals '--provider claude,cursor,kimi --json' "$(cat "$LOG/quota-axi.calls")" "quota-axi --provider ... --json is called exactly once"
 assert_contains "$out" "  profile: --harness 'cursor' --model 'cursor-grok-4.6-medium'" "quota-axi snapshot drives the argmax"
 reset_log
 TYPESAFE_API_KEY=$KEY FAKE_QUOTA_FAIL=1 run code out err "$BRIEF"
@@ -2092,8 +2130,98 @@ expect_code 0 "$code" "shared_quota false exits 0"
 assert_contains "$out" "  profile: --harness 'cursor' --model 'cursor-grok-4.6-medium'" "shared_quota false keeps the spendPriority argmax"
 assert_not_contains "$out" 'quota ranking off' "shared_quota false prints no opt-out wording"
 [ -f "$LOG/quota-axi.calls" ] || fail "shared_quota false still reads quota-axi"
+assert_equals '--provider claude,cursor,kimi --json' "$(cat "$LOG/quota-axi.calls")" "shared_quota false scopes quota-axi to evaluated candidate providers"
 assert_contains "$out" 'spendPriority=' "shared_quota false prints quota evidence"
 pass "shared_quota false keeps the unchanged quota-ranked behavior"
+
+# --- provider-scoped reads exclude Muse on non-Muse dispatch, and treat Muse
+# --- as unmeasured-but-eligible when Muse is a candidate ----------------------
+MUSE_SCOPED_RULES="$TMP_ROOT/muse-scoped-rules.json"
+MUSE_QUOTA="$TMP_ROOT/muse-quota.json"
+cat > "$MUSE_SCOPED_RULES" <<'JSON'
+{
+  "rules": [
+    {
+      "when": "Non-Muse routine task.",
+      "use": [
+        { "harness": "claude", "model": "sonnet", "effort": "high" },
+        { "harness": "cursor", "model": "cursor-grok-4.6-medium" }
+      ]
+    },
+    {
+      "when": "Muse candidate task.",
+      "use": [
+        { "harness": "muse", "model": "muse-spark-1.3" },
+        { "harness": "claude", "model": "sonnet", "effort": "high" }
+      ]
+    },
+    {
+      "when": "Rule with floor that falls back to default including Muse.",
+      "floor": { "scope": "model:fable", "min_percent": 20, "provider": "claude" },
+      "use": { "harness": "claude", "model": "fable", "effort": "xhigh" }
+    }
+  ],
+  "default": [
+    { "harness": "muse", "model": "muse-spark-1.3" },
+    { "harness": "cursor", "model": "cursor-grok-4.6-high" }
+  ]
+}
+JSON
+jq '.providers += [{"provider":"muse","state":{"status":"unavailable","error":"keychain_prompt_required"},"quotaSemantics":{"status":"unknown","effectiveAvailability":[]}}]' \
+  "$QUOTA" > "$MUSE_QUOTA"
+cp "$MUSE_SCOPED_RULES" "$RULES"
+cat > "$RESPONSE" <<'JSON'
+{ "model": "jev-1.13.0",
+  "answers": { "rule": { "type": "choice", "choice": "rule_1", "confidence": 0.95,
+    "probabilities": { "rule_1": 0.95, "rule_2": 0.02, "rule_3": 0.02, "default": 0.01 } } },
+  "usage": { "input_tokens": 812, "output_tokens": 60 } }
+JSON
+reset_log
+FAKE_FORBID_PROVIDERS=muse TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
+expect_code 0 "$code" "non-Muse dispatch excludes Muse even when Muse is in other rules and default: $err"
+assert_equals '--provider claude,cursor --json' "$(cat "$LOG/quota-axi.calls")" "non-Muse rule scopes quota-axi to claude,cursor without muse"
+assert_contains "$out" "  profile: --harness 'cursor' --model 'cursor-grok-4.6-medium'" "non-Muse dispatch picks best measured candidate"
+
+cat > "$RESPONSE" <<'JSON'
+{ "model": "jev-1.13.0",
+  "answers": { "rule": { "type": "choice", "choice": "rule_2", "confidence": 0.95,
+    "probabilities": { "rule_1": 0.02, "rule_2": 0.95, "rule_3": 0.02, "default": 0.01 } } },
+  "usage": { "input_tokens": 812, "output_tokens": 60 } }
+JSON
+reset_log
+TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
+expect_code 0 "$code" "Muse candidate rule exits 0 with unmeasured Muse: $err"
+assert_equals '--provider claude,muse --json' "$(cat "$LOG/quota-axi.calls")" "Muse candidate rule scopes quota-axi to claude,muse"
+assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=muse  -> eligible, unranked: provider muse unmeasured (unknown): disclosed uncertainty' "presence-only Muse stays eligible and unranked"
+assert_contains "$out" "  profile: --harness 'claude' --model 'sonnet' --effort 'high'" "measured sibling clears while Muse stays unmeasured-but-eligible"
+
+cat > "$RESPONSE" <<'JSON'
+{ "model": "jev-1.13.0",
+  "answers": { "rule": { "type": "choice", "choice": "rule_3", "confidence": 0.95,
+    "probabilities": { "rule_1": 0.02, "rule_2": 0.02, "rule_3": 0.95, "default": 0.01 } } },
+  "usage": { "input_tokens": 812, "output_tokens": 60 } }
+JSON
+reset_log
+TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
+expect_code 0 "$code" "rule floor fallthrough to default exits 0: $err"
+assert_equals '--provider claude,cursor,muse --json' "$(cat "$LOG/quota-axi.calls")" "rule floor fallthrough scopes quota-axi to rule, floor, and default providers"
+assert_contains "$out" '  note: rule rule_3 floor model:fable below 20%: fall through to default' "rule floor fallthrough reaches default"
+assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=muse  -> eligible, unranked: provider muse unmeasured (unknown): disclosed uncertainty' "default Muse remains eligible unranked on fallthrough"
+assert_contains "$out" "  profile: --harness 'cursor' --model 'cursor-grok-4.6-high'" "default measured cursor candidate clears"
+
+jq '.shared_quota = true' "$MUSE_SCOPED_RULES" > "$RULES"
+cat > "$RESPONSE" <<'JSON'
+{ "model": "jev-1.13.0",
+  "answers": { "rule": { "type": "choice", "choice": "rule_2", "confidence": 0.95,
+    "probabilities": { "rule_1": 0.02, "rule_2": 0.95, "rule_3": 0.02, "default": 0.01 } } },
+  "usage": { "input_tokens": 812, "output_tokens": 60 } }
+JSON
+reset_log
+TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
+expect_code 0 "$code" "shared_quota with Muse candidate exits 0"
+assert_absent "$LOG/quota-axi.calls" "shared_quota with Muse never reads quota-axi"
+assert_contains "$out" "  profile: --harness 'muse' --model 'muse-spark-1.3'" "shared_quota picks declared order without quota call"
+pass "provider-scoped quota reads exclude Muse on non-Muse dispatch and keep Muse unmeasured-but-eligible when a candidate"
 cp "$BASE_RULES" "$RULES"
 
 printf '# all fm-dispatch-resolve tests passed\n'

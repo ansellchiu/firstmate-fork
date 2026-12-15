@@ -17,6 +17,7 @@
 #            registered through `bin/fm-procevent.sh register`.
 # poll       The blocking child the generic runner executes; never run this
 #            directly in a conversational turn. It polls `quota-axi --json`
+#            (passing `--provider <provider>` when `--provider` is set)
 #            until quota drops below the threshold, invalid quota data stops
 #            the watch, or three consecutive transient command failures stop
 #            it. Missing or incompatible tools stop it immediately, and a
@@ -33,8 +34,9 @@
 #
 # Snapshots may be quota-axi schema 5 or 6 (bin/fm-quota-axi-lib.sh owns the
 # validator). Both watches read every matching account row independently,
-# without combining quotas. A --provider watch restricts those rows to the
-# requested provider; details preserve each row's accountKey when present.
+# without combining quotas. A --provider watch passes --provider <provider>
+# to quota-axi at read time and restricts evaluated rows to the requested
+# provider; details preserve each row's accountKey when present.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -104,7 +106,8 @@ valid_percent() {
 }
 
 # quota_json [timeout]
-# Run `quota-axi --json` bounded by the given timeout.
+# Run `quota-axi --json` (plus `--provider "$PROVIDER"` when PROVIDER is set),
+# bounded by the given timeout.
 # Exit status: 0 prints JSON; 1 timed out; 2 missing; 3 incompatible; 4 other failure.
 # A missing or incompatible quota-axi is an error condition, not a signal to fire.
 # Callers tolerate a bounded streak of 1/4 before going terminal; 2/3 stay distinct.
@@ -117,6 +120,8 @@ quota_json() {
   if ! command -v quota-axi >/dev/null 2>&1; then
     return 2
   fi
+  set -- --json
+  [ -z "$PROVIDER" ] || set -- "$@" --provider "$PROVIDER"
   if [ -n "$timeout" ]; then
     rc=0
     output=$(fm_run_timed "$timeout" quota-axi --version 2>/dev/null </dev/null) || rc=$?
@@ -128,7 +133,7 @@ quota_json() {
     fi
     fm_quota_axi_version_compatible "$output" || return 3
     rc=0
-    output=$(fm_run_timed "$timeout" quota-axi --json 2>/dev/null </dev/null) || rc=$?
+    output=$(fm_run_timed "$timeout" quota-axi "$@" 2>/dev/null </dev/null) || rc=$?
     if [ "$rc" -ne 0 ]; then
       if fm_timed_out "$rc"; then
         return 1
@@ -140,7 +145,7 @@ quota_json() {
     output=$(quota-axi --version 2>/dev/null </dev/null) || rc=$?
     [ "$rc" -eq 0 ] || return 4
     fm_quota_axi_version_compatible "$output" || return 3
-    output=$(quota-axi --json 2>/dev/null </dev/null) || return 4
+    output=$(quota-axi "$@" 2>/dev/null </dev/null) || return 4
   fi
   printf '%s\n' "$output"
 }

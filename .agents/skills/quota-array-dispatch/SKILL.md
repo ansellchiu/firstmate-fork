@@ -55,7 +55,9 @@ The account is chosen once, at intake: a relaunch keeps the recorded one, and on
 ## Read the default TOON
 
 When the home declares the [shared-quota opt-out](#shared-quota-opt-out), skip this section's quota reading and every quota-derived check built on it (quota rows, floors, runway, and `spendPriority`); catalog eligibility and reasoning-class fit still apply.
-Start each intake by running `quota-axi` once with no `--json`, and reuse that TOON for every candidate.
+Before taking the intake snapshot, identify each candidate's provider family from its profile `provider` declaration or `harness-adapters` catalog discovery and form the comma-separated union of those candidate providers (omitting any surface `quota-axi` does not model).
+Start each intake by running `quota-axi --provider <providers>` once with no `--json`, and reuse that TOON for every candidate.
+Never run an unscoped `quota-axi` call that enumerates unrelated providers.
 Post-consolidation quota-axi (the floor owned by `bin/fm-quota-axi-lib.sh`) puts `spendPriority` in the default `quota[]` block beside `effectivePercentRemaining`, `runway`, `confidence`, `limitedBy`, and `resetsAt`.
 Sparse `exhaustion[]` carries finite-runway seconds only for `projected_exhaustion` and `exhausted_now`.
 Sparse `attention[]` names auth, stale, and unmeasurable facts.
@@ -63,12 +65,17 @@ Sparse `attention[]` names auth, stale, and unmeasurable facts.
 It already computes the economics from headroom, pace, reserve, and window ids, so do not recompute them by hand.
 Do not read `--json` on the normal path, and do not reach for `--full` to rebuild that economics.
 
-After reading the TOON, fall back to one `quota-axi --json` call only when that TOON is genuinely ambiguous for the decision, or when the installed quota-axi is somehow below the floor so its TOON lacks `spendPriority`.
+After reading the TOON, fall back to one scoped `quota-axi --provider <providers> --json` call only when that TOON is genuinely ambiguous for the decision, or when the installed quota-axi is somehow below the floor so its TOON lacks `spendPriority`.
 Ambiguous means a candidate's `spendPriority` is the literal `unknown` or unmeasurable, a real tie still needs extra evidence, or a candidate's eligibility is unclear from `quota[]` plus `attention[]`.
 The fallback therefore has an explicit TOON-then-JSON call sequence; reuse its JSON result and do not take any further quota snapshots.
-Below-floor is rare: bootstrap enforces `FM_QUOTA_AXI_MIN` and normally reports `OUTDATED` before dispatch; if an intake somehow reaches an older build whose TOON lacks `spendPriority`, use the defensive `--json` fallback rather than treating the missing scalar as healthy.
+Below-floor is rare: bootstrap enforces `FM_QUOTA_AXI_MIN` and normally reports `OUTDATED` before dispatch; if an intake somehow reaches an older build whose TOON lacks `spendPriority`, use the defensive scoped `--json` fallback rather than treating the missing scalar as healthy.
 `--json` is a defensive belt, not a habit; never reach for it because it feels more complete.
-Read `quota-axi auth --json` only when a candidate's credential surface is in question.
+Read `quota-axi auth --provider <provider> --json` only when a candidate's credential surface is in question, and never pass `--allow-keychain-prompt` in an unattended intake.
+
+When Muse is a candidate, current `quota-axi` checks macOS Keychain item presence (`ai.meta.dev.credentials`, account `meta`) without prompting when no grant marker exists and skips the value read as `keychain_prompt_required`.
+However, if a prior attended `--allow-keychain-prompt` run wrote a grant marker under `${XDG_CACHE_HOME:-~/.cache}/quota-axi`, plain `quota-axi` quota calls still perform a `-w` value read (and `quota-axi` currently has no flag on the `quota` command to ignore that marker), which raises an unanswered partition prompt whenever the item ACL excludes `/usr/bin/security`.
+By contrast, `quota-axi auth --provider muse --json` without `--allow-keychain-prompt` always stays presence-only even when a grant marker exists.
+When Muse is a candidate with macOS Keychain storage (`storage: "keychain"` in `~/.config/muse/auth.json` and no inline token or `META_API_KEY`), rely on presence-only evidence (`quota-axi auth --provider muse --json`, or the `keychain_prompt_required` skip when no grant marker exists) and treat Muse as eligible with disclosed uncertainty (unmeasured quota, unrankable by `spendPriority`) rather than performing an unattended value read.
 
 For each candidate, preserve explicit `harness`, `model`, and `provider`; `harness-adapters` owns identity, and model/provider never infer harness.
 
@@ -92,7 +99,7 @@ A scope the vendor reports outside those names, such as an Antigravity tier, bou
 Match the candidate to its `quota[]` row by that established provider, its `accountKey` when the snapshot is schema 6 (a Pi lane's auth provider id such as `openai-codex-work`, or `codex-home` for native Codex including Pi's `codex-native/` adapter, then the `default` row, else unmeasured; never a row picked by position, never rows summed across accounts), and scope; a stale, auth-required, or unmeasurable scope is named in `attention[]` instead of a fabricated number.
 
 A candidate authenticates through its own tuple's surface; another harness's CLI can never gate it, and `harness=pi` with `model=xai/grok-*` is Pi using xAI rather than the standalone Grok CLI.
-`quota-axi auth --json` lists each provider's credential sources independently, so read the one source the candidate actually uses rather than collapsing a provider to a single status.
+`quota-axi auth --provider <provider> --json` lists each requested provider's credential sources independently, so read the one source the candidate actually uses rather than collapsing a provider to a single status.
 A provider can carry a healthy source beside a missing or expired one; the unused source's state is not the candidate's state.
 A Pi-hosted family may authenticate through the vendor's own store with no `pi:`-prefixed source at all, which is normal and never evidence against the candidate.
 

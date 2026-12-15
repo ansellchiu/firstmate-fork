@@ -144,6 +144,8 @@ fm_quota_json_valid() {
   ' >/dev/null 2>&1
 }
 
+# quota-axi's provider id for Muse is `muse` (separate from the frozen legacy
+# `meta` label kept in fm_quota_provider_for_harness for fm-quota-choose.sh).
 fm_quota_single_provider_table() {
   printf '%s\n' \
     'claude claude' \
@@ -152,7 +154,7 @@ fm_quota_single_provider_table() {
     'kimi kimi' \
     'cursor cursor' \
     'agy agy' \
-    'muse meta'
+    'muse muse'
 }
 
 # Reads the whole table before answering: leaving the loop early closes the
