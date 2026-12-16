@@ -417,16 +417,42 @@ SH
   chmod +x "$fakebin/shellcheck"
 }
 
-# fm_lint_bounds_supported: the platform pair the bounded per-root envelope
-# needs - a watchdog mechanism and an enforceable address-space limit. macOS
-# rejects ulimit -v, so bounded-mode tests run there only when this is true.
+# fm_lint_bounds_supported: the pair the always-on per-root envelope needs -
+# a watchdog mechanism and an enforceable memory ceiling. macOS rejects
+# ulimit -v, so there the ceiling is the polling RSS monitor instead of the
+# address-space limit.
 fm_lint_bounds_supported() {
   [ -r "$ROOT/bin/fm-timeout-lib.sh" ] || return 1
-  ( ulimit -v 65536 ) 2>/dev/null || return 1
   command -v perl >/dev/null 2>&1 \
     || command -v timeout >/dev/null 2>&1 \
     || command -v gtimeout >/dev/null 2>&1 || return 1
+  ( ulimit -v 65536 ) 2>/dev/null && return 0
+  command -v ps >/dev/null 2>&1 || return 1
   return 0
+}
+
+# fm_lint_mem_mech: the memory mechanism fm-lint.sh will select on this host -
+# address-space where ulimit -v binds, else the RSS monitor.
+fm_lint_mem_mech() {
+  if ( ulimit -v 65536 ) 2>/dev/null; then
+    printf 'address-space\n'
+  else
+    printf 'rss\n'
+  fi
+}
+
+# fm_lint_host_memory_kib: physical memory in KiB as the OS reports it, the
+# independent oracle for the default per-root RSS ceiling. Empty when this
+# host exposes no total, where the ceiling falls back to a static value.
+fm_lint_host_memory_kib() {
+  local bytes
+  bytes=$(sysctl -n hw.memsize 2>/dev/null | tr -d '[:space:]')
+  case "$bytes" in
+    ''|*[!0-9]*) ;;
+    *) printf '%s\n' "$((bytes / 1024))"; return 0 ;;
+  esac
+  [ -r /proc/meminfo ] || return 0
+  awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo 2>/dev/null
 }
 
 # fm_lint_stub_reactive_shellcheck <fakebin-dir>: a ShellCheck stub whose
@@ -434,11 +460,13 @@ fm_lint_bounds_supported() {
 # bounded-execution tests can mix a hang, a memory-limit death, and clean
 # roots in one run. A *blocker* root spawns a tracked child (pid written to
 # FM_TEST_CHILD_PID), records its own pid on FM_TEST_STUB_PID, and then blocks;
-# a *hoarder* root runs a perl allocator that grows to 512 MiB and fails only
-# when perl itself reports that the allocation was refused, forwarding perl's
-# own error and exiting with GHC's heap-exhaustion status 251, as ShellCheck
-# does when its runtime is refused memory; an allocation that succeeds falls
-# through like any other root.
+# a *hoarder* root runs a perl allocator that grows to 512 MiB in 8 MiB
+# steps and then holds the allocation for FM_TEST_HOARD_SECS (default 30)
+# inside perl, so a polling RSS monitor reliably observes the peak. It fails
+# only when perl itself reports that the allocation was refused, forwarding
+# perl's own error and exiting with GHC's heap-exhaustion status 251, as
+# ShellCheck does when its runtime is refused memory; an allocation that
+# succeeds falls through like any other root.
 # Anything else records its path on FM_TEST_STUB_LOG and exits cleanly.
 fm_lint_stub_reactive_shellcheck() {
   local fakebin=$1
@@ -458,7 +486,7 @@ case "$target" in
     ;;
   *hoarder*)
     alloc_rc=0
-    alloc_err=$(perl -e 'my $s = ""; for (1..512) { $s .= "x" x 1048576 }' 2>&1 >/dev/null) \
+    alloc_err=$(perl -e 'my $s = ""; for (1..64) { $s .= "x" x 8388608; select undef, undef, undef, 0.02 } sleep($ENV{FM_TEST_HOARD_SECS} // 30)' 2>&1 >/dev/null) \
       || alloc_rc=$?
     if [ "$alloc_rc" -ne 0 ]; then
       printf '%s\n' "$alloc_err" >&2
@@ -1034,6 +1062,7 @@ test_changed_mode_hides_cross_file_codes_that_ci_still_sees() {
   mkdir -p "$test_root/bin/backends" "$test_root/tests" "$test_root/.github/workflows"
   lint="$test_root/bin/fm-lint.sh"
   cp "$LINT" "$lint"
+  cp "$ROOT/bin/fm-timeout-lib.sh" "$test_root/bin/"
   cp "$ROOT/bin/fm-lint-workflows.sh" "$test_root/bin/"
   cp "$ROOT"/.github/workflows/* "$test_root/.github/workflows/"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$test_root/bin/backends/noop.sh"
@@ -1573,6 +1602,7 @@ test_rejects_direct_beads_cli_invocations() {
   mkdir -p "$tmp/repo/bin/backends" "$tmp/repo/tests"
   lint_copy="$tmp/repo/bin/fm-lint.sh"
   cp "$LINT" "$lint_copy"
+  cp "$ROOT/bin/fm-timeout-lib.sh" "$tmp/repo/bin/"
   cat > "$tmp/repo/bin/fm-lint-workflows.sh" <<'SH'
 #!/usr/bin/env bash
 exit 0
@@ -1625,6 +1655,7 @@ test_rejects_direct_beads_cli_in_explicit_core_path() {
   lint_copy="$tmp/repo/bin/fm-lint.sh"
   target="$tmp/repo/bin/direct-beads.sh"
   cp "$LINT" "$lint_copy"
+  cp "$ROOT/bin/fm-timeout-lib.sh" "$tmp/repo/bin/"
   printf '#!/usr/bin/env bash\nbd close fm-example\n' > "$target"
   chmod +x "$lint_copy"
   fm_lint_stub_shellcheck "$fakebin" "$log"
@@ -1862,9 +1893,12 @@ test_root_deadline_names_the_root_and_reaps_the_tree() {
   sleep 300 &
   sentinel_pid=$!
   rc=0
+  # A small timeout-retry budget keeps this test fast: the blocker spins past
+  # the 1s deadline and past the short retry alike, failing named without
+  # waiting out the production default budget.
   out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 \
     FM_LINT_REQUIRE_BOUNDS=1 \
-    FM_LINT_ROOT_SECONDS=1 FM_LINT_ROOT_GRACE=1 \
+    FM_LINT_ROOT_SECONDS=1 FM_LINT_ROOT_GRACE=1 FM_LINT_FALLBACK_SECONDS=5 \
     FM_TEST_STUB_LOG="$stub_log" FM_TEST_CHILD_PID="$child_pid_file" \
     FM_TEST_STUB_PID="$stub_pid_file" FM_TEST_BLOCK_SECS=300 \
     "$LINT" --telemetry "$telemetry" "$ok" "$blocker" 2>&1) || rc=$?
@@ -1915,25 +1949,27 @@ test_root_memory_limit_reports_a_named_death() {
   printf '#!/usr/bin/env bash\nexit 0\n' > "$hoarder"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$ok"
 
-  # Control: with no memory limit the same allocator succeeds, so a memory
-  # death below can only come from the enforced cap.
+  # Control: the same allocator succeeds under the default envelope, so a
+  # memory death below can only come from the tightened cap.
   rc=0
   out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 \
-    FM_TEST_STUB_LOG="$stub_log" \
+    FM_TEST_STUB_LOG="$stub_log" FM_TEST_HOARD_SECS=0 \
     "$LINT" --telemetry "$tmp/control.tsv" "$ok" "$hoarder" 2>&1) || rc=$?
-  [ "$rc" -eq 0 ] || fail "the allocator failed without any memory limit"$'\n'"$out"
-  grep -q $'^meta\tbounds_enforced\t0$' "$tmp/control.roots.tsv" \
-    || fail "the control run was not unbounded"
+  [ "$rc" -eq 0 ] || fail "the allocator failed under the default envelope"$'\n'"$out"
+  grep -q $'^meta\tbounds_enforced\t1$' "$tmp/control.roots.tsv" \
+    || fail "the control run was not bounded"
   awk -F '\t' '$1 == "end" && $3 ~ /hoarder\.sh$/ && $10 == "ok" { found=1 } END { exit !found }' \
-    "$tmp/control.roots.tsv" || fail "the uncapped allocator root did not complete ok"
+    "$tmp/control.roots.tsv" || fail "the default-envelope allocator root did not complete ok"
 
-  # The hoarder stub allocates 512 MiB; under a 256 MiB address-space limit
-  # the allocator is refused and the run must name the root, not survive.
+  # The hoarder stub allocates 512 MiB; under a 256 MiB ceiling the allocator
+  # is refused and the run must name the root, not survive. The ceiling binds
+  # through the address-space limit where the host enforces it and through
+  # the RSS monitor where it does not, so both knobs are tightened together.
   sleep 300 &
   sentinel_pid=$!
   rc=0
   out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 \
-    FM_LINT_REQUIRE_BOUNDS=1 FM_LINT_ROOT_MEMORY_KIB=262144 \
+    FM_LINT_REQUIRE_BOUNDS=1 FM_LINT_ROOT_MEMORY_KIB=262144 FM_LINT_ROOT_RSS_KIB=262144 \
     FM_TEST_STUB_LOG="$stub_log" \
     "$LINT" --telemetry "$telemetry" "$ok" "$hoarder" 2>&1) || rc=$?
   [ "$rc" -ne 0 ] || fail "a root killed by its memory limit unexpectedly passed"
@@ -2005,15 +2041,9 @@ SH
     awk -F '\t' '$1 == "end" && $3 ~ /teardown\.sh$/ && $9 == 0 && $10 == "memory-fallback" { found=1 } END { exit !found }' \
       "$tmp/pass.$mode.roots.tsv" || fail "the clean fallback was not recorded distinctly"
     rss_kib=$(awk -F '\t' '$1 == "end" && $3 ~ /teardown\.sh$/ { print $11 }' "$tmp/pass.$mode.roots.tsv")
-    if [ "$mode" -eq 1 ]; then
-      assert_grep $'meta\tbounds_enforced\t1' "$tmp/pass.$mode.roots.tsv" \
-        "the bounded fallback did not enforce bounds"
-      case "$rss_kib" in ''|*[!0-9]*) fail "the fallback attempts lost per-root RSS reporting: $rss_kib" ;; esac
-    else
-      assert_grep $'meta\tbounds_enforced\t0' "$tmp/pass.$mode.roots.tsv" \
-        "the unbounded fallback unexpectedly enforced bounds"
-      [ "$rss_kib" = unavailable ] || fail "the unbounded fallback unexpectedly reported RSS: $rss_kib"
-    fi
+    assert_grep $'meta\tbounds_enforced\t1' "$tmp/pass.$mode.roots.tsv" \
+      "the fallback did not enforce bounds (require-bounds=$mode)"
+    case "$rss_kib" in ''|*[!0-9]*) fail "the fallback attempts lost per-root RSS reporting: $rss_kib" ;; esac
   done
 
   if ! pinned_ready; then
@@ -2114,6 +2144,378 @@ SH
   awk -F '\t' '$1 == "end" && $3 ~ /teardown\.sh$/ && $10 == "memory" && $12 == 1 { found=1 } END { exit !found }' \
     "$tmp/spent.roots.tsv" || fail "the unretried memory failure was not recorded as a source-following memory failure"
   pass "a memory fallback runs only within the time left in its root's original deadline"
+}
+
+test_timeout_retries_without_sources_and_names_the_file() {
+  if ! fm_lint_bounds_supported; then
+    pass "SKIP (host cannot enforce the bounded envelope): timeout-fallback check"
+    return
+  fi
+  local tmp fakebin blocker ok log out rc duration_ms
+  tmp=$(fm_test_tmproot fm-lint-timeout-fallback)
+  fakebin=$(fm_fakebin "$tmp")
+  blocker="$tmp/blocker.sh"
+  ok="$tmp/ok.sh"
+  log="$tmp/attempts.log"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$blocker"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$ok"
+  cat > "$fakebin/shellcheck" <<'SH'
+#!/usr/bin/env bash
+if [ "${1:-}" = --version ]; then
+  printf 'ShellCheck - shell script analysis tool\nversion: 0.11.0\n'
+  exit 0
+fi
+target=${!#}
+follow=no
+exclude=none
+while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
+  case "$1" in
+    --external-sources) follow=yes ;;
+    --exclude=*) exclude=${1#--exclude=} ;;
+  esac
+  shift
+done
+printf '%s\t%s\t%s\n' "$target" "$follow" "$exclude" >> "$FM_TEST_FALLBACK_LOG"
+if [ "$follow" = yes ]; then
+  case "$target" in
+    *blocker*) sleep 30 ;;
+  esac
+fi
+exit 0
+SH
+  chmod +x "$fakebin/shellcheck"
+
+  # The blocker spins past a 3s deadline with sources; the no-source retry
+  # exits at once, so the root passes as a named timeout-fallback instead of
+  # failing the run after the full deadline.
+  : > "$log"
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 \
+    FM_LINT_ROOT_SECONDS=3 FM_LINT_ROOT_GRACE=1 FM_LINT_FALLBACK_SECONDS=10 \
+    FM_TEST_FALLBACK_LOG="$log" \
+    "$LINT" --telemetry "$tmp/timeout.tsv" "$ok" "$blocker" 2>&1) || rc=$?
+  [ "$rc" -eq 0 ] || fail "a clean no-source retry after a timeout did not pass"$'\n'"$out"
+  assert_contains "$out" "blocker.sh" "the timed-out root was not named"
+  assert_contains "$out" "hit the wall deadline of 3s with --external-sources (reason=timeout rc=124); retried without it (up to 10s)" \
+    "the timeout retry was not identified with its budgets"$'\n'"$out"
+  assert_contains "$out" "fallback passed with cross-file codes excluded (SC1091,SC2034,SC2153,SC2329)" \
+    "the narrower timeout-fallback result was not disclosed"
+  [ "$(grep -c $'\tyes\t' "$log")" -eq 2 ] \
+    || fail "both roots did not attempt source following first"$'\n'"$(cat "$log")"
+  grep -q "blocker.sh"$'\tno\tSC1091,SC2034,SC2153,SC2329' "$log" \
+    || fail "the timeout did not retry without external sources and exclude only cross-file codes"$'\n'"$(cat "$log")"
+  awk -F '\t' '$1 == "end" && $3 ~ /blocker\.sh$/ && $9 == 0 && $10 == "timeout-fallback" { found=1 } END { exit !found }' \
+    "$tmp/timeout.roots.tsv" || fail "the clean timeout retry was not recorded distinctly"
+  awk -F '\t' '$1 == "end" && $3 ~ /ok\.sh$/ && $9 == 0 && $10 == "ok" { found=1 } END { exit !found }' \
+    "$tmp/timeout.roots.tsv" || fail "the ordinary root lost its clean record beside the fallback"
+  duration_ms=$(awk -F '\t' '$1 == "end" && $3 ~ /blocker\.sh$/ { print $8 }' "$tmp/timeout.roots.tsv")
+  [ "$duration_ms" -lt 17000 ] \
+    || fail "the deadline plus the small retry budget did not bound the root: ${duration_ms}ms"
+  pass "a root that times out with sources retries without them, passes named, and stays bounded"
+}
+
+test_timeout_retry_is_bounded_and_names_the_file() {
+  if ! fm_lint_bounds_supported; then
+    pass "SKIP (host cannot enforce the bounded envelope): timeout-retry bound check"
+    return
+  fi
+  local tmp fakebin fixture out rc duration_ms
+  tmp=$(fm_test_tmproot fm-lint-timeout-retry-bound)
+  fakebin=$(fm_fakebin "$tmp")
+  fixture="$tmp/spinner.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$fixture"
+  cat > "$fakebin/shellcheck" <<'SH'
+#!/usr/bin/env bash
+if [ "${1:-}" = --version ]; then
+  printf 'ShellCheck - shell script analysis tool\nversion: 0.11.0\n'
+  exit 0
+fi
+printf 'attempt\n' >> "$FM_TEST_ATTEMPT_LOG"
+sleep 30
+exit 0
+SH
+  chmod +x "$fakebin/shellcheck"
+
+  # A root that spins with and without sources fails by name, and the retry
+  # itself is cut off by the small fallback budget rather than a fresh
+  # deadline: 2s plus 5s plus grace, not 2s plus another full deadline.
+  : > "$tmp/attempts.log"
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 \
+    FM_LINT_ROOT_SECONDS=2 FM_LINT_ROOT_GRACE=1 FM_LINT_FALLBACK_SECONDS=5 \
+    FM_TEST_ATTEMPT_LOG="$tmp/attempts.log" \
+    "$LINT" --telemetry "$tmp/spinner.tsv" "$fixture" 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "a root spinning past its retry budget unexpectedly passed"
+  [ "$(cat "$tmp/attempts.log")" = "$(printf 'attempt\nattempt')" ] \
+    || fail "the spinning root did not retry exactly once"$'\n'"$(cat "$tmp/attempts.log")"
+  assert_contains "$out" "spinner.sh" "the spinning root was not named"
+  assert_contains "$out" "hit the wall deadline of 2s with --external-sources" \
+    "the first-attempt timeout was not identified"$'\n'"$out"
+  assert_contains "$out" "fallback reason=timeout" \
+    "the retry was not stopped by its budget with a timeout reason"$'\n'"$out"
+  awk -F '\t' '$1 == "end" && $3 ~ /spinner\.sh$/ && $9 == 124 && $10 == "timeout" { found=1 } END { exit !found }' \
+    "$tmp/spinner.roots.tsv" || fail "the spinning root was not recorded as a named timeout"
+  duration_ms=$(awk -F '\t' '$1 == "end" && $3 ~ /spinner\.sh$/ { print $8 }' "$tmp/spinner.roots.tsv")
+  [ "$duration_ms" -lt 13000 ] \
+    || fail "the first attempt and retry together exceeded deadline plus fallback budget plus grace: ${duration_ms}ms"
+  pass "a root spinning past its retry budget fails named and stays within deadline plus fallback budget"
+}
+
+test_rss_ceiling_kills_and_retries_without_sources() {
+  if ! fm_lint_bounds_supported; then
+    pass "SKIP (host cannot enforce the bounded envelope): RSS-ceiling check"
+    return
+  fi
+  local tmp fakebin balloon ok out rc sentinel_pid
+  tmp=$(fm_test_tmproot fm-lint-rss-ceiling)
+  fakebin=$(fm_fakebin "$tmp")
+  balloon="$tmp/balloon.sh"
+  ok="$tmp/ok.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$balloon"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$ok"
+  cat > "$fakebin/shellcheck" <<'SH'
+#!/usr/bin/env bash
+if [ "${1:-}" = --version ]; then
+  printf 'ShellCheck - shell script analysis tool\nversion: 0.11.0\n'
+  exit 0
+fi
+follow=no
+for arg in "$@"; do
+  if [ "$arg" = --external-sources ]; then
+    follow=yes
+  fi
+done
+if [ "$follow" = yes ]; then
+  alloc_rc=0
+  alloc_err=$(perl -e 'my $s = ""; for (1..64) { $s .= "x" x 8388608; select undef, undef, undef, 0.02 } sleep($ENV{FM_TEST_HOARD_SECS} // 30)' 2>&1 >/dev/null) \
+    || alloc_rc=$?
+  if [ "$alloc_rc" -ne 0 ]; then
+    printf '%s\n' "$alloc_err" >&2
+    case "$alloc_err" in
+      *"Out of memory"*) exit 251 ;;
+    esac
+    exit "$alloc_rc"
+  fi
+fi
+exit 0
+SH
+  chmod +x "$fakebin/shellcheck"
+
+  # The balloon grows past 128 MiB with sources and exits at once without
+  # them. The ceiling binds through the address-space limit where the host
+  # enforces it and through the RSS monitor where it does not, and either
+  # path must retry without sources and pass named.
+  sleep 300 &
+  sentinel_pid=$!
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 \
+    FM_LINT_ROOT_MEMORY_KIB=262144 FM_LINT_ROOT_RSS_KIB=131072 \
+    FM_TEST_HOARD_SECS=15 \
+    "$LINT" --telemetry "$tmp/rss.tsv" "$ok" "$balloon" 2>&1) || rc=$?
+  [ "$rc" -eq 0 ] || fail "a clean no-source retry after an RSS kill did not pass"$'\n'"$out"
+  assert_contains "$out" "balloon.sh" "the over-ceiling root was not named"
+  assert_contains "$out" "hit the memory ceiling with --external-sources (reason=memory rc=251); retried without it" \
+    "the RSS kill was not classified as a memory failure with a retry"$'\n'"$out"
+  assert_contains "$out" "fallback passed with cross-file codes excluded (SC1091,SC2034,SC2153,SC2329)" \
+    "the narrower RSS-fallback result was not disclosed"
+  kill -0 "$sentinel_pid" 2>/dev/null \
+    || fail "the RSS-monitor kill took an unrelated sentinel process with it"
+  kill -KILL "$sentinel_pid" 2>/dev/null || true
+  wait "$sentinel_pid" 2>/dev/null || true
+  awk -F '\t' '$1 == "end" && $3 ~ /balloon\.sh$/ && $9 == 0 && $10 == "memory-fallback" { found=1 } END { exit !found }' \
+    "$tmp/rss.roots.tsv" || fail "the RSS-killed root was not recorded as a memory-fallback pass"
+  assert_grep "$(printf 'meta\troot_memory_mechanism\t%s' "$(fm_lint_mem_mech)")" "$tmp/rss.roots.tsv" \
+    "the run did not record this host's memory mechanism"
+  pass "an over-ceiling root is killed by name and retries without sources through this host's memory mechanism"
+}
+
+test_default_rss_ceiling_accounts_for_worker_count() {
+  if ! fm_lint_bounds_supported; then
+    pass "SKIP (host cannot enforce the bounded envelope): RSS-ceiling sizing check"
+    return
+  fi
+  local tmp fakebin fixture host_kib expected_one expected_two one two out rc
+  tmp=$(fm_test_tmproot fm-lint-rss-sizing)
+  fakebin=$(fm_fakebin "$tmp")
+  fixture="$tmp/clean.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$fixture"
+  fm_lint_stub_shellcheck "$fakebin" "$tmp/shellcheck.log"
+  host_kib=$(fm_lint_host_memory_kib)
+  if [ -n "$host_kib" ]; then
+    expected_one=$((host_kib / 2))
+    expected_two=$((host_kib / 4))
+  else
+    expected_one=8388608
+    expected_two=8388608
+  fi
+
+  # The default per-root ceiling is host memory divided by twice the worker
+  # count, so the default worker pair leaves half of RAM for the OS. The
+  # expectation comes from the OS-reported total and the worker count, not
+  # from the code under test.
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 "$LINT" --telemetry "$tmp/one.tsv" "$fixture" 2>&1) || rc=$?
+  [ "$rc" -eq 0 ] || fail "the single-worker sizing run failed"$'\n'"$out"
+  one=$(awk -F '\t' '$1 == "meta" && $2 == "root_rss_limit_kib" { print $3 }' "$tmp/one.roots.tsv")
+  [ "$one" = "$expected_one" ] \
+    || fail "one worker got an RSS ceiling of ${one:-none} KiB, expected ${expected_one} from ${host_kib:-no} host KiB"$'\n'"$out"
+
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=2 "$LINT" --telemetry "$tmp/two.tsv" "$fixture" 2>&1) || rc=$?
+  [ "$rc" -eq 0 ] || fail "the two-worker sizing run failed"$'\n'"$out"
+  two=$(awk -F '\t' '$1 == "meta" && $2 == "root_rss_limit_kib" { print $3 }' "$tmp/two.roots.tsv")
+  [ "$two" = "$expected_two" ] \
+    || fail "two workers got an RSS ceiling of ${two:-none} KiB each, expected ${expected_two} from ${host_kib:-no} host KiB"$'\n'"$out"
+  pass "the default per-root RSS ceiling divides host memory by twice the worker count"
+}
+
+test_rss_monitor_recovers_from_failed_polls() {
+  if [ "$(fm_lint_mem_mech)" != rss ]; then
+    pass "SKIP (host does not use the RSS monitor): failed-poll recovery check"
+    return
+  fi
+  local tmp fakebin real_ps flag hoarder blocker out rc duration_ms
+  tmp=$(fm_test_tmproot fm-lint-rss-failed-poll)
+  fakebin=$(fm_fakebin "$tmp")
+  real_ps=$(command -v ps)
+  flag="$tmp/ps.fail"
+  hoarder="$tmp/hoarder.sh"
+  blocker="$tmp/blocker.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$hoarder"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$blocker"
+  # Only the monitor's process-tree snapshot fails while the flag exists; the
+  # monitor's group lookup and every other ps caller pass through to the real
+  # tool.
+  cat > "$fakebin/ps" <<SH
+#!/usr/bin/env bash
+if [ "\$*" = "-e -o pid= -o ppid= -o rss=" ] && [ -e "$flag" ]; then
+  exit 1
+fi
+exec "$real_ps" "\$@"
+SH
+  chmod +x "$fakebin/ps"
+  cat > "$fakebin/shellcheck" <<'SH'
+#!/usr/bin/env bash
+if [ "${1:-}" = --version ]; then
+  printf 'ShellCheck - shell script analysis tool\nversion: 0.11.0\n'
+  exit 0
+fi
+target=${!#}
+follow=no
+for arg in "$@"; do
+  [ "$arg" = --external-sources ] && follow=yes
+done
+case "$target" in
+  *hoarder*)
+    [ "$follow" = yes ] || exit 0
+    : > "${FM_TEST_PS_FAIL_FLAG:?}"
+    sleep 1.2
+    rm -f "$FM_TEST_PS_FAIL_FLAG"
+    alloc_rc=0
+    alloc_err=$(perl -e 'my $s = ""; for (1..64) { $s .= "x" x 8388608; select undef, undef, undef, 0.02 } sleep($ENV{FM_TEST_HOARD_SECS} // 30)' 2>&1 >/dev/null) \
+      || alloc_rc=$?
+    if [ "$alloc_rc" -ne 0 ]; then
+      printf '%s\n' "$alloc_err" >&2
+      case "$alloc_err" in
+        *"Out of memory"*) exit 251 ;;
+      esac
+      exit "$alloc_rc"
+    fi
+    ;;
+  *blocker*)
+    : > "${FM_TEST_PS_FAIL_FLAG:?}"
+    exec sleep 300
+    ;;
+esac
+exit 0
+SH
+  chmod +x "$fakebin/shellcheck"
+
+  # A transient snapshot failure - the memory pressure this envelope targets
+  # can make ps or a fork fail - must not retire the ceiling. The hoarder
+  # clears the failure after a short window, so a monitor that retries the
+  # poll still sees the balloon and kills it; one that quits on the first bad
+  # read loses the ceiling and lets the root finish under only its deadline.
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 \
+    FM_LINT_ROOT_MEMORY_KIB=262144 FM_LINT_ROOT_RSS_KIB=131072 \
+    FM_TEST_PS_FAIL_FLAG="$flag" FM_TEST_HOARD_SECS=15 \
+    "$LINT" --telemetry "$tmp/transient.tsv" "$hoarder" 2>&1) || rc=$?
+  [ "$rc" -eq 0 ] \
+    || fail "a root that outgrew the ceiling during a failed poll was not killed and retried"$'\n'"$out"
+  assert_contains "$out" "hit the memory ceiling with --external-sources (reason=memory rc=251); retried without it" \
+    "a transient snapshot failure retired the RSS ceiling"$'\n'"$out"
+  awk -F '\t' '$1 == "end" && $3 ~ /hoarder\.sh$/ && $9 == 0 && $10 == "memory-fallback" { found=1 } END { exit !found }' \
+    "$tmp/transient.roots.tsv" || fail "the retried root lost its memory-fallback record"
+
+  # A snapshot that never answers again is a ceiling that cannot be enforced,
+  # so a live root is stopped instead of being left to grow for its deadline.
+  rm -f "$flag"
+  rc=0
+  out=$(PATH="$fakebin:$PATH" FM_LINT_JOBS=1 \
+    FM_LINT_ROOT_MEMORY_KIB=262144 FM_LINT_ROOT_RSS_KIB=131072 \
+    FM_LINT_ROOT_SECONDS=60 FM_LINT_ROOT_GRACE=1 FM_LINT_FALLBACK_SECONDS=10 \
+    FM_TEST_PS_FAIL_FLAG="$flag" \
+    "$LINT" --telemetry "$tmp/persistent.tsv" "$blocker" 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "a root outlived a ceiling that could never be measured"$'\n'"$out"
+  assert_contains "$out" "fallback reason=memory" \
+    "an unmeasurable root was not reported as stopped by the ceiling"$'\n'"$out"
+  duration_ms=$(awk -F '\t' '$1 == "end" && $3 ~ /blocker\.sh$/ { print $8 }' "$tmp/persistent.roots.tsv")
+  case "$duration_ms" in
+    ''|*[!0-9]*) fail "the unmeasurable root left no duration record" ;;
+  esac
+  [ "$duration_ms" -lt 20000 ] \
+    || fail "an unmeasurable root ran to its 60s wall deadline instead of being stopped: ${duration_ms}ms"
+  pass "the RSS monitor retries failed polls and stops a root its ceiling can never measure"
+}
+
+test_sourceless_timeout_fails_named_with_its_bound() {
+  if ! fm_lint_bounds_supported; then
+    pass "SKIP (host cannot enforce the bounded envelope): sourceless-timeout check"
+    return
+  fi
+  local tmp fakebin diff_file flag_log out rc duration_ms follow
+  tmp=$(fm_test_tmproot fm-lint-sourceless-timeout)
+  fakebin=$(fm_fakebin "$tmp")
+  fm_lint_stub_git "$fakebin"
+  flag_log="$tmp/flags.log"
+  diff_file="$tmp/diff.nul"
+  fm_lint_write_diff_file "$diff_file" "tests/fm-lint.test.sh"
+  cat > "$fakebin/shellcheck" <<'SH'
+#!/usr/bin/env bash
+if [ "${1:-}" = --version ]; then
+  printf 'ShellCheck - shell script analysis tool\nversion: 0.11.0\n'
+  exit 0
+fi
+printf '%s\n' "$*" >> "$FM_TEST_FLAG_LOG"
+sleep 30
+exit 0
+SH
+  chmod +x "$fakebin/shellcheck"
+
+  # Changed-file mode lints without source following, so a root that spins
+  # there has no retry left: it must fail by name with its bound and peak
+  # RSS rather than spin or bypass lint silently.
+  : > "$flag_log"
+  rc=0
+  out=$(PATH="$fakebin:$PATH" GITHUB_ACTIONS='' CI='' FM_LINT_JOBS=1 \
+    FM_LINT_ROOT_SECONDS=2 FM_LINT_ROOT_GRACE=1 \
+    FM_TEST_GIT_DIFF_FILE="$diff_file" FM_TEST_FLAG_LOG="$flag_log" \
+    "$LINT" --telemetry "$tmp/sourceless.tsv" 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "a sourceless root spinning past its deadline unexpectedly passed"
+  assert_contains "$out" "tests/fm-lint.test.sh" "the spinning root was not named"
+  assert_contains "$out" "hit the wall deadline of 2s without --external-sources (reason=timeout rc=124, peak_rss_kib=" \
+    "the sourceless timeout was not reported with its bound and peak RSS"$'\n'"$out"
+  grep -q -- --external-sources "$flag_log" \
+    && fail "changed mode followed sources on the way to its timeout"$'\n'"$(cat "$flag_log")"
+  awk -F '\t' '$1 == "end" && $3 ~ /fm-lint\.test\.sh$/ && $9 == 124 && $10 == "timeout" && $12 == 0 { found=1 } END { exit !found }' \
+    "$tmp/sourceless.roots.tsv" || fail "the sourceless timeout was not recorded as a no-source timeout"
+  duration_ms=$(awk -F '\t' '$1 == "end" && $3 ~ /fm-lint\.test\.sh$/ { print $8 }' "$tmp/sourceless.roots.tsv")
+  [ "$duration_ms" -lt 8000 ] \
+    || fail "the sourceless root exceeded its deadline plus grace: ${duration_ms}ms"
+  follow=$(awk -F '\t' '$1 == "end" && $3 ~ /fm-lint\.test\.sh$/ { print $12 }' "$tmp/sourceless.roots.tsv")
+  [ "$follow" = 0 ] || fail "the sidecar lost the no-source record for the timed-out root"
+  pass "a sourceless root spinning past its deadline fails named with its bound and peak RSS"
 }
 
 test_memory_evidence_outranks_findings_and_signal_reasons() {
@@ -2239,17 +2641,38 @@ test_require_bounds_refuses_when_enforcement_is_missing() {
     [ -s "$stub_log" ] || fail "an enforceable bounded run never invoked ShellCheck"
   else
     # The host rejects the address-space limit outright (macOS), so the run
-    # must refuse by name rather than lint uncapped.
+    # proceeds under the RSS monitor instead of refusing or linting uncapped.
     rc=0
     out=$(PATH="$fakebin:$PATH" FM_LINT_REQUIRE_BOUNDS=1 \
-      "$LINT" "$fixture" 2>&1) || rc=$?
-    [ "$rc" -eq 2 ] || fail "an unenforceable memory limit under REQUIRE_BOUNDS exited $rc, expected 2"
-    assert_contains "$out" "FM_LINT_ROOT_MEMORY_KIB" \
-      "the refusal did not name the unenforceable memory limit"
-    assert_contains "$out" "refusing to lint uncapped" "the refusal did not explain itself"
-    [ ! -s "$stub_log" ] \
-      || fail "a bound-refused run still invoked ShellCheck"
+      "$LINT" --telemetry "$tmp/rss.tsv" "$fixture" 2>&1) || rc=$?
+    [ "$rc" -eq 0 ] || fail "an RSS-monitored run was refused"$'\n'"$out"
+    [ -s "$stub_log" ] || fail "an RSS-monitored run never invoked ShellCheck"
+    assert_grep $'meta\troot_memory_mechanism\trss' "$tmp/rss.roots.tsv" \
+      "the run did not record the RSS memory mechanism"
   fi
+
+  # With ps unable to answer, the RSS monitor cannot prove itself, so a host
+  # that also refuses ulimit -v must refuse by name rather than lint uncapped.
+  if ( ulimit -v 65536 ) 2>/dev/null; then
+    pass "FM_LINT_REQUIRE_BOUNDS refuses missing enforcement and proceeds when enforceable"
+    return
+  fi
+  mkdir -p "$tmp/nops"
+  cat > "$tmp/nops/ps" <<'SH'
+#!/usr/bin/env bash
+exit 1
+SH
+  chmod +x "$tmp/nops/ps"
+  : > "$stub_log"
+  rc=0
+  out=$(PATH="$tmp/nops:$fakebin:$PATH" FM_LINT_REQUIRE_BOUNDS=1 \
+    "$LINT" "$fixture" 2>&1) || rc=$?
+  [ "$rc" -eq 2 ] || fail "a run with no enforceable memory ceiling exited $rc, expected 2"
+  assert_contains "$out" "no memory ceiling is enforceable" \
+    "the refusal did not name the missing memory ceiling"
+  assert_contains "$out" "refusing to lint uncapped" "the refusal did not explain itself"
+  [ ! -s "$stub_log" ] \
+    || fail "a bound-refused run still invoked ShellCheck"
   pass "FM_LINT_REQUIRE_BOUNDS refuses missing enforcement and proceeds when enforceable"
 }
 
@@ -2262,7 +2685,7 @@ test_pinned_shellcheck_memory_limit() {
     pass "SKIP (host cannot enforce the bounded envelope): pinned memory-envelope check"
     return
   fi
-  local tmp telemetry roots_log out rc fixture
+  local tmp telemetry roots_log out rc fixture slow i
   tmp=$(fm_test_tmproot fm-lint-pinned-memory)
   telemetry="$tmp/lint.tsv"
   roots_log="$tmp/lint.roots.tsv"
@@ -2270,8 +2693,8 @@ test_pinned_shellcheck_memory_limit() {
   printf '#!/usr/bin/env bash\nprintf ok\n' > "$fixture"
 
   # The pinned ShellCheck must start and lint under the configured memory
-  # limit - this is what proves the address-space cap leaves GHC enough head
-  # room instead of discovering the conflict mid-partition in CI.
+  # limit - this is what proves the cap leaves GHC enough head room instead
+  # of discovering the conflict mid-partition in CI.
   rc=0
   out=$(FM_LINT_REQUIRE_BOUNDS=1 "$LINT" \
     --telemetry "$telemetry" "$fixture" 2>&1) || rc=$?
@@ -2280,6 +2703,8 @@ test_pinned_shellcheck_memory_limit() {
     || fail "the sidecar did not record enforced bounds"
   grep -q $'^meta\troot_memory_limit_kib\t16777216$' "$roots_log" \
     || fail "the sidecar did not record the applied memory limit"
+  assert_grep "$(printf 'meta\troot_memory_mechanism\t%s' "$(fm_lint_mem_mech)")" "$roots_log" \
+    "the sidecar did not record this host's memory mechanism"
   awk -F '\t' '$1 == "end" && $3 ~ /small\.sh$/ && $10 == "ok" { found=1 } END { exit !found }' \
     "$roots_log" || fail "the pinned root did not complete ok under the memory limit"
 
@@ -2287,13 +2712,28 @@ test_pinned_shellcheck_memory_limit() {
   # pinned root: it is refused or killed and named, never silently uncapped.
   # GHC shrinks its heap reservation to fit a larger cap, so a small file can
   # still lint under a few hundred MiB; only a cap under the binary itself
-  # binds on every Linux architecture.
+  # binds on every Linux architecture. Both knobs are tightened together so
+  # the ceiling binds through whichever mechanism this host selected. The
+  # bind check needs a root that outlives the monitor's poll interval, so it
+  # uses a generated file big enough to keep real analysis busy for seconds;
+  # a sub-second root could exit between two polls.
+  slow="$tmp/slow.sh"
+  {
+    printf '#!/usr/bin/env bash\n'
+    i=1
+    while [ "$i" -le 6000 ]; do
+      # \044 is a dollar sign: it keeps a literal $1 out of this
+      # single-quoted format string so SC2016 stays quiet.
+      printf 'fn_%s() { printf "%%s\\n" "\0441"; }\n' "$i"
+      i=$((i + 1))
+    done
+  } > "$slow"
   rc=0
-  out=$(FM_LINT_REQUIRE_BOUNDS=1 FM_LINT_ROOT_MEMORY_KIB=8192 \
-    "$LINT" --telemetry "$tmp/tiny.tsv" "$fixture" 2>&1) || rc=$?
-  [ "$rc" -ne 0 ] || fail "pinned ShellCheck ignored an 8 MiB address-space limit"
-  assert_contains "$out" "small.sh" "the memory-bound pinned root was not named"
-  awk -F '\t' '$1 == "end" && $3 ~ /small\.sh$/ && $10 != "ok" && $10 != "findings" { found=1 } END { exit !found }' \
+  out=$(FM_LINT_REQUIRE_BOUNDS=1 FM_LINT_ROOT_MEMORY_KIB=8192 FM_LINT_ROOT_RSS_KIB=8192 \
+    "$LINT" --telemetry "$tmp/tiny.tsv" "$slow" 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "pinned ShellCheck ignored an 8 MiB memory limit"
+  assert_contains "$out" "slow.sh" "the memory-bound pinned root was not named"
+  awk -F '\t' '$1 == "end" && $3 ~ /slow\.sh$/ && $10 != "ok" && $10 != "findings" { found=1 } END { exit !found }' \
     "$tmp/tiny.roots.tsv" || fail "the over-limit pinned root was not recorded as an abnormal end"$'\n'"$out"
   pass "the pinned ShellCheck both respects and survives under the memory envelope"
 }
@@ -2360,14 +2800,18 @@ test_roots_sidecar_records_per_root_lifecycle() {
   [ -f "$roots_log" ] || fail "the run wrote no per-root sidecar beside telemetry"
   grep -q $'^format\tfm-lint-roots-v1$' "$roots_log" \
     || fail "the sidecar is missing its format header"
-  grep -q $'^meta\tbounds_enforced\t0$' "$roots_log" \
-    || fail "the sidecar did not record the unenforced bounds state"
-  grep -q $'^meta\ttiming_mechanism\tnone$' "$roots_log" \
+  grep -q $'^meta\tbounds_enforced\t1$' "$roots_log" \
+    || fail "the sidecar did not record the enforced bounds state"
+  grep -q $'^meta\ttiming_mechanism\tperl$' "$roots_log" \
     || fail "the sidecar did not record the timing mechanism"
-  grep -q $'^meta\troot_deadline_seconds\tunbounded$' "$roots_log" \
-    || fail "the sidecar did not record the unbounded deadline state"
-  grep -q $'^meta\troot_memory_limit_kib\tunbounded$' "$roots_log" \
-    || fail "the sidecar did not record the unbounded memory state"
+  grep -q $'^meta\troot_deadline_seconds\t1200$' "$roots_log" \
+    || fail "the sidecar did not record the default root deadline"
+  grep -q $'^meta\troot_memory_limit_kib\t16777216$' "$roots_log" \
+    || fail "the sidecar did not record the default memory limit"
+  assert_grep "$(printf 'meta\troot_memory_mechanism\t%s' "$(fm_lint_mem_mech)")" "$roots_log" \
+    "the sidecar did not record this host's memory mechanism"
+  grep -q $'^meta\troot_rss_limit_kib\t[0-9][0-9]*$' "$roots_log" \
+    || fail "the sidecar did not record a numeric RSS limit"
   grep -q $'^meta\troots_completed\t3$' "$roots_log" \
     || fail "the sidecar did not count three completed roots"
   [ "$(grep -c '^begin' "$roots_log")" -eq 3 ] \
@@ -2474,6 +2918,12 @@ test_root_deadline_names_the_root_and_reaps_the_tree
 test_root_memory_limit_reports_a_named_death
 test_memory_failure_retries_without_external_sources
 test_memory_fallback_spends_only_the_remaining_root_deadline
+test_timeout_retries_without_sources_and_names_the_file
+test_timeout_retry_is_bounded_and_names_the_file
+test_rss_ceiling_kills_and_retries_without_sources
+test_default_rss_ceiling_accounts_for_worker_count
+test_rss_monitor_recovers_from_failed_polls
+test_sourceless_timeout_fails_named_with_its_bound
 test_memory_evidence_outranks_findings_and_signal_reasons
 test_source_excerpt_with_oom_text_stays_findings
 test_require_bounds_refuses_when_enforcement_is_missing

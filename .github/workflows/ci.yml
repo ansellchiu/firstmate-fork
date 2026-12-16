@@ -102,8 +102,9 @@ jobs:
       # that change a sourced helper keep the full canonical gate.
       - name: Lint canonical partition
         env:
-          # Fail closed rather than lint uncapped when a configured per-root
-          # bound (wall deadline or memory rlimit) cannot be enforced here.
+          # Compatible alias: fm-lint.sh now always fails closed rather than
+          # lint uncapped when a per-root bound (wall deadline or memory
+          # ceiling) cannot be enforced; kept so the requirement stays visible.
           FM_LINT_REQUIRE_BOUNDS: '1'
           FM_LINT_JOBS: '1'
           FM_LINT_CHANGED: ${{ github.event_name == 'pull_request' && '1' || '0' }}
