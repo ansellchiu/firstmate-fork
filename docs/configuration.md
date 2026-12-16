@@ -1171,6 +1171,25 @@ An explicit non-empty `NM_HOME` always wins and the resolver is not called.
 With the file absent, a first line that is not an absolute executable path, or a resolver that fails, times out, or prints anything else, every read uses the ambient home exactly as without the file.
 The file is a home-local site choice and is not inherited by secondmate homes; `bin/fm-nm-run-lib.sh` owns the exact resolution.
 
+## No-mistakes gate drift check
+
+Before launching or relaunching a `no-mistakes` ship, `bin/fm-spawn.sh` checks the project clone's gate and refuses the spawn on any mismatch.
+There is no override because a stale gate can cause a push to fail, send it to the wrong upstream, or bypass pipeline enforcement.
+The check is read-only and skips clones without a `no-mistakes` remote.
+
+Run `bin/fm-nm-gate-check.sh <clone>` to see each mismatch and its remedy.
+Use `--all` to audit the repositories registered in the single no-mistakes home resolved for the current directory, including any Firstmate homes sharing that database.
+Repeat the audit for each separate no-mistakes home.
+See [the checker's help](../bin/fm-nm-gate-check.sh) for origin comparison rules, optional rename lookups, skipped repositories and exit codes.
+
+Confirm the intended upstream before changing an origin.
+For an object-format mismatch, verify the gate's run history before moving it aside.
+The checker reports recorded runs when it can read them, so an absent warning does not establish that the gate has no runs.
+Get the supervisor's approval before replacing a gate with recorded runs.
+Follow the printed remedy to create the bare gate with the clone's object format before running `no-mistakes init` in the clone.
+Running `no-mistakes init` alone leaves an existing gate's object format unchanged.
+[Gate drift regression tests](../tests/fm-nm-gate-check.test.sh) cover both fresh spawns and relaunches.
+
 ## Lane capacity (config/lane-capacity)
 
 The optional local, gitignored `config/lane-capacity` file says how many ship and scout lanes this home should run at once, and when it should stop taking more.

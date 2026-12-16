@@ -4521,6 +4521,17 @@ if [ "$RELAUNCH" -eq 0 ] && [ "$KIND" != secondmate ] &&
   echo "error: spawn refused: project $PROJ_ABS has no commit yet (unborn HEAD), so there is nothing to branch a worktree from; make one commit in the project, for example 'git -C $PROJ_ABS commit --allow-empty -m \"chore: initial commit\"', then spawn again" >&2
   exit 1
 fi
+# A no-mistakes ship pushes through the project's gate, so refuse a gate that
+# records an older posture than the clone before a run is spent.
+# bin/fm-nm-gate-check.sh owns the checks and remedies; there is no override.
+if [ "$KIND" = ship ] && [ "$MODE" = no-mistakes ]; then
+  if ! SPAWN_GATE_CHECK=$("$SCRIPT_DIR/fm-nm-gate-check.sh" "$PROJ_ABS" 2>&1); then
+    echo "error: spawn refused: the no-mistakes gate for $PROJ_ABS does not match the project:" >&2
+    printf '%s\n' "$SPAWN_GATE_CHECK" >&2
+    exit 1
+  fi
+  [ -z "$SPAWN_GATE_CHECK" ] || printf '%s\n' "$SPAWN_GATE_CHECK" >&2
+fi
 # Project capacity admission (bin/fm-project-capacity-lib.sh owns the
 # declaration, what holds a place, and why this is race-safe). A fresh worker
 # for a project whose declared capacity is already held is deferred here, before
