@@ -182,8 +182,62 @@ if [ -n "${FAKE_CANARY_FILE:-}" ] && env | grep -qF -- "$(cat "$FAKE_CANARY_FILE
 fi
 printf '%s\n' "$*" >> "${QUOTA_AXI_CALLS:?}"
 [ "${FAKE_QUOTA_FAIL:-0}" = 1 ] && exit 1
-[ "${1:-}" = --json ] || exit 2
-cat "${QUOTA_AXI_FIXTURE:?}"
+providers_csv=''
+saw_json=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --provider)
+      [ $# -ge 2 ] && [ -n "$2" ] || exit 2
+      providers_csv="${providers_csv:+$providers_csv,}$2"
+      shift 2
+      ;;
+    --provider=*)
+      val=${1#--provider=}
+      [ -n "$val" ] || exit 2
+      providers_csv="${providers_csv:+$providers_csv,}$val"
+      shift
+      ;;
+    --json)
+      saw_json=1
+      shift
+      ;;
+    *)
+      exit 2
+      ;;
+  esac
+done
+[ "$saw_json" = 1 ] || exit 2
+# Require explicit --provider scoping so any unscoped call fails the suite.
+[ -n "$providers_csv" ] || exit 2
+# Like real quota-axi, reject the whole read when any requested ID is outside
+# its documented --provider list, printing no snapshot.
+IFS=',' read -r -a requested_ids <<< "$providers_csv"
+for req in "${requested_ids[@]}"; do
+  case " claude codex cursor copilot grok kimi zai agy alibaba opencode-go commandcode minimax mimo deepseek openrouter elevenlabs devin muse higgsfield " in
+    *" $req "*) ;;
+    *) printf 'unsupported provider: %s\n' "$req" >&2; exit 2 ;;
+  esac
+done
+if [ -n "${FAKE_FORBID_PROVIDERS:-}" ]; then
+  IFS=',' read -r -a requested_list <<< "$providers_csv"
+  IFS=',' read -r -a forbidden_list <<< "$FAKE_FORBID_PROVIDERS"
+  for req in "${requested_list[@]}"; do
+    for bad in "${forbidden_list[@]}"; do
+      [ "$req" != "$bad" ] || exit 99
+    done
+  done
+fi
+jq --arg csv "$providers_csv" '
+  ($csv | split(",")) as $wanted |
+  .providers |= map(select(.provider as $p | $wanted | index($p)))
+' "${QUOTA_AXI_FIXTURE:?}"
+# Like real quota-axi, exit 1 (after printing the snapshot) when every
+# requested provider is unavailable.
+jq -e --arg csv "$providers_csv" '
+  ($csv | split(",")) as $wanted |
+  [.providers[] | select(.provider as $p | $wanted | index($p))
+   | select((.state.status // "") != "unavailable")] | length > 0
+' "${QUOTA_AXI_FIXTURE:?}" >/dev/null || exit 1
 SH
 chmod +x "$FAKEBIN/quota-axi"
 
@@ -1342,8 +1396,26 @@ printf '%s\n' '{"rules":[{"when":"Gemini work.","use":{"harness":"gemini","model
 cp "$GEMINI_RULE" "$RULES"
 reset_log
 TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
-assert_contains "$out" 'candidate: gemini:gemini-3.8-flash-high  provider=google  scope=all_models  remaining=72%  spendPriority=0.3  runway=through_reset  -> eligible' "Gemini resolves through its explicit provider"
-assert_contains "$out" "  profile: --harness 'gemini' --model 'gemini-3.8-flash-high'" "Gemini is a typed verified dispatch harness"
+assert_contains "$out" '  status: escalate' "a Gemini-only rule has nothing rankable"
+assert_contains "$out" '  reason: no rankable eligible candidate' "a Gemini-only rule escalates for lack of quota evidence, not a resolver error"
+assert_contains "$out" 'candidate: gemini:gemini-3.8-flash-high  provider=google  -> eligible, unranked: provider google not in the quota snapshot: disclosed uncertainty' "Gemini resolves through its explicit provider as eligible and unranked"
+[ ! -s "$QUOTA_AXI_CALLS" ] || fail "a Gemini-only pool still called quota-axi: $(cat "$QUOTA_AXI_CALLS")"
+
+printf '%s\n' '{"rules":[{"when":"Gemini work.","use":[{"harness":"gemini","model":"gemini-3.8-flash-high","provider":"google"},{"harness":"claude","model":"sonnet"}]}]}' > "$RULES"
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+[ "$(cat "$QUOTA_AXI_CALLS")" = '--provider claude --json' ] || fail "a Gemini plus Claude pool did not scope the read to claude: $(cat "$QUOTA_AXI_CALLS")"
+assert_not_contains "$out" 'status: error' "a provider quota-axi does not support never fails the resolver"
+assert_contains "$out" 'candidate: gemini:gemini-3.8-flash-high  provider=google  -> eligible, unranked: provider google not in the quota snapshot: disclosed uncertainty' "Gemini beside Claude stays eligible and unranked"
+assert_contains "$out" '  status: clear' "a Gemini plus Claude pool resolves"
+assert_contains "$out" "  profile: --harness 'claude' --model 'sonnet'" "the measurable Claude candidate wins the ranked pool"
+
+printf '%s\n' '{"rules":[{"when":"Gemini work.","floor":{"provider":"google","scope":"all_models","min_percent":20},"use":{"harness":"claude","model":"sonnet"}}],"default":{"harness":"codex","model":"gpt-5.6-sol"}}' > "$RULES"
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+[ "$(cat "$QUOTA_AXI_CALLS")" = '--provider claude,codex --json' ] || fail "an unsupported rule-floor provider was not dropped from the scoped read: $(cat "$QUOTA_AXI_CALLS")"
+assert_contains "$out" '  status: escalate' "an unsupported rule-floor provider escalates"
+assert_contains "$out" '  reason: rule rule_1 floor google/all_models is unverifiable' "an unsupported rule-floor provider is unverifiable rather than a resolver error"
 
 cp "$ROOT/docs/examples/crew-dispatch.json" "$RULES"
 cat > "$RESPONSE" <<'JSON'
@@ -1479,6 +1551,33 @@ write_floor_response "$RESPONSE" rule_2 0.55 0.05 0.55 0.05 0.25 0.10
 TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
 assert_contains "$out" '  status: ambiguous' "a runner-up below its own floor is not taken"
 assert_contains "$out" '  reason: rule_2 probability 0.55 below its floor 0.9; no other option clears its own floor' "the missed runner-up floor is named"
+
+# A runner-up that is actually taken is resolved like a matched rule, so its
+# rule-floor provider and the default its declared floor can fall through to
+# belong to the same single scoped read; omitting them escalates instead of
+# resolving.
+FALLBACK_FLOOR_RULES="$TMP_ROOT/fallback-floor-rules.json"
+FALLBACK_BELOW_QUOTA="$TMP_ROOT/fallback-below-quota.json"
+jq '.rules[0] = {"when":"A routine dispatch.","min_confidence":0.9,"use":{"harness":"cursor","model":"cursor-grok-4.6-medium"}}
+    | .rules[1] = {"when":"A fallback dispatch.","min_confidence":0.5,"floor":{"scope":"all_models","min_percent":20,"provider":"codex"},"use":{"harness":"claude","model":"sonnet","effort":"high"}}' \
+  "$BASE_RULES" > "$FALLBACK_FLOOR_RULES"
+cp "$FALLBACK_FLOOR_RULES" "$RULES"
+reset_log
+write_floor_response "$RESPONSE" rule_1 0.4 0.4 0.6 0 0 0
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+expect_code 0 "$code" "a declared-floor fallback exits 0: $err"
+assert_equals '--provider claude,codex,cursor --json' "$(cat "$LOG/quota-axi.calls")" "a taken fallback scopes quota-axi to its rule, floor, and default providers"
+assert_contains "$out" '  status: clear' "a taken fallback resolves clear when its floor provider row is requested"
+assert_contains "$out" '  fallback: rule_2 (A fallback dispatch.) probability 0.6 clears its floor 0.5; rule_1 probability 0.4 is below its floor 0.9' "the taken fallback is reported"
+assert_contains "$out" "  profile: --harness 'claude' --model 'sonnet' --effort 'high'" "the fallback rule's profile is selected"
+
+jq '(.providers[] | select(.provider == "codex") | .quotaSemantics.effectiveAvailability[0].effectivePercentRemaining) = 10' "$QUOTA" > "$FALLBACK_BELOW_QUOTA"
+reset_log
+TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$FALLBACK_BELOW_QUOTA" run code out err "$BRIEF"
+expect_code 0 "$code" "a taken fallback whose floor is below exits 0: $err"
+assert_equals '--provider claude,codex,cursor --json' "$(cat "$LOG/quota-axi.calls")" "a taken fallback still requests its floor provider when that floor is below"
+assert_contains "$out" '  note: rule rule_2 floor all_models below 20%: fall through to default' "a taken fallback falls through to default when its floor is below"
+assert_contains "$out" "  profile: --harness 'cursor' --model 'cursor-grok-4.6-high'" "the default pool is ranked from the same scoped snapshot"
 cp "$BASE_RULES" "$RULES"
 
 reset_log
@@ -1772,7 +1871,7 @@ assert_contains "$out" 'candidate: pi:openai-codex-work/gpt-5.6-terra  provider=
 assert_contains "$out" 'candidate: pi:openai-codex/gpt-5.6-sol  provider=codex  scope=all_models  remaining=0%  spendPriority=-  runway=exhausted_now  -> not eligible: runway exhausted_now at all_models' "the sibling lane reads its own exhausted row"
 assert_contains "$out" 'candidate: codex:gpt-5.6-sol  provider=codex  -> eligible, unranked: provider codex has no quota row for account codex-home: disclosed uncertainty' "native Codex never infers an account from a Pi lane"
 assert_contains "$out" "  profile: --harness 'pi' --model 'openai-codex-work/gpt-5.6-terra'" "the lane with headroom is chosen"
-assert_equals '--json' "$(cat "$LOG/quota-axi.calls")" "schema 6 needs one quota-axi --json read"
+assert_equals '--provider codex --json' "$(cat "$LOG/quota-axi.calls")" "schema 6 needs one provider-scoped quota-axi --json read"
 
 SCHEMA6_NATIVE="$TMP_ROOT/schema6-native.json"
 jq '
@@ -1852,7 +1951,7 @@ reset_log
 write_response "$RESPONSE" rule_4 0.9
 TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
 expect_code 0 "$code" "quota-axi path exits 0"
-assert_equals '--json' "$(cat "$LOG/quota-axi.calls")" "quota-axi --json is called exactly once"
+assert_equals '--provider claude,cursor,kimi --json' "$(cat "$LOG/quota-axi.calls")" "quota-axi --provider ... --json is called exactly once"
 assert_contains "$out" "  profile: --harness 'cursor' --model 'cursor-grok-4.6-medium'" "quota-axi snapshot drives the argmax"
 reset_log
 TYPESAFE_API_KEY=$KEY FAKE_QUOTA_FAIL=1 run code out err "$BRIEF"
@@ -2092,8 +2191,126 @@ expect_code 0 "$code" "shared_quota false exits 0"
 assert_contains "$out" "  profile: --harness 'cursor' --model 'cursor-grok-4.6-medium'" "shared_quota false keeps the spendPriority argmax"
 assert_not_contains "$out" 'quota ranking off' "shared_quota false prints no opt-out wording"
 [ -f "$LOG/quota-axi.calls" ] || fail "shared_quota false still reads quota-axi"
+assert_equals '--provider claude,cursor,kimi --json' "$(cat "$LOG/quota-axi.calls")" "shared_quota false scopes quota-axi to evaluated candidate providers"
 assert_contains "$out" 'spendPriority=' "shared_quota false prints quota evidence"
 pass "shared_quota false keeps the unchanged quota-ranked behavior"
+
+# --- provider-scoped reads never name Muse, and a Muse candidate stays
+# --- unmeasured-but-eligible ----------------------------------------------------
+MUSE_SCOPED_RULES="$TMP_ROOT/muse-scoped-rules.json"
+MUSE_QUOTA="$TMP_ROOT/muse-quota.json"
+cat > "$MUSE_SCOPED_RULES" <<'JSON'
+{
+  "rules": [
+    {
+      "when": "Non-Muse routine task.",
+      "use": [
+        { "harness": "claude", "model": "sonnet", "effort": "high" },
+        { "harness": "cursor", "model": "cursor-grok-4.6-medium" }
+      ]
+    },
+    {
+      "when": "Muse candidate task.",
+      "use": [
+        { "harness": "muse", "model": "muse-spark-1.3" },
+        { "harness": "claude", "model": "sonnet", "effort": "high" }
+      ]
+    },
+    {
+      "when": "Rule with floor that falls back to default including Muse.",
+      "floor": { "scope": "model:fable", "min_percent": 20, "provider": "claude" },
+      "use": { "harness": "claude", "model": "fable", "effort": "xhigh" }
+    }
+  ],
+  "default": [
+    { "harness": "muse", "model": "muse-spark-1.3" },
+    { "harness": "cursor", "model": "cursor-grok-4.6-high" }
+  ]
+}
+JSON
+jq '.providers += [{"provider":"muse","state":{"status":"unavailable","error":"keychain_prompt_required"},"quotaSemantics":{"status":"unknown","effectiveAvailability":[]}}]' \
+  "$QUOTA" > "$MUSE_QUOTA"
+cp "$MUSE_SCOPED_RULES" "$RULES"
+cat > "$RESPONSE" <<'JSON'
+{ "model": "jev-1.13.0",
+  "answers": { "rule": { "type": "choice", "choice": "rule_1", "confidence": 0.95,
+    "probabilities": { "rule_1": 0.95, "rule_2": 0.02, "rule_3": 0.02, "default": 0.01 } } },
+  "usage": { "input_tokens": 812, "output_tokens": 60 } }
+JSON
+reset_log
+FAKE_FORBID_PROVIDERS=muse TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
+expect_code 0 "$code" "non-Muse dispatch excludes Muse even when Muse is in other rules and default: $err"
+assert_equals '--provider claude,cursor --json' "$(cat "$LOG/quota-axi.calls")" "non-Muse rule scopes quota-axi to claude,cursor without muse"
+assert_contains "$out" "  profile: --harness 'cursor' --model 'cursor-grok-4.6-medium'" "non-Muse dispatch picks best measured candidate"
+
+cat > "$RESPONSE" <<'JSON'
+{ "model": "jev-1.13.0",
+  "answers": { "rule": { "type": "choice", "choice": "rule_2", "confidence": 0.95,
+    "probabilities": { "rule_1": 0.02, "rule_2": 0.95, "rule_3": 0.02, "default": 0.01 } } },
+  "usage": { "input_tokens": 812, "output_tokens": 60 } }
+JSON
+reset_log
+FAKE_FORBID_PROVIDERS=muse TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
+expect_code 0 "$code" "Muse candidate rule exits 0 with unmeasured Muse: $err"
+assert_equals '--provider claude --json' "$(cat "$LOG/quota-axi.calls")" "Muse candidate rule scopes quota-axi to claude without muse"
+assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=meta  -> eligible, unranked: provider meta not in the quota snapshot: disclosed uncertainty' "unread Muse stays eligible and unranked"
+assert_contains "$out" "  profile: --harness 'claude' --model 'sonnet' --effort 'high'" "measured sibling clears while Muse stays unmeasured-but-eligible"
+
+cat > "$RESPONSE" <<'JSON'
+{ "model": "jev-1.13.0",
+  "answers": { "rule": { "type": "choice", "choice": "rule_3", "confidence": 0.95,
+    "probabilities": { "rule_1": 0.02, "rule_2": 0.02, "rule_3": 0.95, "default": 0.01 } } },
+  "usage": { "input_tokens": 812, "output_tokens": 60 } }
+JSON
+reset_log
+FAKE_FORBID_PROVIDERS=muse TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
+expect_code 0 "$code" "rule floor fallthrough to default exits 0: $err"
+assert_equals '--provider claude,cursor --json' "$(cat "$LOG/quota-axi.calls")" "rule floor fallthrough scopes quota-axi to rule, floor, and non-Muse default providers"
+assert_contains "$out" '  note: rule rule_3 floor model:fable below 20%: fall through to default' "rule floor fallthrough reaches default"
+assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=meta  -> eligible, unranked: provider meta not in the quota snapshot: disclosed uncertainty' "default Muse remains eligible unranked on fallthrough"
+assert_contains "$out" "  profile: --harness 'cursor' --model 'cursor-grok-4.6-high'" "default measured cursor candidate clears"
+
+# Muse as the only candidate: the scoped union is empty, so no quota-axi call
+# runs and Muse stays eligible.
+printf '%s\n' '{"rules":[{"when":"Muse-only task.","use":{"harness":"muse","model":"muse-spark-1.3"}}]}' > "$RULES"
+cat > "$RESPONSE" <<'JSON'
+{ "model": "jev-1.13.0",
+  "answers": { "rule": { "type": "choice", "choice": "rule_1", "confidence": 0.95,
+    "probabilities": { "rule_1": 0.95, "default": 0.05 } } },
+  "usage": { "input_tokens": 812, "output_tokens": 60 } }
+JSON
+reset_log
+TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
+expect_code 0 "$code" "Muse-only candidate exits 0: $err"
+assert_absent "$LOG/quota-axi.calls" "Muse-only rule never reads quota-axi"
+assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=meta  -> eligible, unranked: provider meta not in the quota snapshot: disclosed uncertainty' "Muse-only candidate stays eligible and unranked"
+
+# Real quota-axi exits 1 on an all-unavailable scoped read but still prints a
+# valid snapshot, so the unavailable candidate stays eligible and unranked.
+UNAVAILABLE_QUOTA="$TMP_ROOT/unavailable-cursor-quota.json"
+jq '.providers |= map(if .provider == "cursor" then .state = {"status":"unavailable","error":"auth_required"} | .quotaSemantics = {"status":"unknown","effectiveAvailability":[]} else . end)' \
+  "$QUOTA" > "$UNAVAILABLE_QUOTA"
+printf '%s\n' '{"rules":[{"when":"Cursor-only task.","use":{"harness":"cursor","model":"cursor-grok-4.6-high"}}]}' > "$RULES"
+reset_log
+TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$UNAVAILABLE_QUOTA" run code out err "$BRIEF"
+expect_code 0 "$code" "all-unavailable scoped read exits 0: $err"
+assert_equals '--provider cursor --json' "$(cat "$LOG/quota-axi.calls")" "cursor-only rule scopes quota-axi to cursor"
+assert_not_contains "$out" '  status: error' "an all-unavailable scoped read is not a quota-axi failure"
+assert_contains "$out" 'candidate: cursor:cursor-grok-4.6-high  provider=cursor  -> eligible, unranked: provider cursor unmeasured (unknown): disclosed uncertainty' "unavailable cursor stays eligible and unranked"
+
+jq '.shared_quota = true' "$MUSE_SCOPED_RULES" > "$RULES"
+cat > "$RESPONSE" <<'JSON'
+{ "model": "jev-1.13.0",
+  "answers": { "rule": { "type": "choice", "choice": "rule_2", "confidence": 0.95,
+    "probabilities": { "rule_1": 0.02, "rule_2": 0.95, "rule_3": 0.02, "default": 0.01 } } },
+  "usage": { "input_tokens": 812, "output_tokens": 60 } }
+JSON
+reset_log
+TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
+expect_code 0 "$code" "shared_quota with Muse candidate exits 0"
+assert_absent "$LOG/quota-axi.calls" "shared_quota with Muse never reads quota-axi"
+assert_contains "$out" "  profile: --harness 'muse' --model 'muse-spark-1.3'" "shared_quota picks declared order without quota call"
+pass "provider-scoped quota reads never name Muse and keep a Muse candidate unmeasured-but-eligible"
 cp "$BASE_RULES" "$RULES"
 
 printf '# all fm-dispatch-resolve tests passed\n'

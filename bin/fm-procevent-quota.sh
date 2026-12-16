@@ -17,6 +17,7 @@
 #            registered through `bin/fm-procevent.sh register`.
 # poll       The blocking child the generic runner executes; never run this
 #            directly in a conversational turn. It polls `quota-axi --json`
+#            (passing `--provider <provider>` when `--provider` is set)
 #            until quota drops below the threshold, invalid quota data stops
 #            the watch, or three consecutive transient command failures stop
 #            it. Missing or incompatible tools stop it immediately, and a
@@ -33,8 +34,12 @@
 #
 # Snapshots may be quota-axi schema 5 or 6 (bin/fm-quota-axi-lib.sh owns the
 # validator). Both watches read every matching account row independently,
-# without combining quotas. A --provider watch restricts those rows to the
-# requested provider; details preserve each row's accountKey when present.
+# without combining quotas. A --provider watch passes --provider <provider>
+# to quota-axi at read time and restricts evaluated rows to the requested
+# provider; details preserve each row's accountKey when present.
+# arm refuses a muse watch (reading muse quota can perform a Keychain value
+# read that prompts unattended); poll ends with status: error without reading
+# for muse or a provider quota-axi does not support.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -87,6 +92,15 @@ resolve_provider() {
   fm_procevent_source_id_valid "$CANONICAL_SOURCE_ID" || die "source id is not path-safe: $CANONICAL_SOURCE_ID"
 }
 
+# Print why PROVIDER cannot be watched; print nothing when it can.
+unwatched_provider_reason() {
+  if [ "$PROVIDER" = muse ]; then
+    printf 'muse quota is not watched: reading it can raise an unattended Keychain prompt\n'
+  elif [ -n "$PROVIDER" ] && ! fm_quota_axi_provider_supported "$PROVIDER"; then
+    printf 'quota-axi does not support provider %s\n' "$PROVIDER"
+  fi
+}
+
 positive_number() {
   local n=${1-}
   local LC_ALL=C
@@ -104,7 +118,8 @@ valid_percent() {
 }
 
 # quota_json [timeout]
-# Run `quota-axi --json` bounded by the given timeout.
+# Run `quota-axi --json` (plus `--provider "$PROVIDER"` when PROVIDER is set),
+# bounded by the given timeout.
 # Exit status: 0 prints JSON; 1 timed out; 2 missing; 3 incompatible; 4 other failure.
 # A missing or incompatible quota-axi is an error condition, not a signal to fire.
 # Callers tolerate a bounded streak of 1/4 before going terminal; 2/3 stay distinct.
@@ -112,11 +127,17 @@ valid_percent() {
 # fm_quota_axi_version_compatible, then probes --json once.
 # A slow or failing probe stays 1/4; "incompatible" is reserved for an actual
 # unsupported or unparseable version string.
+# quota-axi exits 1 when every requested provider is unavailable yet still
+# prints a valid snapshot; for a provider watch (a scoped read of one
+# unmeasured provider) a non-zero exit with a valid snapshot is a good read,
+# while the aggregate watch keeps treating it as a read failure.
 quota_json() {
   local timeout=${1:-} output rc=0
   if ! command -v quota-axi >/dev/null 2>&1; then
     return 2
   fi
+  set -- --json
+  [ -z "$PROVIDER" ] || set -- "$@" --provider "$PROVIDER"
   if [ -n "$timeout" ]; then
     rc=0
     output=$(fm_run_timed "$timeout" quota-axi --version 2>/dev/null </dev/null) || rc=$?
@@ -128,19 +149,21 @@ quota_json() {
     fi
     fm_quota_axi_version_compatible "$output" || return 3
     rc=0
-    output=$(fm_run_timed "$timeout" quota-axi --json 2>/dev/null </dev/null) || rc=$?
+    output=$(fm_run_timed "$timeout" quota-axi "$@" 2>/dev/null </dev/null) || rc=$?
     if [ "$rc" -ne 0 ]; then
       if fm_timed_out "$rc"; then
         return 1
       fi
-      return 4
+      [ -n "$PROVIDER" ] && printf '%s\n' "$output" | fm_quota_json_valid || return 4
     fi
   else
     rc=0
     output=$(quota-axi --version 2>/dev/null </dev/null) || rc=$?
     [ "$rc" -eq 0 ] || return 4
     fm_quota_axi_version_compatible "$output" || return 3
-    output=$(quota-axi --json 2>/dev/null </dev/null) || return 4
+    rc=0
+    output=$(quota-axi "$@" 2>/dev/null </dev/null) || rc=$?
+    [ "$rc" -eq 0 ] || { [ -n "$PROVIDER" ] && printf '%s\n' "$output" | fm_quota_json_valid; } || return 4
   fi
   printf '%s\n' "$output"
 }
@@ -212,6 +235,7 @@ cmd_arm() {
     esac
   done
   resolve_provider "$PROVIDER"
+  [ "$PROVIDER" != muse ] || die "$(unwatched_provider_reason)"
   fm_quota_axi_compatible 5 >/dev/null 2>&1 || die "quota-axi is missing or below the compatibility floor"
   local timeout
   timeout=$(perl -e 'print int($ARGV[0] * 0.8 + 0.5)' "$interval") || timeout=30
@@ -242,6 +266,15 @@ cmd_poll() {
   valid_percent "$threshold" || die "--threshold needs a percent 0-100"
   [ -z "$timeout" ] || positive_int "$timeout" || die "--timeout needs a positive integer"
   resolve_provider "$PROVIDER"
+  local unwatched
+  unwatched=$(unwatched_provider_reason)
+  if [ -n "$unwatched" ]; then
+    printf 'quota: %s\n' "$CANONICAL_SOURCE_ID"
+    printf 'status: error\n'
+    printf 'detail: %s\n' "$unwatched"
+    printf 'condition_polls: 0\n'
+    exit 0
+  fi
   local json detail status polls=0 consecutive_failures=0 read_rc detail_msg
   while :; do
     polls=$((polls + 1))

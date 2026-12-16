@@ -53,7 +53,9 @@
 #   rule's declared `min_confidence` on that rule's probability, falling to the
 #   most probable other option that clears its own floor), the rule's declared
 #   `approval` and `floor`, each profile's declared `provider`, `quota_scope`, and `floor`, the
-#   quota rows from ONE quota-axi --json snapshot (schema 5 or 6; each
+#   quota rows from at most one provider-scoped `quota-axi --provider <providers> --json`
+#   snapshot for the selected profiles and any applicable rule floor and
+#   potential fallback profiles (schema 5 or 6; each
 #   candidate binds to one row through quota_row in
 #   bin/fm-quota-axi-lib.sh, so a Pi lane such as openai-codex-work/...
 #   reads its own account's row and an expanded provider with no row for the
@@ -628,28 +630,93 @@ jq -e --slurpfile rules "$RULES" '
        (.usage.output_tokens | type) == "number"))' \
   "$RESP_FILE" >/dev/null 2>&1 || emit_error "response is not a rule Choice answer"
 
-# ---- quota evidence: one quota-axi --json snapshot, skipped entirely under the
-# ---- shared-quota opt-out (a stub keeps the slurpfile contract intact) ---------
+# ---- shared rule-choice and provider-lookup jq fragment, reused between
+# ---- candidate-provider scoping and final resolution ---------------------------
+# shellcheck disable=SC2016  # jq program text, not shell expansion
+RULE_CHOICE_JQ='
+  def profiles($v): if ($v | type) == "array" then $v elif ($v | type) == "object" then [$v] else [] end;
+  def provider_of($c): ($c.provider // $pmap[$c.harness] // null);
+  def rule_at($c):
+    if ($c | test("^rule_[1-9][0-9]*$")) then
+      ($c | ltrimstr("rule_") | tonumber) as $n |
+      if $n <= (($cfg.rules // []) | length) then $cfg.rules[$n - 1] else null end
+    else null end;
+  def declared_confidence($c): rule_at($c) as $x | $x != null and ($x | has("min_confidence"));
+  def confidence_floor($c): if declared_confidence($c) then rule_at($c).min_confidence else ($floor | tonumber) end;
+  ($a.choice) as $picked |
+  (confidence_floor($picked)) as $picked_floor |
+  # A declared floor is checked against the probability of that option whether
+  # it is the pick or a runner-up, so a runner-up never needs weaker support
+  # than it would as the pick. Only a rule that declares its own floor falls
+  # through to a runner-up, so a file with no declared floors keeps the single
+  # global floor on the answer confidence exactly.
+  (if declared_confidence($picked) | not then
+     (if $a.confidence >= $picked_floor then {below: false} else {below: true, global: true} end)
+   elif $a.probabilities[$picked] >= $picked_floor then {below: false}
+   else
+     ([$a.probabilities | to_entries[] | select(.key != $picked and .value >= confidence_floor(.key))]
+       | sort_by(-.value)) as $ok |
+     if ($ok | length) == 0 then {below: true, why: "no other option clears its own floor"}
+     elif ($ok | length) > 1 and $ok[1].value == $ok[0].value then {below: true, why: "runner-up tie"}
+     else {below: true, to: $ok[0].key, p: $ok[0].value, to_floor: confidence_floor($ok[0].key)} end
+   end) as $fb |
+  (if $fb.to then $fb.to else $picked end) as $choice |
+  (rule_at($choice)) as $rule |
+  def answer_profiles($cfg; $rule; $choice):
+    if $choice != "default" and $rule == null then []
+    elif $rule == null then profiles($cfg.default // null)
+    else profiles($rule.use)
+    end;
+'
+
+# ---- quota evidence: one provider-scoped quota-axi --json snapshot, skipped
+# ---- under the shared-quota opt-out or when no candidate providers apply -----
+# muse is never named: a quota read of muse can perform a Keychain value read
+# that prompts unattended, so a Muse candidate stays unmeasured-but-eligible.
+# A provider quota-axi does not support is never named either (quota-axi would
+# reject the whole read); it stays eligible and unranked as not in the snapshot.
 SQ=false
 SHARED_QUOTA=$(jq -r '.shared_quota // false' "$RULES" 2>/dev/null) || SHARED_QUOTA=false
 if [ "$SHARED_QUOTA" = true ]; then
   printf '{"providers":[]}\n' > "$QUOTA"
   SQ=true
 else
-  command -v quota-axi >/dev/null 2>&1 || emit_error "quota-axi not installed"
-  quota-axi --json > "$QUOTA" 2>/dev/null || emit_error "quota-axi --json failed"
-  fm_quota_json_valid < "$QUOTA" || emit_error "quota-axi --json returned an invalid snapshot"
+  NEEDED_PROVIDERS=$(jq -rn --arg floor "$CONFIDENCE_FLOOR" --argjson pmap "$PMAP" --arg qaxi "$FM_QUOTA_AXI_PROVIDERS" \
+    --slurpfile resp "$RESP_FILE" --slurpfile rules "$RULES" '
+    ($resp[0]) as $r | ($rules[0]) as $cfg | ($r.answers.rule) as $a |
+    '"$RULE_CHOICE_JQ"'
+    (($fb.below and ($fb.to | not)) or (($rule.approval // "") == "captain")) as $narrow |
+    (answer_profiles($cfg; $rule; $choice)
+     + (if ($narrow | not) and $rule != null and ($rule.floor // null) != null
+        then profiles($cfg.default // null) else [] end)) as $cand_profiles |
+    (if ($narrow | not) and $rule != null and ($rule.floor // null) != null
+     then [$rule.floor.provider] else [] end) as $floor_providers |
+    (([$cand_profiles[] | provider_of(.)] + $floor_providers)
+      | map(select(. as $p | $p != "muse" and any($qaxi | split(" ")[]; . == $p)))
+      | unique | join(","))') || emit_error "resolution failed"
+  if [ -z "$NEEDED_PROVIDERS" ]; then
+    printf '{"providers":[]}\n' > "$QUOTA"
+  else
+    command -v quota-axi >/dev/null 2>&1 || emit_error "quota-axi not installed"
+    # quota-axi exits 1 when every requested provider is unavailable but still
+    # prints a valid snapshot; that snapshot is evidence of unmeasured providers.
+    QUOTA_RC=0
+    quota-axi --provider "$NEEDED_PROVIDERS" --json > "$QUOTA" 2>/dev/null || QUOTA_RC=$?
+    if ! fm_quota_json_valid < "$QUOTA"; then
+      [ "$QUOTA_RC" -eq 0 ] || emit_error "quota-axi --json failed"
+      emit_error "quota-axi --json returned an invalid snapshot"
+    fi
+  fi
 fi
 
 # ---- resolution: declared gates + quota evidence + argmax, all in jq ------------
 RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg none_criterion "$DEFAULT_WHEN" --argjson pmap "$PMAP" --argjson sq "$SQ" \
   --slurpfile resp "$RESP_FILE" --slurpfile rules "$RULES" --slurpfile quota "$QUOTA" "$FM_QUOTA_ROW_JQ"'
   ($resp[0]) as $r | ($rules[0]) as $cfg | ($quota[0]) as $q | ($r.answers.rule) as $a |
-  def profiles($v): if ($v | type) == "array" then $v elif ($v | type) == "object" then [$v] else [] end;
+  '"$RULE_CHOICE_JQ"'
   def prov($p; $lane): quota_row($q; $p; $lane);
   def rows($p; $lane): (prov($p; $lane) | .quotaSemantics.effectiveAvailability // []);
   def bare($m): ($m | split("/") | last);
-  def provider_of($c): ($c.provider // $pmap[$c.harness] // null);
   def lane_of($c): quota_lane($c.harness; $c.model);
   def measured($p; $lane):
     (prov($p; $lane) != null and (["known", "partial"] | index(prov($p; $lane).quotaSemantics.status)) != null);
@@ -719,37 +786,8 @@ RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg non
          spendPriority: $limiting.selection.spendPriority, runway: $limiting.runway.status, eligible: true, reason: "ok"}
       end
     end;
-  def rule_at($c):
-    if ($c | test("^rule_[1-9][0-9]*$")) then
-      ($c | ltrimstr("rule_") | tonumber) as $n |
-      if $n <= (($cfg.rules // []) | length) then $cfg.rules[$n - 1] else null end
-    else null end;
-  def declared_confidence($c): rule_at($c) as $x | $x != null and ($x | has("min_confidence"));
-  def confidence_floor($c): if declared_confidence($c) then rule_at($c).min_confidence else ($floor | tonumber) end;
-  ($a.choice) as $picked |
-  (confidence_floor($picked)) as $picked_floor |
-  # A declared floor is checked against the probability of that option whether
-  # it is the pick or a runner-up, so a runner-up never needs weaker support
-  # than it would as the pick. Only a rule that declares its own floor falls
-  # through to a runner-up, so a file with no declared floors keeps the single
-  # global floor on the answer confidence exactly.
-  (if declared_confidence($picked) | not then
-     (if $a.confidence >= $picked_floor then {below: false} else {below: true, global: true} end)
-   elif $a.probabilities[$picked] >= $picked_floor then {below: false}
-   else
-     ([$a.probabilities | to_entries[] | select(.key != $picked and .value >= confidence_floor(.key))]
-       | sort_by(-.value)) as $ok |
-     if ($ok | length) == 0 then {below: true, why: "no other option clears its own floor"}
-     elif ($ok | length) > 1 and $ok[1].value == $ok[0].value then {below: true, why: "runner-up tie"}
-     else {below: true, to: $ok[0].key, p: $ok[0].value, to_floor: confidence_floor($ok[0].key)} end
-   end) as $fb |
-  (if $fb.to then $fb.to else $picked end) as $choice |
-  (rule_at($choice)) as $rule |
   (if $sq or $rule == null then "none" else floor_state($rule.floor; $rule.floor.provider; "") end) as $rule_floor_state |
-  (if $choice != "default" and $rule == null then []
-   elif $rule == null then profiles($cfg.default // null)
-   else profiles($rule.use)
-   end) as $answer_use |
+  (answer_profiles($cfg; $rule; $choice)) as $answer_use |
   (if $choice != "default" and $rule == null then {invalid: "rule \($choice) is not in the rules file"}
    elif $rule == null then {source: "default", use: profiles($cfg.default // null), note: "no rule matched"}
    elif ($rule.approval // "") == "captain" then {source: $choice, escalate: "rule requires the captain'"'"'s explicit approval before dispatch"}

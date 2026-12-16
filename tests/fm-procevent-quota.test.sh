@@ -40,6 +40,35 @@ if [ "${1:-}" = "--version" ]; then
   printf 'quota-axi %s\n' "${QUOTA_AXI_VERSION:-0.1.51}"
   exit 0
 fi
+# Record non---version invocations and enforce optional provider scoping.
+[ -z "${QUOTA_AXI_ARGV_LOG:-}" ] || printf '%s\n' "$*" >> "$QUOTA_AXI_ARGV_LOG"
+req_provider=''
+saw_json=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --json) saw_json=1; shift ;;
+    --provider) [ -n "${2:-}" ] || exit 2; req_provider=$2; shift 2 ;;
+    --provider=*) req_provider=${1#--provider=}; [ -n "$req_provider" ] || exit 2; shift ;;
+    *) exit 2 ;;
+  esac
+done
+[ "$saw_json" = 1 ] || exit 2
+if [ "${QUOTA_AXI_FORBID_UNSCOPED:-0}" = 1 ] && [ -z "$req_provider" ]; then
+  exit 99
+fi
+if [ -n "${QUOTA_AXI_FORBID_PROVIDER:-}" ] && [ "$req_provider" = "$QUOTA_AXI_FORBID_PROVIDER" ]; then
+  exit 99
+fi
+filter_snapshot() {
+  if [ -n "$req_provider" ]; then
+    jq -c --arg p "$req_provider" '.providers |= map(select(.provider == $p))'
+  else
+    cat
+  fi
+}
+emit_json() {
+  filter_snapshot
+}
 case "${QUOTA_AXI_MALFORMED:-}" in
   schema)
     printf '{"schemaVersion":4,"providers":[]}\n'
@@ -90,19 +119,19 @@ esac
 # two rows keyed by accountKey; the schema 5 pair is the same state from an
 # older quota-axi that only knows one codex account.
 if [ "${QUOTA_AXI_SCHEMA6:-0}" = 1 ]; then
-  printf '{"schemaVersion":6,"providers":[{"provider":"codex","accountKey":"openai-codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":3,"runway":{"status":"projected_exhaustion"}}]}},{"provider":"codex","accountKey":"openai-codex-work","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":0,"runway":{"status":"exhausted_now"}}]}},{"provider":"cursor","accountKey":"default","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":5,"runway":{"status":"through_reset"}}]}}]}\n'
+  printf '{"schemaVersion":6,"providers":[{"provider":"codex","accountKey":"openai-codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":3,"runway":{"status":"projected_exhaustion"}}]}},{"provider":"codex","accountKey":"openai-codex-work","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":0,"runway":{"status":"exhausted_now"}}]}},{"provider":"cursor","accountKey":"default","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":5,"runway":{"status":"through_reset"}}]}}]}\n' | filter_snapshot
   exit 0
 fi
 if [ "${QUOTA_AXI_SCHEMA5_PAIR:-0}" = 1 ]; then
-  printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":3,"runway":{"status":"projected_exhaustion"}}]}},{"provider":"cursor","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":5,"runway":{"status":"through_reset"}}]}}]}\n'
+  printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":3,"runway":{"status":"projected_exhaustion"}}]}},{"provider":"cursor","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":5,"runway":{"status":"through_reset"}}]}}]}\n' | filter_snapshot
   exit 0
 fi
 if [ "${QUOTA_AXI_EXHAUSTED_DETAIL:-0}" = 1 ]; then
-  printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":10,"runway":{"status":"exhausted_now"}},{"scope":"model:foo","status":"known","effectivePercentRemaining":5,"runway":{"status":"through_reset"}}]}}]}\n'
+  printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":10,"runway":{"status":"exhausted_now"}},{"scope":"model:foo","status":"known","effectivePercentRemaining":5,"runway":{"status":"through_reset"}}]}}]}\n' | filter_snapshot
   exit 0
 fi
 if [ "${QUOTA_AXI_UNKNOWN_EXHAUSTED:-0}" = 1 ]; then
-  printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"unknown","runway":{"status":"exhausted_now"}}]}}]}\n'
+  printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"unknown","runway":{"status":"exhausted_now"}}]}}]}\n' | filter_snapshot
   exit 0
 fi
 if [ "${QUOTA_AXI_ALWAYS_SLOW:-0}" = 1 ] && [ "${1:-}" != "--version" ]; then
@@ -173,6 +202,17 @@ if [ "${QUOTA_AXI_SLOW_FIRST:-0}" = 1 ]; then
   printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":20,"runway":{"status":"through_reset"}},{"scope":"model:codex_bengalfox","status":"known","effectivePercentRemaining":%s,"runway":{"status":"%s"}}]}}]}\n' "$model_remaining" "$runway"
   exit 0
 fi
+if [ "${QUOTA_AXI_UNAVAILABLE_THEN_EXHAUSTED:-0}" = 1 ]; then
+  # Like real quota-axi, a read whose every requested provider is unavailable
+  # prints the snapshot and exits 1.
+  if [ "$count" -le 3 ]; then
+    printf '{"schemaVersion":5,"providers":[{"provider":"cursor","state":{"status":"unavailable","error":"auth_required"},"quotaSemantics":{"status":"unknown","effectiveAvailability":[]}}]}\n' | filter_snapshot
+    [ -n "$req_provider" ] && [ "$req_provider" != cursor ] || exit 1
+  else
+    printf '{"schemaVersion":5,"providers":[{"provider":"cursor","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":0,"runway":{"status":"exhausted_now"}}]}}]}\n' | filter_snapshot
+  fi
+  exit 0
+fi
 if [ "$count" -eq 1 ]; then
   model_remaining=20
   runway=through_reset
@@ -180,7 +220,7 @@ else
   model_remaining=0
   runway=exhausted_now
 fi
-printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":20,"runway":{"status":"through_reset"}},{"scope":"model:codex_bengalfox","status":"known","effectivePercentRemaining":%s,"runway":{"status":"%s"}}]}},{"provider":"claude","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":50,"runway":{"status":"through_reset"}}]}}]}\n' "$model_remaining" "$runway"
+printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":20,"runway":{"status":"through_reset"}},{"scope":"model:codex_bengalfox","status":"known","effectivePercentRemaining":%s,"runway":{"status":"%s"}}]}},{"provider":"claude","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":50,"runway":{"status":"through_reset"}}]}}]}\n' "$model_remaining" "$runway" | filter_snapshot
 SH
 chmod +x "$FAKEBIN/quota-axi"
 
@@ -495,5 +535,92 @@ printf '%s\n' "$out" | grep -Fq 'incompatible' \
 [ "$(cat "$VERSION_COUNT")" = 4 ] \
   || fail "expected exactly four version launches across the slow streak, got $(cat "$VERSION_COUNT" 2>/dev/null)"
 ok "later slow version probe reports timeout not incompatible"
+
+# Provider watches pass --provider <provider> to quota-axi at read time, while
+# aggregate watches keep --json without --provider.
+ARGV_LOG="$LAB/argv.log"
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_FORBID_UNSCOPED=1 QUOTA_AXI_FORBID_PROVIDER=muse QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider codex --timeout 1)
+printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "scoped provider watch did not report exhaustion: $out"
+[ "$(cat "$ARGV_LOG")" = $'--json --provider codex\n--json --provider codex' ] \
+  || fail "provider watch passed unexpected quota-axi argv: $(cat "$ARGV_LOG")"
+ok "provider watch passes --provider at read time and never runs unscoped or enumerates Muse"
+
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider codex)
+printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "untimed scoped provider watch did not report exhaustion: $out"
+[ "$(cat "$ARGV_LOG")" = $'--json --provider codex\n--json --provider codex' ] \
+  || fail "untimed provider watch passed unexpected quota-axi argv: $(cat "$ARGV_LOG")"
+ok "untimed provider watch also passes --provider at read time"
+
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider '' --timeout 1)
+printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "aggregate watch failed after scoping fix: $out"
+[ "$(cat "$ARGV_LOG")" = $'--json\n--json' ] \
+  || fail "aggregate watch passed unexpected quota-axi argv: $(cat "$ARGV_LOG")"
+ok "aggregate watch keeps unscoped --json behavior when --provider is omitted or empty"
+
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_UNAVAILABLE_THEN_EXHAUSTED=1 QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider cursor --timeout 1)
+printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "cursor provider watch did not survive all-unavailable exit-1 reads: $out"
+printf '%s\n' "$out" | grep -qx 'condition_polls: 4' || fail "cursor unavailable polls did not continue to poll 4: $out"
+[ "$(cat "$ARGV_LOG")" = $'--json --provider cursor\n--json --provider cursor\n--json --provider cursor\n--json --provider cursor' ] \
+  || fail "cursor watch passed unexpected quota-axi argv: $(cat "$ARGV_LOG")"
+ok "timed provider watch treats an all-unavailable exit-1 snapshot as a healthy read"
+
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_UNAVAILABLE_THEN_EXHAUSTED=1 QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider cursor)
+printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "untimed cursor watch did not survive all-unavailable exit-1 reads: $out"
+printf '%s\n' "$out" | grep -qx 'condition_polls: 4' || fail "untimed cursor unavailable polls did not continue to poll 4: $out"
+ok "untimed provider watch treats an all-unavailable exit-1 snapshot as a healthy read"
+
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_UNAVAILABLE_THEN_EXHAUSTED=1 QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider '' --timeout 1)
+[ "$out" = $'quota: quota\nstatus: error\ndetail: 3 consecutive read failures; last quota-axi read failed\ncondition_polls: 3' ] \
+  || fail "timed aggregate watch did not end on all-unavailable exit-1 reads: $out"
+[ "$(cat "$ARGV_LOG")" = $'--json\n--json\n--json' ] \
+  || fail "aggregate unavailable watch passed unexpected quota-axi argv: $(cat "$ARGV_LOG")"
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_UNAVAILABLE_THEN_EXHAUSTED=1 QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10)
+[ "$out" = $'quota: quota\nstatus: error\ndetail: 3 consecutive read failures; last quota-axi read failed\ncondition_polls: 3' ] \
+  || fail "untimed aggregate watch did not end on all-unavailable exit-1 reads: $out"
+ok "aggregate watch treats an all-unavailable exit-1 read as a read failure"
+
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider muse --timeout 1 2>&1) \
+  || fail "already-registered muse watch poll did not exit 0 with a terminal result: $out"
+[ "$out" = $'quota: quota-muse\nstatus: error\ndetail: muse quota is not watched: reading it can raise an unattended Keychain prompt\ncondition_polls: 0' ] \
+  || fail "muse poll did not end with a terminal error result: $out"
+[ ! -e "$ARGV_LOG" ] || fail "muse poll refusal still ran quota-axi: $(cat "$ARGV_LOG")"
+RESULT_FILE="$LAB/muse-result"
+printf '%s\n' "$out" > "$RESULT_FILE"
+[ "$("$BIN/fm-procevent-quota.sh" classify "$RESULT_FILE")" = error ] || fail "muse poll result did not classify as error"
+"$BIN/fm-procevent-quota.sh" terminal "$RESULT_FILE" || fail "muse poll result was not terminal"
+if err=$(FM_HOME="$LAB/muse-home" FM_STATE_OVERRIDE="$LAB/muse-state" QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" arm --provider muse 2>&1); then
+  fail "muse provider watch unexpectedly armed: $err"
+fi
+[ "$err" = "error: muse quota is not watched: reading it can raise an unattended Keychain prompt" ] \
+  || fail "muse arm refusal returned: $err"
+[ ! -e "$ARGV_LOG" ] || fail "muse arm refusal still ran quota-axi: $(cat "$ARGV_LOG")"
+[ ! -e "$LAB/muse-state" ] || [ -z "$(find "$LAB/muse-state" -type f)" ] || fail "muse arm refusal registered a watch"
+ok "muse provider watch is refused at arm and ends terminal at poll without any quota-axi read"
+
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider google --timeout 1 2>&1) \
+  || fail "unsupported provider watch poll did not exit 0 with a terminal result: $out"
+[ "$out" = $'quota: quota-google\nstatus: error\ndetail: quota-axi does not support provider google\ncondition_polls: 0' ] \
+  || fail "unsupported provider poll did not end immediately with a terminal error: $out"
+[ ! -e "$ARGV_LOG" ] || fail "unsupported provider poll still ran quota-axi: $(cat "$ARGV_LOG")"
+ok "a provider quota-axi does not support ends terminal at poll without a read"
 
 printf '# all fm-procevent-quota tests passed\n'

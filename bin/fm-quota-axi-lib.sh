@@ -144,6 +144,17 @@ fm_quota_json_valid() {
   ' >/dev/null 2>&1
 }
 
+# Provider IDs quota-axi accepts for --provider; it rejects any other ID with
+# exit 2 and no snapshot, so a scoped read names only these.
+FM_QUOTA_AXI_PROVIDERS='claude codex cursor copilot grok kimi zai agy alibaba opencode-go commandcode minimax mimo deepseek openrouter elevenlabs devin muse higgsfield'
+
+fm_quota_axi_provider_supported() {
+  case " $FM_QUOTA_AXI_PROVIDERS " in
+    *" ${1:-} "*) [ -n "${1:-}" ] ;;
+    *) return 1 ;;
+  esac
+}
+
 fm_quota_single_provider_table() {
   printf '%s\n' \
     'claude claude' \
