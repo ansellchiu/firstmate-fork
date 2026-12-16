@@ -556,6 +556,72 @@ EOF
   pass "fm-startup-network: an abandoned run reports as needing a rerun, never as in progress forever"
 }
 
+# The worker runs under the bound chosen when its stage starts, but the default
+# bound is derived from handoff routes the stage itself consumes. Every reader
+# must judge a running record by the bound the record carries, or a delivered
+# handoff makes a live in-budget worker read as abandoned (and a route added
+# mid-run keeps a genuinely abandoned one "in progress").
+test_a_running_record_keeps_the_bound_it_started_with() {
+  local rec home root log report recorded age status
+  rec=$(new_world recorded-budget)
+  IFS='|' read -r home root log <<EOF
+$rec
+EOF
+  mkdir -p "$home/data/handoff"
+  printf 'handoff\n' > "$home/data/handoff/route-one.outbox.md"
+  printf 'handoff\n' > "$home/data/handoff/route-two.outbox.md"
+  export FM_STARTUP_NETWORK_TIMEOUT='' FM_SSH_CONNECT_TIMEOUT=15 \
+    FM_SECONDMATE_CONVERGENCE_TIMEOUT=75 FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT=20 \
+    FM_INACTIVE_RECONCILE_BUDGET_SECS=10
+
+  FM_FAKE_BOOTSTRAP_LOG="$log" FM_FAKE_BOOTSTRAP_SLEEP=5 \
+    run_stage "$home" "$root" start --locked 0 --harvest-pid $$
+  await_worker_record "$home"
+  recorded=$(sed -n 's/^budget=//p' "$home/state/.startup-network.status")
+  case "$recorded" in ''|*[!0-9]*) fail "start did not persist the stage bound it chose: $(cat "$home/state/.startup-network.status")" ;; esac
+  [ "$recorded" -gt 120 ] \
+    || fail "two pending handoff routes did not raise the started stage's bound above the floor: $recorded"
+
+  rm -f "$home/data/handoff"/*.outbox.md
+  report=$(run_stage "$home" "$root" report)
+  assert_contains "$report" "bounded at ${recorded}s." \
+    "the in-flight report re-derived its bound after the handoffs were delivered: $report"
+  run_stage "$home" "$root" wait 30 >/dev/null || fail "the recorded-budget worker never published"
+  [ "$(sed -n 's/^budget=//p' "$home/state/.startup-network.status")" = "$recorded" ] \
+    || fail "the finished record lost the bound its run was given"
+
+  # Handoffs delivered mid-run shrink the live default to the 120s floor; a
+  # worker 160s into a stage that started with the larger bound is still alive.
+  age=160
+  status="state=running
+pid=$$
+started=$(( $(date +%s) - age ))
+budget=$recorded
+locked=1
+phases=probe,sweeps
+generation=recorded
+lock_pid="
+  printf '%s\n' "$status" > "$home/state/.startup-network.status"
+  report=$(run_stage "$home" "$root" report)
+  assert_contains "$report" "IN PROGRESS" \
+    "a live worker inside the bound it started with read as abandoned once its handoffs were delivered: $report"
+  run_stage "$home" "$root" wait 1 >/dev/null 2>&1 && fail "wait reported a still-running stage as finished"
+  [ -n "$(sed -n 's/^state=running$/x/p' "$home/state/.startup-network.status")" ] \
+    || fail "a reader rewrote a live worker's record"
+
+  # A route added mid-run raises the live default, but a record past the bound
+  # it started with is abandoned all the same.
+  printf 'handoff\n' > "$home/data/handoff/route-three.outbox.md"
+  printf 'handoff\n' > "$home/data/handoff/route-four.outbox.md"
+  printf '%s\n' "${status/budget=$recorded/budget=120}" > "$home/state/.startup-network.status"
+  report=$(run_stage "$home" "$root" report)
+  assert_contains "$report" "NETWORK_CHECKS: the deferred check worker stopped before publishing" \
+    "handoff routes added after the stage started kept an abandoned record in progress: $report"
+  unset FM_STARTUP_NETWORK_TIMEOUT FM_SSH_CONNECT_TIMEOUT FM_SECONDMATE_CONVERGENCE_TIMEOUT \
+    FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT FM_INACTIVE_RECONCILE_BUDGET_SECS
+  pass "fm-startup-network: a running record is judged by the bound it started with, not one re-derived from consumed routes"
+}
+
 test_locked_start_is_not_satisfied_by_an_inflight_probe() {
   local rec home root log waited=0
   rec=$(new_world probe-then-locked)
@@ -920,6 +986,7 @@ test_mutating_sweeps_are_refused_when_the_lock_changed_hands
 test_the_stage_bound_is_reported_not_swallowed
 test_derived_default_stage_bound_scales_with_serial_mates
 test_an_abandoned_run_reads_as_needing_a_rerun
+test_a_running_record_keeps_the_bound_it_started_with
 test_locked_start_is_not_satisfied_by_an_inflight_probe
 test_start_is_single_flight
 test_start_reserves_its_generation_before_returning

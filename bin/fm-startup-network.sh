@@ -82,9 +82,13 @@
 #
 # STATE, all under this home's state/ and gitignored with it:
 #   .startup-network.status   key=value record - generation, lock_pid, state,
-#                             pid, started, finished, rc, locked, phases, and
-#                             whether the report was published. The single
-#                             source of truth for what ran and how it ended.
+#                             pid, started, budget, finished, rc, locked,
+#                             phases, and whether the report was published. The
+#                             single source of truth for what ran and how it
+#                             ended. budget is the stage bound the run was given
+#                             at start; every reader judges a running record
+#                             against it rather than re-deriving a bound from
+#                             state the run itself consumes.
 #   .startup-network.report   the sweep output, byte for byte as
 #                             bin/fm-bootstrap.sh produced it, plus a
 #                             NETWORK_CHECKS: line whenever the stage itself
@@ -231,6 +235,18 @@ held_by() {  # human-readable holder of the lock the last take_lock refused
 # untouched. A record that outlives the stage's own aggregate bound is therefore
 # treated as abandoned no matter what its pid says, which keeps "in progress"
 # from becoming a permanent state.
+# The bound is the one persisted in the record, so every process judges a run by
+# the deadline it actually runs under even after the run consumes the handoff
+# routes the default bound was derived from.
+recorded_budget() {
+  local budget
+  budget=$(status_get budget)
+  case "$budget" in
+    ''|*[!0-9]*|0) stage_budget ;;
+    *) printf '%s' "$budget" ;;
+  esac
+}
+
 worker_alive() {
   local pid started age
   pid=$(status_get pid)
@@ -239,7 +255,7 @@ worker_alive() {
   started=$(status_get started)
   age=$(age_of "$started")
   case "$age" in ''|*[!0-9]*) return 0 ;; esac
-  [ "$age" -le "$(( $(stage_budget) + 30 ))" ]
+  [ "$age" -le "$(( $(recorded_budget) + 30 ))" ]
 }
 
 # The exact phase names the digest and the report use, so "what has not been
@@ -262,7 +278,7 @@ worker_covers_request() {  # <locked> <lock-pid>
 }
 
 cmd_start() {  # <locked> <harvest-pid>
-  local locked=$1 harvest_pid=$2 lock_pid generation worker_pid phases started
+  local locked=$1 harvest_pid=$2 lock_pid generation worker_pid phases started budget
   mkdir -p "$STATE" 2>/dev/null || return 1
   # Captured HERE, at the moment the caller still holds the lock, and carried to
   # the worker: re-reading the lock later would only prove that SOME session
@@ -286,12 +302,14 @@ cmd_start() {  # <locked> <harvest-pid>
 
   generation="$(now).$$.$harvest_pid"
   started=$(now)
+  budget=$(stage_budget)
   phases=probe
   [ "$locked" != 1 ] || phases=probe,sweeps
   if ! write_atomic "$STATUS_FILE" <<EOF
 state=running
 pid=0
 started=$started
+budget=$budget
 locked=$locked
 phases=$phases
 generation=$generation
@@ -326,6 +344,7 @@ EOF
 state=running
 pid=$worker_pid
 started=$started
+budget=$budget
 locked=$locked
 phases=$phases
 generation=$generation
@@ -454,6 +473,7 @@ record_result() {  # <generation> <state> <phases> <locked> <started> <rc> <outp
 state=$state
 pid=$$
 started=$started
+budget=$(status_get budget)
 finished=$(now)
 rc=$rc
 locked=$locked
@@ -528,6 +548,8 @@ cmd_run() {  # <locked> <lock-pid> <generation>
     if [ "$(status_get generation)" = "$generation" ] && [ "$(status_get pid)" = "$$" ]; then
       internal=1
       started=$(status_get started)
+      _FM_STAGE_BUDGET=$(recorded_budget)
+      stage_deadline=$(( started + _FM_STAGE_BUDGET ))
     fi
     fm_lock_release "$PUBLISH_LOCK"
     [ "$internal" -eq 1 ] || { run_cleanup "$out" "$timings"; return 1; }
@@ -561,6 +583,7 @@ cmd_run() {  # <locked> <lock-pid> <generation>
 state=running
 pid=$$
 started=$started
+budget=$(stage_budget)
 locked=$sweep_locked
 phases=$phases
 generation=$generation
@@ -681,7 +704,7 @@ print_pending() {
   age=$(age_of "$started")
   printf 'IN PROGRESS - the deferred network checks have not finished yet.\n'
   printf 'NOT yet confirmed: %s.\n' "$(phase_label "$phases")"
-  [ -z "$age" ] || printf 'Started %ss ago, bounded at %ss.\n' "$age" "$(stage_budget)"
+  [ -z "$age" ] || printf 'Started %ss ago, bounded at %ss.\n' "$age" "$(recorded_budget)"
   # shellcheck disable=SC2016  # The backticked wake name is literal digest text.
   printf 'Only a FAILED or otherwise actionable result arrives as a `check: startup-network` wake; a clean success stays silent.\n'
   printf 'The durable result is readable on demand with %s/bin/fm-startup-network.sh report; until it finishes, treat none of it as confirmed.\n' "$FM_ROOT"
