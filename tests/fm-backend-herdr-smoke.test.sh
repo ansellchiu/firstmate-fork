@@ -272,24 +272,38 @@ fm_backend_herdr_kill "$SESSION:$SM_PANE_ID"
 
 # --- send_text_line (atomic run) ---------------------------------------------
 
-# The session restart above re-creates the pane's shell; input sent before that
-# shell has drawn its prompt is lost. Wait (bounded) for a prompt first.
-for _ in $(seq 1 100); do
-  out=$(fm_backend_herdr_capture "$TARGET" 20) || fail "capture failed while waiting for the pane prompt"
-  case "$out" in *[\$\#%\>]*) break ;; esac
-  sleep 0.1
+wait_for_capture_text() {  # <target> <text> [samples]
+  local target=$1 text=$2 samples=${3:-100} out i=0
+  while [ "$i" -lt "$samples" ]; do
+    out=$(fm_backend_herdr_capture "$target" 20 2>/dev/null || true)
+    case "$out" in *"$text"*) return 0 ;; esac
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+# The session restart above re-creates the pane's shell. Input sent before its
+# startup files and line editor settle can be discarded even after a prompt
+# glyph appears, so prove the shell executes a harmless probe before testing
+# send_text_line.
+SHELL_READY=false
+probe_attempt=0
+for probe_attempt in $(seq 1 30); do
+  fm_backend_herdr_cli "$SESSION" pane send-keys "$PANE_ID" ctrl+c >/dev/null 2>&1 || true
+  fm_backend_herdr_cli "$SESSION" pane run "$PANE_ID" "printf 'shell-%s\\n' ready" >/dev/null 2>&1 || true
+  if wait_for_capture_text "$TARGET" "shell-ready" 10; then
+    SHELL_READY=true
+    break
+  fi
 done
-fm_backend_herdr_send_text_line "$TARGET" "echo captain-on-deck-line" \
+[ "$SHELL_READY" = true ] || fail "the restored herdr pane's shell did not become ready"
+[ "$probe_attempt" -le 1 ] || echo "note: restored herdr pane shell became ready on probe attempt $probe_attempt" >&2
+
+fm_backend_herdr_send_text_line "$TARGET" "printf 'captain-on-deck-%s\\n' line" \
   || fail "send_text_line failed"
-for _ in $(seq 1 50); do
-  out=$(fm_backend_herdr_capture "$TARGET" 20) || fail "capture failed after send_text_line"
-  case "$out" in *captain-on-deck-line*) break ;; esac
-  sleep 0.1
-done
-case "$out" in
-  *captain-on-deck-line*) : ;;
-  *) fail "real herdr: send_text_line did not run and echo the line"$'\n'"$out" ;;
-esac
+wait_for_capture_text "$TARGET" "captain-on-deck-line" \
+  || fail "real herdr: send_text_line did not run and echo the line"$'\n'"$(fm_backend_herdr_capture "$TARGET" 20)"
 pass "real herdr: send_text_line runs a command atomically (pane run) and its output is capturable"
 
 # --- send_literal + send_key(Enter), the two-step launch-command form -------

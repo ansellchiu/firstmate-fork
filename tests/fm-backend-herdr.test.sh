@@ -4300,6 +4300,400 @@ test_send_key_normalizes_and_targets_pane() {
   pass "fm_backend_herdr_send_key: normalizes the key and targets the right pane"
 }
 
+test_send_text_line_runs_atomically_and_propagates_failure() {
+  local dir log resp fb
+  dir="$TMP_ROOT/sendtextline"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
+  fb=$(make_herdr_fakebin "$dir")
+  PATH="$fb:$PATH" FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \
+    bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_send_text_line default:w1:p2 "printf %s ok"' "$ROOT"
+  expect_code 0 $? "send_text_line should succeed on a ready target"
+  assert_contains "$(cat "$log")" "HERDR_SESSION=default"$'\x1f''pane'$'\x1f''run'$'\x1f''w1:p2'$'\x1f''printf %s ok'$'\x1f''--session'$'\x1f''default' \
+    "send_text_line did not invoke pane run atomically for the target session and pane"
+
+  : > "$log"
+  printf '1\n' > "$resp/1.exit"
+  printf '0\n' > "$resp/.count"
+  if PATH="$fb:$PATH" FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \
+    bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_send_text_line default:w1:p2 "printf %s ok"' "$ROOT"; then
+    fail "send_text_line must propagate a non-zero pane run status"
+  fi
+
+  : > "$log"
+  if PATH="$fb:$PATH" FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \
+    bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_send_text_line malformed "printf %s ok"' "$ROOT"; then
+    fail "send_text_line must refuse a malformed target"
+  fi
+  assert_not_contains "$(cat "$log")" $'\x1f''pane'$'\x1f''run' \
+    "send_text_line must not invoke pane run for a malformed target"
+  pass "fm_backend_herdr_send_text_line: invokes pane run atomically and propagates failures"
+}
+
+test_smoke_waits_for_restored_shell_execution_readiness() {
+  command -v python3 >/dev/null 2>&1 || { echo "skip: python3 not found (smoke race test)"; return 0; }
+  local dir fb state_file log_file lab_state out status run_count
+  dir="$TMP_ROOT/smoke-restored-readiness"
+  fb="$dir/fakebin"
+  lab_state="$dir/lab-state"
+  state_file="$dir/state.json"
+  log_file="$dir/calls.log"
+  mkdir -p "$fb" "$lab_state"
+  : > "$log_file"
+  cat > "$fb/herdr" <<'PY'
+#!/usr/bin/env python3
+import fcntl
+import json
+import os
+import re
+import sys
+
+state_path = os.environ["FM_FAKE_HERDR_STATE"]
+log_path = os.environ["FM_FAKE_HERDR_LOG"]
+args = sys.argv[1:]
+with open(log_path, "a", encoding="utf-8") as lf:
+    lf.write("\x1f".join(args) + "\n")
+
+if args == ["--version"]:
+    print("herdr 0.7.4")
+    sys.exit(0)
+
+session = os.environ.get("HERDR_SESSION", "default")
+clean = []
+i = 0
+while i < len(args):
+    if args[i] == "--session" and i + 1 < len(args):
+        session = args[i + 1]
+        i += 2
+    elif args[i].startswith("--session="):
+        session = args[i].split("=", 1)[1]
+        i += 1
+    else:
+        clean.append(args[i])
+        i += 1
+
+def default_state():
+    return {
+        "sessions": {},
+        "ws_seq": 0,
+    }
+
+os.makedirs(os.path.dirname(state_path), exist_ok=True)
+with open(state_path, "a+", encoding="utf-8") as sf:
+    fcntl.flock(sf.fileno(), fcntl.LOCK_EX)
+    sf.seek(0)
+    raw = sf.read().strip()
+    state = json.loads(raw) if raw else default_state()
+
+    def save():
+        sf.seek(0)
+        sf.truncate()
+        json.dump(state, sf)
+        sf.flush()
+
+    def ensure_sess(name):
+        sess = state["sessions"].setdefault(name, {
+            "running": False,
+            "stopped_once": False,
+            "workspaces": {},
+            "tabs": {},
+            "panes": {},
+        })
+        return sess
+
+    def render_eval(cmd):
+        m = re.match(r"^\s*echo\s+(.+?)\s*$", cmd)
+        if m:
+            val = m.group(1)
+            if (val.startswith("'") and val.endswith("'")) or (val.startswith('"') and val.endswith('"')):
+                val = val[1:-1]
+            return val + "\n"
+        m = re.match(r"^\s*printf\s+'([^']+)'\s+(\S+)\s*$", cmd)
+        if m:
+            fmt = m.group(1).replace("\\n", "\n")
+            arg = m.group(2)
+            return fmt % (arg,)
+        return ""
+
+    if clean[:2] == ["status", "--json"]:
+        sess = state["sessions"].get(session)
+        running = bool(sess and sess["running"])
+        print(json.dumps({
+            "client": {"version": "0.7.4", "protocol": 16},
+            "server": {
+                "running": running,
+                "version": "0.7.4",
+                "protocol": 16,
+                "compatible": True,
+                "socket": f"/tmp/{session}/herdr.sock",
+                "capabilities": {"detached_server_daemon": True},
+            },
+        }))
+        sys.exit(0)
+
+    if clean[:1] == ["server"]:
+        sess = ensure_sess(session)
+        sess["running"] = True
+        if sess["stopped_once"]:
+            for pane in sess["panes"].values():
+                # Simulate the exact CI failure shape: the restored shell prompt is
+                # already visible, yet startup/readiness still drops the first pane run.
+                pane["screen"] = "runner@ci-host:/tmp$\n"
+                pane["pending"] = ""
+                pane["agent"] = None
+                pane["drops_left"] = 1
+        save()
+        sys.exit(0)
+
+    if clean[:3] == ["session", "list", "--json"]:
+        rows = [{"default": True, "name": "default", "running": True, "socket_path": "/tmp/default.sock"}]
+        for name, sess in sorted(state["sessions"].items()):
+            rows.append({"default": False, "name": name, "running": sess["running"], "socket_path": f"/tmp/{name}/herdr.sock"})
+        print(json.dumps({"sessions": rows}))
+        sys.exit(0)
+
+    if clean[:2] == ["session", "stop"]:
+        target = clean[2]
+        if target in state["sessions"]:
+            state["sessions"][target]["running"] = False
+            state["sessions"][target]["stopped_once"] = True
+            save()
+        print("{}")
+        sys.exit(0)
+
+    if clean[:2] == ["session", "delete"]:
+        target = clean[2]
+        state["sessions"].pop(target, None)
+        save()
+        print("{}")
+        sys.exit(0)
+
+    sess = ensure_sess(session)
+    if clean[:2] == ["workspace", "list"]:
+        ws_list = []
+        for idx, ws in enumerate(sess["workspaces"].values()):
+            tabs = [t for t in sess["tabs"].values() if t["workspace_id"] == ws["workspace_id"]]
+            ws["focused"] = (idx == 0)
+            ws["active_tab_id"] = tabs[0]["tab_id"] if tabs else ""
+            ws_list.append(ws)
+        print(json.dumps({"result": {"workspaces": ws_list}}))
+        sys.exit(0)
+
+    if clean[:2] == ["workspace", "create"]:
+        cwd = "/tmp"
+        label = "firstmate"
+        j = 2
+        while j < len(clean):
+            if clean[j] == "--cwd" and j + 1 < len(clean):
+                cwd = clean[j + 1]; j += 2
+            elif clean[j] == "--label" and j + 1 < len(clean):
+                label = clean[j + 1]; j += 2
+            else:
+                j += 1
+        state["ws_seq"] += 1
+        ws_id = f"w{state['ws_seq']}"
+        t_seq = 1
+        tab_id = f"{ws_id}:t{t_seq}"
+        pane_id = f"{ws_id}:p{t_seq}"
+        sess["workspaces"][ws_id] = {
+            "workspace_id": ws_id,
+            "label": label,
+            "focused": True,
+            "active_tab_id": tab_id,
+            "tab_seq": 1,
+        }
+        sess["tabs"][tab_id] = {"tab_id": tab_id, "workspace_id": ws_id, "label": "1"}
+        sess["panes"][pane_id] = {
+            "pane_id": pane_id,
+            "tab_id": tab_id,
+            "workspace_id": ws_id,
+            "cwd": cwd,
+            "foreground_cwd": cwd,
+            "screen": "runner@ci-host:/tmp$\n",
+            "pending": "",
+            "agent": None,
+            "drops_left": 0,
+        }
+        save()
+        print(json.dumps({"result": {
+            "workspace": {"workspace_id": ws_id, "label": label},
+            "tab": {"tab_id": tab_id},
+            "root_pane": {"pane_id": pane_id},
+        }}))
+        sys.exit(0)
+
+    if clean[:2] == ["tab", "list"]:
+        ws_id = ""
+        for j in range(2, len(clean) - 1):
+            if clean[j] == "--workspace":
+                ws_id = clean[j + 1]
+        tabs = [t for t in sess["tabs"].values() if not ws_id or t["workspace_id"] == ws_id]
+        print(json.dumps({"result": {"tabs": tabs}}))
+        sys.exit(0)
+
+    if clean[:2] == ["tab", "create"]:
+        ws_id = ""; cwd = "/tmp"; label = ""
+        j = 2
+        while j < len(clean):
+            if clean[j] == "--workspace" and j + 1 < len(clean):
+                ws_id = clean[j + 1]; j += 2
+            elif clean[j] == "--cwd" and j + 1 < len(clean):
+                cwd = clean[j + 1]; j += 2
+            elif clean[j] == "--label" and j + 1 < len(clean):
+                label = clean[j + 1]; j += 2
+            else:
+                j += 1
+        ws = sess["workspaces"][ws_id]
+        ws["tab_seq"] += 1
+        n = ws["tab_seq"]
+        tab_id = f"{ws_id}:t{n}"
+        pane_id = f"{ws_id}:p{n}"
+        sess["tabs"][tab_id] = {"tab_id": tab_id, "workspace_id": ws_id, "label": label}
+        sess["panes"][pane_id] = {
+            "pane_id": pane_id,
+            "tab_id": tab_id,
+            "workspace_id": ws_id,
+            "cwd": cwd,
+            "foreground_cwd": cwd,
+            "screen": "runner@ci-host:/tmp$\n",
+            "pending": "",
+            "agent": None,
+            "drops_left": 0,
+        }
+        save()
+        print(json.dumps({"result": {"tab": {"tab_id": tab_id}, "root_pane": {"pane_id": pane_id}}}))
+        sys.exit(0)
+
+    if clean[:2] == ["tab", "close"]:
+        tab_id = clean[2]
+        tab = sess["tabs"].pop(tab_id, None)
+        if tab:
+            ws_id = tab["workspace_id"]
+            for pid in [p for p, pv in sess["panes"].items() if pv["tab_id"] == tab_id]:
+                sess["panes"].pop(pid, None)
+            if not any(t["workspace_id"] == ws_id for t in sess["tabs"].values()):
+                sess["workspaces"].pop(ws_id, None)
+            save()
+        sys.exit(0)
+
+    if clean[:2] == ["pane", "list"]:
+        tab_id = ""
+        for j in range(2, len(clean) - 1):
+            if clean[j] == "--tab":
+                tab_id = clean[j + 1]
+        panes = [{"pane_id": p["pane_id"], "tab_id": p["tab_id"]} for p in sess["panes"].values() if not tab_id or p["tab_id"] == tab_id]
+        print(json.dumps({"result": {"panes": panes}}))
+        sys.exit(0)
+
+    if clean[:2] == ["pane", "get"]:
+        pane_id = clean[2]
+        pane = sess["panes"].get(pane_id)
+        if not pane:
+            print(json.dumps({"error": {"code": "pane_not_found"}}))
+            sys.exit(1)
+        print(json.dumps({"result": {"pane": {
+            "pane_id": pane["pane_id"],
+            "tab_id": pane["tab_id"],
+            "workspace_id": pane["workspace_id"],
+            "cwd": pane["cwd"],
+            "foreground_cwd": pane["foreground_cwd"],
+            "scroll": {"viewport_rows": 24},
+        }}}))
+        sys.exit(0)
+
+    if clean[:2] == ["pane", "close"]:
+        pane_id = clean[2]
+        pane = sess["panes"].pop(pane_id, None)
+        if pane:
+            tab_id = pane["tab_id"]
+            ws_id = pane["workspace_id"]
+            sess["tabs"].pop(tab_id, None)
+            if not any(t["workspace_id"] == ws_id for t in sess["tabs"].values()):
+                sess["workspaces"].pop(ws_id, None)
+            save()
+        sys.exit(0)
+
+    if clean[:2] == ["pane", "report-agent"]:
+        pane_id = clean[2]
+        if pane_id in sess["panes"]:
+            sess["panes"][pane_id]["agent"] = {"agent": "fm-smoke-live-agent", "agent_status": "idle"}
+            save()
+        sys.exit(0)
+
+    if clean[:2] == ["agent", "get"]:
+        pane_id = clean[2]
+        pane = sess["panes"].get(pane_id)
+        if not pane or not pane.get("agent"):
+            print(json.dumps({"error": {"code": "agent_not_found"}}))
+            sys.exit(1)
+        print(json.dumps({"result": {"agent": pane["agent"]}}))
+        sys.exit(0)
+
+    if clean[:2] == ["pane", "read"]:
+        pane_id = clean[2]
+        pane = sess["panes"].get(pane_id)
+        if not pane:
+            sys.exit(1)
+        sys.stdout.write(pane["screen"])
+        sys.exit(0)
+
+    if clean[:2] == ["pane", "send-text"]:
+        pane_id, text = clean[2], clean[3]
+        pane = sess["panes"].get(pane_id)
+        if pane:
+            pane["pending"] += text
+            save()
+        sys.exit(0)
+
+    if clean[:2] == ["pane", "send-keys"]:
+        pane_id, key = clean[2], clean[3].lower()
+        pane = sess["panes"].get(pane_id)
+        if pane:
+            if key == "ctrl+c":
+                pane["pending"] = ""
+            elif key == "enter":
+                line = pane["pending"]
+                pane["pending"] = ""
+                out_text = render_eval(line)
+                if out_text:
+                    pane["screen"] += out_text
+            save()
+        sys.exit(0)
+
+    if clean[:2] == ["pane", "run"]:
+        pane_id = clean[2]
+        line = " ".join(clean[3:])
+        pane = sess["panes"].get(pane_id)
+        if not pane:
+            sys.exit(1)
+        if pane["drops_left"] > 0:
+            pane["drops_left"] -= 1
+            save()
+            sys.exit(0)
+        if line.startswith("cd "):
+            pane["foreground_cwd"] = line[3:].strip()
+        else:
+            out_text = render_eval(line)
+            if out_text:
+                pane["screen"] += out_text
+        save()
+        sys.exit(0)
+
+    sys.exit(0)
+PY
+  chmod +x "$fb/herdr"
+  out=$(env -u FM_HOME -u FM_BACKEND_HERDR_BIN -u HERDR_SESSION -u HERDR_PANE_ID \
+    -u HERDR_SOCKET_PATH -u HERDR_TAB_ID -u HERDR_WORKSPACE_ID -u HERDR_ENV \
+    PATH="$fb:$PATH" FM_HERDR_LAB_STATE_DIR="$lab_state" \
+    FM_FAKE_HERDR_STATE="$state_file" FM_FAKE_HERDR_LOG="$log_file" \
+    bash "$ROOT/tests/fm-backend-herdr-smoke.test.sh" 2>&1)
+  status=$?
+  [ "$status" -eq 0 ] || fail "smoke test should wait past a dropped post-restart pane run when the prompt is already visible: $out"
+  assert_contains "$out" "ok - real herdr: send_text_line runs a command atomically (pane run) and its output is capturable" \
+    "smoke test did not report the send_text_line check passing"
+  run_count=$(grep -c $'pane\x1frun\x1fw1:p2\x1f.*captain-on-deck' "$log_file" || true)
+  [ "$run_count" -eq 1 ] || fail "expected exactly one captain-on-deck send_text_line invocation after shell readiness, got $run_count"
+  pass "fm-backend-herdr-smoke: proves post-restart shell execution readiness before send_text_line even when prompt text is already visible"
+}
+
 test_kill_is_best_effort() {
   local dir log resp fb
   dir="$TMP_ROOT/kill"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
@@ -6812,6 +7206,8 @@ test_capture_falls_back_to_visible_after_empty_small_recent_read
 test_capture_falls_back_when_viewport_unavailable
 test_capture_preserves_pane_read_failure
 test_send_key_normalizes_and_targets_pane
+test_send_text_line_runs_atomically_and_propagates_failure
+test_smoke_waits_for_restored_shell_execution_readiness
 test_kill_is_best_effort
 test_current_path_reads_cwd
 test_busy_state_working_maps_to_busy
