@@ -2580,7 +2580,10 @@ After the answer, code applies all remaining checks and ranking:
 
 - The confidence floor and the matched rule's `approval` and `floor`.
 - Each candidate's `provider`, `quota_scope`, and `floor`.
-- Every applicable account-wide and model/product row from one provider-scoped `quota-axi --provider <providers> --json` snapshot covering only the candidate providers (and rule-floor provider, when present) actually evaluated for the matched rule or fallback; `muse` is never read, because a Muse quota read can raise an unattended Keychain prompt, so a Muse candidate is eligible with unmeasured quota; a provider ID that `quota-axi` does not support is never requested either, so its candidate is eligible with unmeasured quota and such a rule floor is unverifiable.
+- Every applicable account-wide and model/product row from at most one `quota-axi --provider <providers> --json` snapshot.
+  The resolver requests the selected profiles' providers and, when a rule floor can trigger fallback, the floor provider and the default profiles' providers, even if the floor ultimately passes.
+  It excludes `muse` to avoid unattended Keychain prompts and omits unsupported provider IDs. If no providers remain, it skips the read.
+  Candidates with omitted providers remain eligible with unmeasured quota. A rule floor on an omitted provider is unverifiable.
 - The optional `preferred_provider` restriction under the [profile-array procedure](../.agents/skills/quota-array-dispatch/SKILL.md#rank-by-spendpriority).
 - The numeric `spendPriority` argmax within that candidate pool, using each candidate's limiting row.
 - With the home's `shared_quota: true` declaration ("Crew dispatch profiles"), the quota snapshot, floors, runway gates, and `spendPriority` argmax are skipped entirely; resolution is the matched rule's declared profile order (`preferred_provider` still narrows the pool; declared order then picks within it).

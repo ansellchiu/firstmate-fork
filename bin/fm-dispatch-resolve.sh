@@ -53,9 +53,9 @@
 #   rule's declared `min_confidence` on that rule's probability, falling to the
 #   most probable other option that clears its own floor), the rule's declared
 #   `approval` and `floor`, each profile's declared `provider`, `quota_scope`, and `floor`, the
-#   quota rows from ONE provider-scoped `quota-axi --provider <providers> --json`
-#   snapshot covering only the candidate and rule-floor providers actually evaluated
-#   for the matched rule or fallback (schema 5 or 6; each
+#   quota rows from at most one provider-scoped `quota-axi --provider <providers> --json`
+#   snapshot for the selected profiles and any applicable rule floor and
+#   potential fallback profiles (schema 5 or 6; each
 #   candidate binds to one row through quota_row in
 #   bin/fm-quota-axi-lib.sh, so a Pi lane such as openai-codex-work/...
 #   reads its own account's row and an expanded provider with no row for the
