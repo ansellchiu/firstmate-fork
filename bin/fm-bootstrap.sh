@@ -143,15 +143,13 @@
 #          bin/fm-startup-network.sh owns the deferral: it runs the `only` phase
 #          in a detached bounded worker and publishes the result. This file stays
 #          the single owner of every sweep, and the split changes only WHEN each
-#          runs, never WHETHER. During the network phase, project clone refresh
-#          overlaps the independent secondmate work. Per-secondmate remote
-#          liveness workers run concurrently and finish before per-secondmate
-#          remote convergence workers run concurrently, because convergence
-#          consumes respawned ids. Worker output is captured separately and
-#          replayed in spawn order; failure to create that private capture
-#          directory selects the sequential fallback. Remote tracked-file sync
-#          and inheritance share a per-mate FM_SECONDMATE_CONVERGENCE_TIMEOUT
-#          budget (secondmate_sync_remote_one owns it).
+#          runs, never WHETHER. The deferred phase runs one secondmate at a
+#          time, with a one-second gap after each operation before the next
+#          starts. It checks liveness before convergence (which consumes
+#          respawned ids), resumes handoffs, and refreshes clones last.
+#          Remote tracked-file sync and inheritance share a per-mate
+#          FM_SECONDMATE_CONVERGENCE_TIMEOUT budget (secondmate_sync_remote_one
+#          owns it).
 #          A relaunch that the liveness sweep performs during an `only` run is
 #          always reported, because a digest composed before that run already
 #          printed the superseded endpoint record.
@@ -264,53 +262,14 @@ network_sweep_authorized() {
   return 1
 }
 
-# Concurrent per-item runner for the deferred network sweeps. Each worker's
-# stdout and stderr are captured to private files and replayed in original
-# order after every worker finishes, so concurrent probes cannot interleave
-# or mis-attribute SECONDMATE_LIVENESS / SECONDMATE_SYNC lines. Respawned ids
-# are collected from per-id files because background workers cannot mutate
-# the parent's SECONDMATE_RESPAWNED_IDS.
-bootstrap_parallel_begin() {
-  BOOTSTRAP_PAR_DIR=$(mktemp -d "${TMPDIR:-/tmp}/fm-bootstrap-par.XXXXXX") || return 1
-  BOOTSTRAP_PAR_N=0
-  FM_BOOTSTRAP_PARALLEL_DIR=$BOOTSTRAP_PAR_DIR
-  export FM_BOOTSTRAP_PARALLEL_DIR
-}
-
-bootstrap_parallel_spawn() {
-  BOOTSTRAP_PAR_N=$((BOOTSTRAP_PAR_N + 1))
-  (
-    "$@"
-  ) >"$BOOTSTRAP_PAR_DIR/$BOOTSTRAP_PAR_N.out" 2>"$BOOTSTRAP_PAR_DIR/$BOOTSTRAP_PAR_N.err" &
-  printf '%s\n' "$!" > "$BOOTSTRAP_PAR_DIR/$BOOTSTRAP_PAR_N.pid"
-}
-
-bootstrap_parallel_finish() {
-  local i pid f
-  i=1
-  while [ "$i" -le "$BOOTSTRAP_PAR_N" ]; do
-    pid=$(cat "$BOOTSTRAP_PAR_DIR/$i.pid")
-    wait "$pid" || true
-    i=$((i + 1))
-  done
-  i=1
-  while [ "$i" -le "$BOOTSTRAP_PAR_N" ]; do
-    cat "$BOOTSTRAP_PAR_DIR/$i.out"
-    cat "$BOOTSTRAP_PAR_DIR/$i.err" >&2
-    i=$((i + 1))
-  done
-  for f in "$BOOTSTRAP_PAR_DIR"/respawned.*; do
-    [ -f "$f" ] || continue
-    SECONDMATE_RESPAWNED_IDS="$SECONDMATE_RESPAWNED_IDS $(tr -d '\n' < "$f")"
-  done
-  rm -rf "$BOOTSTRAP_PAR_DIR"
-  unset FM_BOOTSTRAP_PARALLEL_DIR BOOTSTRAP_PAR_DIR BOOTSTRAP_PAR_N
-}
-
-secondmate_note_respawned() {  # <id>
-  SECONDMATE_RESPAWNED_IDS="$SECONDMATE_RESPAWNED_IDS $1"
-  [ -n "${FM_BOOTSTRAP_PARALLEL_DIR:-}" ] || return 0
-  printf '%s\n' "$1" > "$FM_BOOTSTRAP_PARALLEL_DIR/respawned.$1"
+# The deferred stage already coalesces duplicate requests per home.
+# Leave a short quiet period between its potentially heavy operations.
+BOOTSTRAP_NETWORK_STARTED=0
+bootstrap_network_stagger() {
+  if [ "$BOOTSTRAP_NETWORK_STARTED" -eq 1 ]; then
+    sleep 1
+  fi
+  BOOTSTRAP_NETWORK_STARTED=1
 }
 
 fleet_sync_origin_backed_project_count() {
@@ -740,20 +699,13 @@ secondmate_sync() {
   # authoritative for tracked files, while inherited files come from this
   # primary home; no local path probe or local fast-forward is attempted for
   # either remote surface.
-  local remote_host __fm_timing_stamp parallel=0
-  if bootstrap_parallel_begin; then
-    parallel=1
-  fi
+  local remote_host
   while IFS='|' read -r id _home _window meta; do
     remote_host=$(fm_meta_get "$meta" remote_host)
     [ -n "$remote_host" ] || continue
-    if [ "$parallel" -eq 1 ]; then
-      bootstrap_parallel_spawn secondmate_sync_remote_one_timed "$id" "$_home" "$remote_host"
-    else
-      secondmate_sync_remote_one_timed "$id" "$_home" "$remote_host"
-    fi
+    bootstrap_network_stagger
+    secondmate_sync_remote_one_timed "$id" "$_home" "$remote_host"
   done < <(live_secondmate_meta_records "$STATE" "$DATA/secondmates.md")
-  [ "$parallel" -eq 0 ] || bootstrap_parallel_finish
   return 0
 }
 
@@ -781,11 +733,8 @@ secondmate_liveness_sweep() {
   # primary-only no-op there. The probe/relaunch mechanics live in
   # bin/fm-secondmate-liveness-lib.sh; this sweep keeps the reporting.
   [ -d "$STATE" ] || return 0
-  local meta id remote_host label __fm_timing_stamp parallel=0
+  local meta id remote_host label
   SECONDMATE_RESPAWNED_IDS=""
-  if bootstrap_parallel_begin; then
-    parallel=1
-  fi
   for meta in "$STATE"/*.meta; do
     [ -f "$meta" ] || continue
     grep -q '^kind=secondmate$' "$meta" 2>/dev/null || continue
@@ -795,13 +744,9 @@ secondmate_liveness_sweep() {
     remote_host=$(fm_meta_get "$meta" remote_host)
     label=$id
     [ -z "$remote_host" ] || label="$id@$remote_host"
-    if [ "$parallel" -eq 1 ]; then
-      bootstrap_parallel_spawn secondmate_liveness_one_timed "$meta" "$id" "$label"
-    else
-      secondmate_liveness_one_timed "$meta" "$id" "$label"
-    fi
+    bootstrap_network_stagger
+    secondmate_liveness_one_timed "$meta" "$id" "$label"
   done
-  [ "$parallel" -eq 0 ] || bootstrap_parallel_finish
   return 0
 }
 
@@ -815,7 +760,7 @@ secondmate_liveness_one_timed() {  # <meta> <id> <label>
 # One secondmate's liveness check. Split out of the sweep so each is individually
 # timed; every `return` here was a `continue` in the loop and means exactly the
 # same thing - move on to the next secondmate. Respawned ids are recorded through
-# secondmate_note_respawned so a concurrent sweep can collect them after wait.
+# SECONDMATE_RESPAWNED_IDS for the following convergence sweep.
 # Probe classification, kill, and spawn live in fm-secondmate-liveness-lib.sh;
 # this function keeps this sweep's exact reporting.
 secondmate_liveness_one() {  # <meta> <id>
@@ -833,7 +778,7 @@ secondmate_liveness_one() {  # <meta> <id>
       ;;
     relaunchable)
       if fm_secondmate_liveness_relaunch "$meta" "$id"; then
-        [ "$FM_SM_LIVE_RESUME" = 1 ] || secondmate_note_respawned "$id"
+        [ "$FM_SM_LIVE_RESUME" = 1 ] || SECONDMATE_RESPAWNED_IDS="$SECONDMATE_RESPAWNED_IDS $id"
         report_relaunch "$id" "$FM_SM_LIVE_CAUSE" "$FM_SM_LIVE_WHERE"
       elif [ "$FM_SM_LIVE_STATUS" = skipped ]; then
         echo "SECONDMATE_LIVENESS: secondmate $id: skipped: $FM_SM_LIVE_REASON"
@@ -851,6 +796,7 @@ secondmate_liveness_one() {  # <meta> <id>
 
 secondmate_handoff_resume() {
   [ -d "$DATA/handoff" ] || return 0
+  bootstrap_network_stagger
   "$SCRIPT_DIR/fm-backlog-handoff.sh" --resume-pending >/dev/null 2>&1 || true
 }
 
@@ -1784,9 +1730,7 @@ detect_home_summary_publication() {
 # Each network owner below is bracketed by an elapsed-time record, so a deferred
 # stage that ran long can be attributed to the phase that spent the time.
 # fm-timing-lib.sh discards the record unless the caller asked for timings, and
-# every sweep is still called directly. Per-secondmate remote probes run
-# concurrently; clone refresh overlaps them. Diagnostic lines are replayed in
-# original order so attribution is unchanged.
+# every sweep emits diagnostics in the same order as before.
 # The stamp variable is named for the library rather than `start` on purpose:
 # fleet_sync and others assign plain names like `start` without `local`, and
 # bash's dynamic scoping would let them overwrite a stamp held by a caller.
@@ -1800,26 +1744,6 @@ local_phase && detect_local_config
 local_phase && [ -e "$CONFIG/record-hygiene" ] && record_hygiene_report
 
 if [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ]; then
-  # secondmate_sync consumes SECONDMATE_RESPAWNED_IDS from the liveness sweep, so
-  # those two always run together in the same phase. Clone refresh does not
-  # depend on them, so it starts in the background and overlaps their wall clock.
-  fleet_sync_pid=
-  fleet_sync_out=
-  if network_phase && network_sweep_authorized 'project clone refresh'; then
-    fleet_sync_out=$(mktemp "${TMPDIR:-/tmp}/fm-bootstrap-fleet.XXXXXX") || fleet_sync_out=
-    if [ -n "$fleet_sync_out" ]; then
-      (
-        __fm_timing_stamp=$(fm_timing_now_ms)
-        fleet_sync
-        fm_timing_record phase fleet-sync "$__fm_timing_stamp"
-      ) >"$fleet_sync_out" 2>&1 &
-      fleet_sync_pid=$!
-    else
-      __fm_timing_stamp=$(fm_timing_now_ms)
-      fleet_sync
-      fm_timing_record phase fleet-sync "$__fm_timing_stamp"
-    fi
-  fi
   if network_phase; then
     if network_sweep_authorized 'dead-secondmate relaunch'; then
       __fm_timing_stamp=$(fm_timing_now_ms)
@@ -1855,10 +1779,11 @@ if [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ]; then
     "$SCRIPT_DIR/fm-pr-follow.sh" arm >/dev/null \
       || echo "MISSING: explicitly followed PRs could not be armed"
   fi
-  if [ -n "$fleet_sync_pid" ]; then
-    wait "$fleet_sync_pid" || true
-    cat "$fleet_sync_out"
-    rm -f "$fleet_sync_out"
+  if network_phase && network_sweep_authorized 'project clone refresh'; then
+    bootstrap_network_stagger
+    __fm_timing_stamp=$(fm_timing_now_ms)
+    fleet_sync
+    fm_timing_record phase fleet-sync "$__fm_timing_stamp"
   fi
 fi
 local_phase && secondmate_handoff_detect

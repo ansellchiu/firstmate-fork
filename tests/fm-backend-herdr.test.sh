@@ -1107,6 +1107,7 @@ test_cli_scopes_the_selected_client_to_its_session() {
 #!/usr/bin/env bash
 session=${!#}
 printf '%s\n' "$*" >> "${FM_HERDR_PAIR_DIR:?}/stale.log"
+printf '%s|%s|%s\n' "${HERDR_DISABLE_SOUND-unset}" "${1:-}" "$session" >> "$FM_HERDR_PAIR_DIR/stale-sound.log"
 if [ "${1:-} ${2:-}" = "status --json" ]; then
   if [ "$session" = fresh ]; then
     printf '{"client":{"version":"0.8.2","protocol":20},"server":{"running":false}}\n'
@@ -1128,6 +1129,7 @@ SH
 #!/usr/bin/env bash
 session=${!#}
 printf '%s\n' "$*" >> "${FM_HERDR_PAIR_DIR:?}/current.log"
+printf '%s|%s|%s\n' "${HERDR_DISABLE_SOUND-unset}" "${1:-}" "$session" >> "$FM_HERDR_PAIR_DIR/current-sound.log"
 if [ "${1:-} ${2:-}" = "status --json" ]; then
   if [ "$session" = fresh ]; then
     printf '{"client":{"version":"0.9.0","protocol":22},"server":{"running":false}}\n'
@@ -1147,7 +1149,9 @@ fi
 SH
   chmod +x "$dir/stale/herdr" "$dir/current/herdr"
   out=$(run_with_clients "$dir" "$dir/stale:$dir/current" \
-    'fm_backend_herdr_cli modern pane get w1:p1 > "$FM_HERDR_PAIR_DIR/modern.out" || exit 1
+    'unset HERDR_DISABLE_SOUND
+     fm_backend_herdr_version_check || exit 1
+     fm_backend_herdr_cli modern pane get w1:p1 > "$FM_HERDR_PAIR_DIR/modern.out" || exit 1
      fm_backend_herdr_cli fresh status --json > "$FM_HERDR_PAIR_DIR/fresh-status.out" || exit 1
      fm_backend_herdr_cli fresh server > "$FM_HERDR_PAIR_DIR/server.out" || exit 1
      touch "$FM_HERDR_PAIR_DIR/switched"
@@ -1160,7 +1164,13 @@ SH
   [ "$(grep -c 'pane get w1:p1' "$dir/current.log")" -eq 2 ] \
     || fail "the selected client should be retried after its own server compatibility changes: $(cat "$dir/current.log")"
   assert_contains "$(cat "$dir/stale.log")" 'pane get w1:p1' "the changed session call should retry on the newly compatible PATH-default client"
-  pass "herdr client selection: selected clients remain scoped to their session"
+  assert_contains "$(cat "$dir/stale-sound.log")" '1|status|--json' "unscoped version check should suppress client sound"
+  assert_contains "$(cat "$dir/stale-sound.log")" 'unset|server|fresh' "suppression must not leak into a later server launch"
+  assert_contains "$(cat "$dir/stale-sound.log")" '1|status|fresh' "named status check should suppress client sound"
+  assert_contains "$(cat "$dir/current-sound.log")" '1|status|modern' "the compatibility probe must suppress client sound"
+  assert_contains "$(cat "$dir/current-sound.log")" '1|pane|modern' "the compatible retry must suppress client sound"
+  assert_not_contains "$(cat "$dir/stale-sound.log")" 'unset|pane|' "normal and retried commands must suppress client sound"
+  pass "herdr client selection: session-scoped probes and retries are quiet without muting server launches"
 }
 
 # shellcheck disable=SC2016
@@ -1585,7 +1595,7 @@ test_server_ensure_starts_a_firstmate_owned_server() {
   dir="$TMP_ROOT/server-owned-default"; mkdir -p "$dir/session"
   out=$(run_owned_server_ensure "$dir")
   status=$?
-  expect_code 0 $status "server_ensure should start a stopped server the session directory does not mark as externally owned"
+  expect_code 0 "$status" "server_ensure should start a stopped server the session directory does not mark as externally owned"
   [ "$(cat "$dir/starts" 2>/dev/null)" = started ] || fail "server_ensure did not start exactly one Firstmate-owned server: $out"
   pass "fm_backend_herdr_server_ensure: still starts a stopped server when no ownership marker is present"
 }
@@ -1612,7 +1622,7 @@ test_server_ensure_uses_a_running_externally_managed_server() {
   : > "$dir/running"
   out=$(run_owned_server_ensure "$dir")
   status=$?
-  expect_code 0 $status "server_ensure should use a running externally managed server: $out"
+  expect_code 0 "$status" "server_ensure should use a running externally managed server: $out"
   [ ! -e "$dir/sleep-count" ] || fail "server_ensure waited on a running externally managed server with no replacement in progress"
   [ ! -e "$dir/starts" ] || fail "server_ensure started a server that an external owner manages"
   pass "fm_backend_herdr_server_ensure: a running externally managed server is used at once"
@@ -1624,7 +1634,7 @@ test_server_ensure_waits_out_a_server_replacement() {
   : > "$dir/session/firstmate-server-replacing"
   out=$(run_owned_server_ensure "$dir" FM_HERDR_FLIP_AFTER=3 FM_HERDR_FLIP=up)
   status=$?
-  expect_code 0 $status "server_ensure should proceed once the replaced server reports running: $out"
+  expect_code 0 "$status" "server_ensure should proceed once the replaced server reports running: $out"
   [ ! -e "$dir/starts" ] || fail "server_ensure started a server during a replacement"
   [ "$(cat "$dir/sleep-count")" = 3 ] || fail "server_ensure should have waited until the replacement ended on the third wait, got $(cat "$dir/sleep-count")"
   pass "fm_backend_herdr_server_ensure: a replacement marker makes it wait without starting, then proceed once the server is running"
@@ -1637,7 +1647,7 @@ test_server_ensure_holds_callers_off_a_running_server_during_a_replacement() {
   : > "$dir/running"
   out=$(run_owned_server_ensure "$dir" FM_HERDR_FLIP_AFTER=4 FM_HERDR_FLIP=clear)
   status=$?
-  expect_code 0 $status "server_ensure should proceed once the replacement marker clears: $out"
+  expect_code 0 "$status" "server_ensure should proceed once the replacement marker clears: $out"
   [ ! -e "$dir/starts" ] || fail "server_ensure started a server during a replacement"
   [ "$(cat "$dir/sleep-count" 2>/dev/null)" = 4 ] || fail "server_ensure released its caller to a running server while the replacement marker remained: $(cat "$dir/sleep-count" 2>/dev/null) waits"
   pass "fm_backend_herdr_server_ensure: a running server is not used while a replacement marker remains"
@@ -1649,7 +1659,7 @@ test_server_ensure_resumes_ownership_after_a_replacement_clears() {
   : > "$dir/session/firstmate-server-replacing"
   out=$(run_owned_server_ensure "$dir" FM_HERDR_FLIP_AFTER=2 FM_HERDR_FLIP=clear)
   status=$?
-  expect_code 0 $status "server_ensure should start its own server once a replacement ends with the server down: $out"
+  expect_code 0 "$status" "server_ensure should start its own server once a replacement ends with the server down: $out"
   [ "$(cat "$dir/starts" 2>/dev/null)" = started ] || fail "server_ensure did not start its own server after the replacement marker cleared"
   pass "fm_backend_herdr_server_ensure: with no owner marker, a cleared replacement hands back to the Firstmate-owned start"
 }

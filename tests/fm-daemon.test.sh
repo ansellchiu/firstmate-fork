@@ -3078,13 +3078,8 @@ test_max_defer_afk_inactive_does_not_flush_or_alarm() {
 # ACTIVE alert channel must reach the captain even when the wedged pane and its
 # backend status-line are unreadable (a claude-on-herdr primary that night).
 #
-# NO test here EVER posts a real notification. Every notifier routes through
-# the FM_WEDGE_ALARM_EXEC seam, which tests/wake-helpers.sh forces to a recorder
-# ($FM_WEDGE_ALARM_LOG logs "<channel>\t<summary>"); the daemon also defaults
-# that seam to "discard" whenever it is sourced. Assertions read the recorder
-# log, so they verify channel SELECTION and summary propagation; the real
-# osascript/herdr argv is verified once by the bounded manual evidence in
-# docs/wedge-alarm.md, never from a suite.
+# Real notifications are never sent. Most cases use the notifier recorder;
+# invocation tests explicitly substitute private executable stubs.
 make_wedge_case() {  # <name> -> echoes dir; creates state/, fakebin/{uname,osascript,herdr}, alert.log
   local name=$1 dir fakebin
   dir="$TMP_ROOT/$name"; fakebin="$dir/fakebin"
@@ -3250,7 +3245,20 @@ test_wedge_alarm_herdr_channel_selected() {
   grep -F 'herdr' "$log" >/dev/null || fail "herdr channel not routed through the notifier seam: $(cat "$log")"
   grep -F 'WEDGED 800s undelivered' "$log" >/dev/null || fail "herdr channel did not carry the summary"
   grep -F 'osascript' "$log" >/dev/null && fail "herdr-only config also selected osascript"
-  pass "herdr channel routes through the notifier seam with the summary (never a real notification)"
+  # The notifier discards stdout, so record its own execution from the stub.
+  cat > "$dir/fakebin/herdr" <<'SH'
+#!/usr/bin/env bash
+{
+  printf 'sound suppression=%s\n' "${HERDR_DISABLE_SOUND-unset}"
+  printf '<%s>\n' "$@"
+} > "$FM_WEDGE_ALARM_REAL_LOG"
+SH
+  PATH="$dir/fakebin:$PATH" FM_WEDGE_ALARM_EXEC='' FM_WEDGE_ALARM_REAL_LOG="$dir/real.log" \
+    wedge_alarm_via_herdr 'summary "with quotes"'
+  grep -Fxq 'sound suppression=1' "$dir/real.log" || fail "Herdr notifier must suppress sound in its own CLI process"
+  grep -Fxq '<request>' "$dir/real.log" || fail "the attached viewer must still receive a request sound"
+  grep -Fxq '<summary "with quotes">' "$dir/real.log" || fail "the Herdr notifier must receive the summary as one argument"
+  pass "Herdr alarm retains its explicit viewer sound request through a quiet sender"
 }
 
 test_wedge_alarm_rex_channel_selected() {

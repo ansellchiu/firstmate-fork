@@ -1529,6 +1529,26 @@ Its delayed case holds the first real cd behind a 15-second shell command and ve
 The lease fixture returns a disposable clone without accessing a shared Treehouse pool.
 The portable delayed, dropped, and never-moving entry regressions are in `tests/fm-spawn-herdr-lease.test.sh`.
 
+### Notification sound ownership
+
+Verified on 2026-12-17 with Herdr client and server 0.9.5 on macOS arm64.
+In a helper-provisioned named lab with sound enabled, the lab-only `afplay` stub recorded player invocations and parent PIDs.
+Headless `status --json`, `workspace list`, and `pane list` recorded zero player calls.
+
+With the isolated viewer attached, these commands each returned `"reason":"shown","shown":true`:
+
+```sh
+"$LAB_HELPER" run "$LAB_SESSION" notification show 'Isolated notification without sound' --sound none
+HERDR_DISABLE_SOUND=1 "$LAB_HELPER" run "$LAB_SESSION" notification show 'Isolated request via quiet sender' --sound request
+```
+
+The visual-only notification recorded zero player calls.
+The explicit request recorded one player call with the viewer PID as the parent, even though the sending CLI had sound disabled.
+After restarting only the lab viewer with `HERDR_DISABLE_SOUND=1 "$LAB_HELPER" viewer start "$LAB_SESSION"`, an unmuted sender ran `"$LAB_HELPER" run "$LAB_SESSION" notification show 'Isolated request to quiet viewer' --sound request`.
+It returned the same shown result with zero additional player calls.
+The guarded teardown passed the fleet-state tripwire.
+The adapter environment and compatible-client retry are pinned by `tests/fm-backend-herdr.test.sh`.
+
 Core read-only probes:
 
 ```sh

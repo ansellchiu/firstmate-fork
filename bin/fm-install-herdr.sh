@@ -79,11 +79,11 @@ mkdir -p "$DESTINATION"
 install -m 0755 "$TMP/$ASSET" "$DESTINATION/herdr"
 
 # Post-install version and protocol gates (no floating latest).
-installed_version=$("$DESTINATION/herdr" --version 2>/dev/null | awk '{print $2; exit}')
+installed_version=$(HERDR_DISABLE_SOUND=1 "$DESTINATION/herdr" --version 2>/dev/null | awk '{print $2; exit}')
 [ "$installed_version" = "$FM_HERDR_CI_VERSION" ] \
   || die "installed herdr version is '${installed_version:-<empty>}', expected exact pin $FM_HERDR_CI_VERSION"
 
-status=$("$DESTINATION/herdr" status --json 2>/dev/null) \
+status=$(HERDR_DISABLE_SOUND=1 "$DESTINATION/herdr" status --json 2>/dev/null) \
   || die "could not run 'herdr status --json' after install"
 protocol=$(printf '%s' "$status" | jq -r '.client.protocol // empty' 2>/dev/null) \
   || die "jq is required to parse herdr status after install"
@@ -95,4 +95,4 @@ esac
 
 printf 'fm-install-herdr.sh: installed herdr %s (protocol %s) to %s\n' \
   "$installed_version" "$protocol" "$DESTINATION/herdr" >&2
-"$DESTINATION/herdr" --version
+HERDR_DISABLE_SOUND=1 "$DESTINATION/herdr" --version

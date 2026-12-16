@@ -1,14 +1,6 @@
 #!/usr/bin/env bash
-# Concurrent deferred-network secondmate probes must keep every per-mate
-# diagnostic complete, attributed, and fail-closed.
-#
-# The session-start network stage used to walk remote secondmates one after
-# another. The public contract that must survive concurrency is not a particular
-# worker scheduler: it is that each mate still emits its own SECONDMATE_LIVENESS
-# / SECONDMATE_SYNC line, that those lines cannot splice into each other, and
-# that a dirty or unreachable mate still refuses rather than proceeding. This
-# suite drives bin/fm-bootstrap.sh's network-only phase through FM_SSH_BIN, so
-# it exercises the same remote probe path a real session start uses.
+# Deferred startup work keeps per-mate diagnostics intact and spaces the
+# potentially expensive operations it used to launch as a burst.
 set -u
 
 # shellcheck source=tests/lib.sh disable=SC1091
@@ -26,7 +18,6 @@ command -v python3 >/dev/null 2>&1 \
   || fail "python3 is required to decode the fm-on.sh argv payload"
 
 REAL_GIT=$(command -v git) || fail "git is required"
-REAL_MKTEMP=$(command -v mktemp) || fail "mktemp is required"
 fm_git_identity fmtest fmtest@example.invalid
 
 [ -z "${FM_TEST_EVIDENCE_FILE:-}" ] || : > "$FM_TEST_EVIDENCE_FILE"
@@ -74,14 +65,6 @@ case "$command_name" in
 esac
 if [ "$slow" -eq 1 ]; then
   printf 'START %s %s %s\n' "$host" "$command_name" "$subcommand" >> "$log"
-  # Do not let scheduler latency turn the concurrency assertion into a race
-  # between equal sleeps. If the fetch worker was launched concurrently, give
-  # it a bounded opportunity to publish its START record.
-  waited=0
-  while ! grep -q '^START fleet-fetch ' "$log" && [ "$waited" -lt 500 ]; do
-    sleep 0.01
-    waited=$((waited + 1))
-  done
   sleep "$sleep_s"
   printf 'END %s %s %s\n' "$host" "$command_name" "$subcommand" >> "$log"
 else
@@ -150,11 +133,6 @@ for arg in "\$@"; do
 done
 if [ "\$slow" -eq 1 ]; then
   printf 'START fleet-fetch git fetch\n' >> '$log'
-  waited=0
-  while ! grep -q '^START host-.* fm-remote-doctor.sh ' '$log' && [ "\$waited" -lt 500 ]; do
-    sleep 0.01
-    waited=\$((waited + 1))
-  done
   sleep "\${FM_FAKE_GIT_FETCH_SLEEP:-0.4}"
   printf 'END fleet-fetch git fetch\n' >> '$log'
 fi
@@ -163,23 +141,10 @@ SH
   chmod +x "$fakebin/git"
 }
 
-starts_before_first_end() { # <log> <pattern>
-  awk -v pat="$2" '
-    $0 ~ pat && $1 == "START" { starts++ }
-    $0 ~ pat && $1 == "END" {
-      print starts + 0
-      found = 1
-      exit
-    }
-    END { if (!found) print starts + 0 }
-  ' "$1"
-}
-
-test_remote_probe_scheduling_keeps_per_mate_lines() { # <parallel|fallback>
-  local mode=$1
-  local dir home primary fakebin log out n doctor_overlap liveness_starts fetch_starts
+test_remote_probe_scheduling_keeps_per_mate_lines() {
+  local dir home primary fakebin log out n liveness_starts
   local alpha_root alpha_home bravo_root bravo_home charlie_root charlie_home
-  dir="$TMP_ROOT/parallel-lines-$mode"
+  dir="$TMP_ROOT/serial-lines"
   home="$dir/home"
   primary="$dir/primary"
   mkdir -p "$home/state" "$home/data" "$home/config" "$home/projects" "$primary"
@@ -194,14 +159,12 @@ test_remote_probe_scheduling_keeps_per_mate_lines() { # <parallel|fallback>
   : > "$log"
   install_fake_ssh "$fakebin"
   install_slow_git "$fakebin" "$REAL_GIT" "$log"
-  if [ "$mode" = fallback ]; then
-    cat > "$fakebin/mktemp" <<SH
+  cat > "$fakebin/sleep" <<'SH'
 #!/usr/bin/env bash
-case "\$*" in *fm-bootstrap-par.XXXXXX*) exit 1 ;; esac
-exec '$REAL_MKTEMP' "\$@"
+if [ "$*" = 1 ]; then printf 'GAP\n' >> "$FM_FAKE_SSH_LOG"; fi
+exec /bin/sleep "$@"
 SH
-    chmod +x "$fakebin/mktemp"
-  fi
+  chmod +x "$fakebin/sleep"
 
   alpha_root="$dir/remote/alpha/root"
   alpha_home="$dir/remote/alpha/home"
@@ -288,29 +251,27 @@ SH
 $(printf '%s\n' "$out" | grep '^SECONDMATE_' || true)
 EOF
 
-  doctor_overlap=$(starts_before_first_end "$log" 'fm-remote-doctor.sh')
-  if [ "$mode" = parallel ]; then
-    [ "$doctor_overlap" -ge 2 ] \
-      || fail "remote liveness probes did not overlap (starts before first doctor end=$doctor_overlap)"$'\n'"$(cat "$log")"
-  else
-    [ "$doctor_overlap" -eq 1 ] \
-      || fail "mktemp failure did not select sequential liveness fallback (starts before first doctor end=$doctor_overlap)"$'\n'"$(cat "$log")"
-  fi
-
   liveness_starts=$(grep -c '^START .* fm-remote-secondmate-control.sh state$' "$log" || true)
   [ "$liveness_starts" -ge 2 ] \
-    || fail "expected concurrent remote state probes, got $liveness_starts"$'\n'"$(cat "$log")"
+    || fail "expected at least two remote state probes, got $liveness_starts"$'\n'"$(cat "$log")"
 
-  fetch_starts=$(grep -c '^START fleet-fetch ' "$log" || true)
-  [ "$fetch_starts" -ge 1 ] \
-    || fail "clone refresh did not start a fetch to overlap with secondmate probes"$'\n'"$(cat "$log")"
   awk '
-    /^START fleet-fetch / { fleet = 1; if (remote) overlap = 1; next }
-    /^END fleet-fetch / { fleet = 0; next }
-    /^START host-/ { remote++; if (fleet) overlap = 1; next }
-    /^END host-/ { remote-- }
-    END { exit !overlap }
-  ' "$log" || fail "clone refresh did not overlap the secondmate sweeps"$'\n'"$(cat "$log")"
+    $1 == "GAP" { gap = 1 }
+    $1 == "START" {
+      if (running || fleet_finished) bad = 1
+      if ($3 == "fm-remote-doctor.sh" || $4 == "sync" || $2 == "fleet-fetch") {
+        if (operations++ && !gap) bad = 1
+        gap = 0
+      }
+      running = 1
+    }
+    $1 == "END" {
+      if (!running) bad = 1
+      running = 0
+      if ($2 == "fleet-fetch") fleet_finished = 1
+    }
+    END { exit (bad || running || !fleet_finished || operations != 7) }
+  ' "$log" || fail "deferred operations overlapped, skipped their gap, or did not finish with fleet sync"$'\n'"$(cat "$log")"
 
   awk '
     /END .* fm-remote-secondmate-control.sh state$/ { last_liveness = NR }
@@ -320,13 +281,13 @@ EOF
 
   if [ -n "${FM_TEST_EVIDENCE_FILE:-}" ]; then
     {
-      printf '=== %s bootstrap network output ===\n%s\n' "$mode" "$out"
-      printf '=== %s remote operation timeline ===\n' "$mode"
+      printf '=== bootstrap network output ===\n%s\n' "$out"
+      printf '=== remote operation timeline ===\n'
       cat "$log"
     } >> "$FM_TEST_EVIDENCE_FILE"
   fi
 
-  pass "bootstrap network ($mode): per-mate output stays intact, fail-closed, and correctly sequenced"
+  pass "bootstrap network: per-mate output stays intact, fail-closed, and correctly sequenced"
 }
 
 test_remote_inheritance_failure_names_its_own_error_not_an_unchanged_item() {
@@ -769,12 +730,6 @@ test_kill_during_remote_call_keeps_the_reread_owed() {
     marker="$CF_HOME/state/.secondmate-nudge-pending/sm.pending"
     if [ "$script" = fm-bootstrap.sh ]; then
       started='fm-remote-secondmate-control.sh sync'
-      cat > "$CF_FAKEBIN/mktemp" <<SH
-#!/usr/bin/env bash
-case "\$*" in *fm-bootstrap-par.XXXXXX*) exit 1 ;; esac
-exec '$REAL_MKTEMP' "\$@"
-SH
-      chmod +x "$CF_FAKEBIN/mktemp"
     else
       started='^START host-sm fm-remote-inherit[.]sh (put|absent) '
     fi
@@ -816,8 +771,7 @@ SH
   pass "a kill during the remote call keeps the mate's re-read owed"
 }
 
-test_remote_probe_scheduling_keeps_per_mate_lines parallel
-test_remote_probe_scheduling_keeps_per_mate_lines fallback
+test_remote_probe_scheduling_keeps_per_mate_lines
 test_remote_inheritance_failure_names_its_own_error_not_an_unchanged_item
 test_inherit_push_overlaps_items_and_replays_in_order
 test_inherit_push_failure_stops_new_sends

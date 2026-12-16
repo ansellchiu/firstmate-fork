@@ -1639,6 +1639,14 @@ That one line goes out through the shared per-line digest cut, so an over-long f
 Older bulk learning files remain reference-only; this monitor neither loads nor merges them.
 A reported review need is only a recommendation, not cleanup authority.
 
+### Mac host pressure warnings
+
+A Mac can run the optional [host pressure check](../bin/fm-host-pressure-check.sh) on its existing watcher cadence.
+Register a mode-0700 `state/host-pressure-warn.check.sh` shim with `bin/fm-check-register.sh host-pressure-warn`.
+Have the shim set `FM_HOME` to its owning home and exec the tracked check by absolute path.
+Replace an older shim with the same ID and register its new bytes so the watcher runs one check.
+The tracked script owns the sample history, thresholds, and warning behavior.
+
 ## Extensions (config/ext-required)
 
 A firstmate extension is a self-contained package directory that lives in its own repository and carries an `ext.json` manifest.
@@ -2819,7 +2827,7 @@ With the opt-in [Treehouse pool report](#treehouse-pool-report-configtreehouse-p
 
 **Project refresh at startup**
 
-The locked session-start deferred network stage runs bootstrap's best-effort project clone refresh through `fm-fleet-sync.sh`; [`fm-bootstrap.sh`'s header](../bin/fm-bootstrap.sh) owns the exact clone-refresh overlap, liveness-before-convergence, per-mate concurrency, ordered diagnostic replay, and sequential-fallback contract.
+The locked session-start deferred network stage runs bootstrap's best-effort project clone refresh through `fm-fleet-sync.sh`; [`fm-bootstrap.sh`'s header](../bin/fm-bootstrap.sh) owns the ordering and spacing of deferred startup work.
 
 - It emits `FLEET_SYNC:` for skipped refreshes that may matter, recovered self-heals, and `STUCK:` alarms.
 - Normal completed runs keep local-only and no-origin skips silent.

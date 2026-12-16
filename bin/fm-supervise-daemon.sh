@@ -1190,7 +1190,9 @@ wedge_alarm_via_herdr() {  # <summary>
   esac
   command -v herdr >/dev/null 2>&1 || {
     log "wedge alarm: herdr not found; cannot post a herdr notification"; return 1; }
-  wedge_alarm_run_bounded herdr herdr notification show "firstmate: away-mode escalations WEDGED" \
+  # The one-shot CLI stays quiet locally. Keep the explicit request for the
+  # attached viewer, which controls its audio independently.
+  wedge_alarm_run_bounded herdr env HERDR_DISABLE_SOUND=1 herdr notification show "firstmate: away-mode escalations WEDGED" \
     --body "$summary" --sound request >/dev/null 2>&1 && return 0
   log "wedge alarm: herdr notification failed"
   return 1
