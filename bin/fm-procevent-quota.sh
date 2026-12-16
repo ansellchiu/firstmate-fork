@@ -128,8 +128,9 @@ valid_percent() {
 # A slow or failing probe stays 1/4; "incompatible" is reserved for an actual
 # unsupported or unparseable version string.
 # quota-axi exits 1 when every requested provider is unavailable yet still
-# prints a valid snapshot (a scoped read of one unmeasured provider);
-# a non-zero exit with a valid snapshot is a good read.
+# prints a valid snapshot; for a provider watch (a scoped read of one
+# unmeasured provider) a non-zero exit with a valid snapshot is a good read,
+# while the aggregate watch keeps treating it as a read failure.
 quota_json() {
   local timeout=${1:-} output rc=0
   if ! command -v quota-axi >/dev/null 2>&1; then
@@ -153,7 +154,7 @@ quota_json() {
       if fm_timed_out "$rc"; then
         return 1
       fi
-      printf '%s\n' "$output" | fm_quota_json_valid || return 4
+      [ -n "$PROVIDER" ] && printf '%s\n' "$output" | fm_quota_json_valid || return 4
     fi
   else
     rc=0
@@ -162,7 +163,7 @@ quota_json() {
     fm_quota_axi_version_compatible "$output" || return 3
     rc=0
     output=$(quota-axi "$@" 2>/dev/null </dev/null) || rc=$?
-    [ "$rc" -eq 0 ] || printf '%s\n' "$output" | fm_quota_json_valid || return 4
+    [ "$rc" -eq 0 ] || { [ -n "$PROVIDER" ] && printf '%s\n' "$output" | fm_quota_json_valid; } || return 4
   fi
   printf '%s\n' "$output"
 }

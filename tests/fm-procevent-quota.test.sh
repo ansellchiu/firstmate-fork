@@ -207,7 +207,7 @@ if [ "${QUOTA_AXI_UNAVAILABLE_THEN_EXHAUSTED:-0}" = 1 ]; then
   # prints the snapshot and exits 1.
   if [ "$count" -le 3 ]; then
     printf '{"schemaVersion":5,"providers":[{"provider":"cursor","state":{"status":"unavailable","error":"auth_required"},"quotaSemantics":{"status":"unknown","effectiveAvailability":[]}}]}\n' | filter_snapshot
-    [ "$req_provider" != cursor ] || exit 1
+    [ -n "$req_provider" ] && [ "$req_provider" != cursor ] || exit 1
   else
     printf '{"schemaVersion":5,"providers":[{"provider":"cursor","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":0,"runway":{"status":"exhausted_now"}}]}}]}\n' | filter_snapshot
   fi
@@ -578,6 +578,20 @@ out=$(QUOTA_AXI_UNAVAILABLE_THEN_EXHAUSTED=1 QUOTA_AXI_COUNT="$COUNT" PATH="$FAK
 printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "untimed cursor watch did not survive all-unavailable exit-1 reads: $out"
 printf '%s\n' "$out" | grep -qx 'condition_polls: 4' || fail "untimed cursor unavailable polls did not continue to poll 4: $out"
 ok "untimed provider watch treats an all-unavailable exit-1 snapshot as a healthy read"
+
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_UNAVAILABLE_THEN_EXHAUSTED=1 QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider '' --timeout 1)
+[ "$out" = $'quota: quota\nstatus: error\ndetail: 3 consecutive read failures; last quota-axi read failed\ncondition_polls: 3' ] \
+  || fail "timed aggregate watch did not end on all-unavailable exit-1 reads: $out"
+[ "$(cat "$ARGV_LOG")" = $'--json\n--json\n--json' ] \
+  || fail "aggregate unavailable watch passed unexpected quota-axi argv: $(cat "$ARGV_LOG")"
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_UNAVAILABLE_THEN_EXHAUSTED=1 QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10)
+[ "$out" = $'quota: quota\nstatus: error\ndetail: 3 consecutive read failures; last quota-axi read failed\ncondition_polls: 3' ] \
+  || fail "untimed aggregate watch did not end on all-unavailable exit-1 reads: $out"
+ok "aggregate watch treats an all-unavailable exit-1 read as a read failure"
 
 rm -f "$COUNT" "$ARGV_LOG"
 out=$(QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
