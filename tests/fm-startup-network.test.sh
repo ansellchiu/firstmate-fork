@@ -444,6 +444,55 @@ EOF
   pass "fm-startup-network: manual callers cannot forge mutation authority"
 }
 
+# The default aggregate bound must cover the serialized deferred sweeps: each
+# remote secondmate costs liveness plus its convergence budget, and fleet sync
+# runs last. An explicit override remains authoritative.
+test_derived_default_stage_bound_scales_with_serial_mates() {
+  local rec home root log report one three explicit
+  rec=$(new_world derived-serial-budget)
+  IFS='|' read -r home root log <<EOF
+$rec
+EOF
+  cat > "$home/state/.startup-network.status" <<EOF
+state=running
+pid=$$
+started=$(date +%s)
+locked=1
+phases=probe,sweeps
+generation=manual
+lock_pid=
+EOF
+  printf 'kind=secondmate\nhome=%s/sm-alpha\nwindow=sm-alpha\nremote_host=host-alpha\n' "$home" \
+    > "$home/state/alpha.meta"
+  report=$(FM_STARTUP_NETWORK_TIMEOUT='' FM_SSH_CONNECT_TIMEOUT=15 \
+    FM_SECONDMATE_CONVERGENCE_TIMEOUT=75 FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT=20 \
+    FM_INACTIVE_RECONCILE_BUDGET_SECS=10 \
+    run_stage "$home" "$root" report)
+  one=$(printf '%s\n' "$report" | sed -n 's/^Started [0-9]*s ago, bounded at \([0-9][0-9]*\)s\.$/\1/p')
+  [ -n "$one" ] || fail "report did not print the derived stage bound: $report"
+  [ "$one" -ge 120 ] || fail "a home with one mate got a bound below the 120s floor: $one"
+
+  printf 'kind=secondmate\nhome=%s/sm-bravo\nwindow=sm-bravo\nremote_host=host-bravo\n' "$home" \
+    > "$home/state/bravo.meta"
+  printf 'kind=secondmate\nhome=%s/sm-charlie\nwindow=sm-charlie\nremote_host=host-charlie\n' "$home" \
+    > "$home/state/charlie.meta"
+  report=$(FM_STARTUP_NETWORK_TIMEOUT='' FM_SSH_CONNECT_TIMEOUT=15 \
+    FM_SECONDMATE_CONVERGENCE_TIMEOUT=75 FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT=20 \
+    FM_INACTIVE_RECONCILE_BUDGET_SECS=10 \
+    run_stage "$home" "$root" report)
+  three=$(printf '%s\n' "$report" | sed -n 's/^Started [0-9]*s ago, bounded at \([0-9][0-9]*\)s\.$/\1/p')
+  [ -n "$three" ] || fail "report did not print the derived stage bound: $report"
+  [ "$three" -ge $((one + 2 * 75)) ] \
+    || fail "three serial mates were not given room for two more convergence budgets: one=$one three=$three"
+  [ "$three" -ge 300 ] \
+    || fail "three serial mates plus fleet sync did not fit under the default $three s bound"
+
+  report=$(FM_STARTUP_NETWORK_TIMEOUT=45 run_stage "$home" "$root" report)
+  explicit=$(printf '%s\n' "$report" | sed -n 's/^Started [0-9]*s ago, bounded at \([0-9][0-9]*\)s\.$/\1/p')
+  [ "$explicit" = 45 ] || fail "an explicit FM_STARTUP_NETWORK_TIMEOUT override was ignored: $report"
+  pass "fm-startup-network: the default stage bound covers serialized remote mates while an explicit override still wins"
+}
+
 # The unbounded per-call network work is exactly what could wedge a startup. The
 # stage carries one aggregate bound, and hitting it is an actionable line.
 test_the_stage_bound_is_reported_not_swallowed() {
@@ -869,6 +918,7 @@ test_an_actionable_successful_result_still_queues_a_wake
 test_deferred_invalid_secondmate_markers_queue_durable_findings
 test_mutating_sweeps_are_refused_when_the_lock_changed_hands
 test_the_stage_bound_is_reported_not_swallowed
+test_derived_default_stage_bound_scales_with_serial_mates
 test_an_abandoned_run_reads_as_needing_a_rerun
 test_locked_start_is_not_satisfied_by_an_inflight_probe
 test_start_is_single_flight

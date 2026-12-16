@@ -290,6 +290,101 @@ EOF
   pass "bootstrap network: per-mate output stays intact, fail-closed, and correctly sequenced"
 }
 
+test_deferred_stage_completes_serial_mates_and_fleet_sync() {
+  local dir home primary fakebin log state report
+  dir="$TMP_ROOT/stage-serial-budget"
+  home="$dir/home"
+  primary="$dir/primary"
+  mkdir -p "$home/state" "$home/data" "$home/config" "$home/projects" "$primary"
+  git init -q -b main "$primary"
+  cp -R "$ROOT/bin" "$primary/bin"
+  printf 'test primary\n' > "$primary/AGENTS.md"
+  git -C "$primary" add AGENTS.md bin
+  git -C "$primary" commit -qm 'seed primary default branch'
+  fakebin=$(fm_fakebin "$dir")
+  fm_fake_exit0 "$fakebin" gh treehouse tmux node
+  log="$dir/probe.log"
+  : > "$log"
+  install_fake_ssh "$fakebin"
+  install_slow_git "$fakebin" "$REAL_GIT" "$log"
+  cat > "$fakebin/ps" <<'SH'
+#!/usr/bin/env bash
+pid= previous=
+for argument in "$@"; do
+  [ "$previous" = -p ] && pid=$argument
+  previous=$argument
+done
+if [ "$pid" = "${FM_FAKE_HARNESS_PID:-}" ]; then
+  case "$*" in
+    *comm=*) printf '/usr/local/bin/claude\n' ;;
+    *args=*) printf 'claude\n' ;;
+    *ppid=*) /bin/ps -o ppid= -p "$pid" ;;
+  esac
+else
+  /bin/ps "$@"
+fi
+SH
+  chmod +x "$fakebin/ps"
+
+  : > "$home/data/secondmates.md"
+  local spec id host
+  for spec in alpha:host-alpha bravo:host-bravo charlie:host-charlie; do
+    id=${spec%%:*}
+    host=${spec#*:}
+    mkdir -p "$dir/remote/$id/root" "$dir/remote/$id/home"
+    write_remote_registry_line "$home/data/secondmates.md" "$id" "$host" \
+      "$dir/remote/$id/root" "$dir/remote/$id/home"
+    fm_write_secondmate_meta "$home/state/$id.meta" "$dir/remote/$id/home"
+    printf 'remote_host=%s\n' "$host" >> "$home/state/$id.meta"
+  done
+  fm_git_init_commit "$home/projects/alpha"
+  fm_git_add_origin "$home/projects/alpha" "$dir/alpha.origin.git"
+
+  printf '%s\n' $$ > "$home/state/.lock"
+  (
+    PATH="$fakebin:$BASE_PATH" \
+    FM_FAKE_HARNESS_PID=$$ \
+    FM_HOME="$home" \
+    FM_ROOT_OVERRIDE="$primary" \
+    FM_STARTUP_NETWORK_TIMEOUT='' \
+    FM_SSH_CONNECT_TIMEOUT=1 \
+    FM_SECONDMATE_CONVERGENCE_TIMEOUT=2 \
+    FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT=5 \
+    FM_INACTIVE_RECONCILE_BUDGET_SECS=1 \
+    FM_SSH_BIN="$fakebin/fake-ssh" \
+    FM_FAKE_SSH_LOG="$log" \
+    FM_FAKE_SSH_SLEEP=0.4 \
+    FM_FAKE_SSH_UNREACHABLE_HOST=host-bravo \
+    FM_FAKE_SSH_FAIL_HOST=host-alpha \
+    FM_FAKE_SSH_DIRTY_HOST=host-charlie \
+    FM_FAKE_GIT_FETCH_SLEEP=0.4 \
+    FM_INHERITABLE_CONFIG='' \
+    FM_FAKE_TREEHOUSE_LEASE_HELP=1 \
+    "$ROOT/bin/fm-startup-network.sh" start --locked 1 --harvest-pid $$ >/dev/null 2>&1
+  ) || fail "deferred stage start failed for the serial remote-mate fixture"
+
+  FM_HOME="$home" FM_ROOT_OVERRIDE="$primary" \
+    "$ROOT/bin/fm-startup-network.sh" wait 60 >/dev/null \
+    || fail "serial remote-mate stage did not publish inside its bound: status=$(cat "$home/state/.startup-network.status" 2>/dev/null); report=$(cat "$home/state/.startup-network.report" 2>/dev/null)"
+  FM_HOME="$home" FM_ROOT_OVERRIDE="$primary" \
+    "$ROOT/bin/fm-startup-network.sh" harvest --pid $$ >/dev/null 2>&1 || true
+  state=$(sed -n 's/^state=//p' "$home/state/.startup-network.status")
+  [ "$state" = "done" ] \
+    || fail "deferred stage ended $state instead of completing later mates and fleet sync: $(cat "$home/state/.startup-network.report" 2>/dev/null)"
+  report=$(cat "$home/state/.startup-network.report" 2>/dev/null || true)
+  assert_contains "$report" "SECONDMATE_LIVENESS: secondmate bravo:" \
+    "the unreachable mate's diagnostic was lost in the deferred stage"
+  assert_contains "$report" "SECONDMATE_SYNC: secondmate charlie:" \
+    "a later mate's convergence diagnostic was lost in the deferred stage"
+  grep -q '^START host-charlie fm-remote-secondmate-control.sh sync$' "$log" \
+    || fail "the last remote mate's convergence never ran under the stage bound"$'\n'"$(cat "$log")"
+  grep -q '^START fleet-fetch git fetch$' "$log" \
+    || fail "fleet sync never started under the stage bound"$'\n'"$(cat "$log")"
+  grep -q '^END fleet-fetch git fetch$' "$log" \
+    || fail "fleet sync was cut off before completion under the stage bound"$'\n'"$(cat "$log")"
+  pass "deferred stage: serial remote mates and trailing fleet sync complete under the derived bound"
+}
+
 test_remote_inheritance_failure_names_its_own_error_not_an_unchanged_item() {
   local dir home primary fakebin log out sm_root sm_home line
   dir="$TMP_ROOT/inherit-failure"
@@ -772,6 +867,7 @@ test_kill_during_remote_call_keeps_the_reread_owed() {
 }
 
 test_remote_probe_scheduling_keeps_per_mate_lines
+test_deferred_stage_completes_serial_mates_and_fleet_sync
 test_remote_inheritance_failure_names_its_own_error_not_an_unchanged_item
 test_inherit_push_overlaps_items_and_replays_in_order
 test_inherit_push_failure_stops_new_sends

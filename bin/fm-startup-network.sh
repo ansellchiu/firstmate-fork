@@ -20,7 +20,11 @@
 # owner of every network sweep and still runs all of them, unchanged, via its
 # FM_BOOTSTRAP_NETWORK=only phase. bin/fm-inactive-reconcile.sh remains the
 # owner of the startup scan and its separate watcher cadence. Deferral changes
-# WHEN they run, not WHETHER, and three properties make the later run safe:
+# WHEN they run, not WHETHER: the split runs the same sweep set, and the
+# stage's default aggregate bound covers its serial work. A run cut off by
+# that bound reports the remainder as an actionable NETWORK_CHECKS line and
+# the idempotent work reruns on the next stage. Three properties make the later
+# run safe:
 #   - The work is idempotent detection. A run whose report is lost (killed
 #     worker, truncated digest, crashed session) loses no finding: the next run
 #     re-derives the same inactive terminal child, dead secondmate, stuck clone,
@@ -105,9 +109,13 @@
 #   .startup-network.lock     serializes publication, harvest acknowledgement,
 #                             and the wake decision; every wait on it is bounded.
 #
-# The whole stage is bounded by FM_STARTUP_NETWORK_TIMEOUT (default 120s), one
-# aggregate deadline covering both the inactive-outcome scan and network sweeps
-# plus every lock the worker waits on before them.
+# The whole stage is bounded by one aggregate deadline: FM_STARTUP_NETWORK_TIMEOUT
+# when set to a positive integer, otherwise the default derived in
+# bin/fm-startup-budget-lib.sh from the serialized work (inactive scan, gh auth,
+# each remote secondmate's liveness and convergence with stagger gaps, pending
+# handoff routes, and the fleet-sync timeout), never below 120s. It covers the
+# inactive-outcome scan and network sweeps plus every lock the worker waits on
+# before them.
 # Publication and delivery are bounded the same way by FM_SESSION_START_TIMEOUT.
 # A lock that a live process still holds at either deadline ends the worker with
 # a failed record naming that holder and the rerun command, never a wait that
@@ -120,6 +128,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
+DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
+PROJECTS="${FM_PROJECTS_OVERRIDE:-$FM_HOME/projects}"
 
 STATUS_FILE="$STATE/.startup-network.status"
 REPORT_FILE="$STATE/.startup-network.report"
@@ -130,6 +140,8 @@ PUBLISH_LOCK="$STATE/.startup-network.lock"
 
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
+# shellcheck source=bin/fm-startup-budget-lib.sh
+. "$SCRIPT_DIR/fm-startup-budget-lib.sh"
 # fm-timing-lib.sh owns the per-step elapsed record this stage publishes beside
 # its report. Recording is opt-in per run: it stays inert until cmd_run points
 # FM_TIMING_LOG at a file, so nothing else that sources these scripts pays for it.
@@ -169,10 +181,21 @@ age_of() {  # <epoch> - seconds since, or empty when unreadable
   printf '%s' "$(( $(now) - then ))"
 }
 
+_FM_STAGE_BUDGET=
 stage_budget() {
-  local budget=${FM_STARTUP_NETWORK_TIMEOUT:-120}
-  case "$budget" in ''|*[!0-9]*|0) budget=120 ;; esac
-  printf '%s' "$budget"
+  local budget
+  if [ -n "$_FM_STAGE_BUDGET" ]; then
+    printf '%s' "$_FM_STAGE_BUDGET"
+    return 0
+  fi
+  budget=${FM_STARTUP_NETWORK_TIMEOUT:-}
+  case "$budget" in
+    ''|*[!0-9]*|0)
+      budget=$(fm_startup_stage_budget "$STATE" "$DATA" "$PROJECTS")
+      ;;
+  esac
+  _FM_STAGE_BUDGET=$budget
+  printf '%s' "$_FM_STAGE_BUDGET"
 }
 
 delivery_budget() {

@@ -141,15 +141,17 @@
 #          FM_BOOTSTRAP_DETECT_ONLY composes with it unchanged, so `only` plus
 #          detect-only is the read-only `gh auth status` probe on its own.
 #          bin/fm-startup-network.sh owns the deferral: it runs the `only` phase
-#          in a detached bounded worker and publishes the result. This file stays
-#          the single owner of every sweep, and the split changes only WHEN each
-#          runs, never WHETHER. The deferred phase runs one secondmate at a
-#          time, with a one-second gap after each operation before the next
-#          starts. It checks liveness before convergence (which consumes
-#          respawned ids), resumes handoffs, and refreshes clones last.
-#          Remote tracked-file sync and inheritance share a per-mate
-#          FM_SECONDMATE_CONVERGENCE_TIMEOUT budget (secondmate_sync_remote_one
-#          owns it).
+#          in a detached worker under one aggregate deadline and publishes the
+#          result. This file stays the single owner of every sweep. The split
+#          changes WHEN each runs; the deferred phase serializes them with a
+#          one-second gap between potentially heavy operations, and its default
+#          deadline is derived to cover that serial work. A run cut off by the
+#          bound reports the remainder as an actionable NETWORK_CHECKS line and
+#          the idempotent sweeps rerun on the next stage. It checks liveness
+#          before convergence (which consumes respawned ids), resumes handoffs,
+#          and refreshes clones last. Remote tracked-file sync and inheritance
+#          share a per-mate FM_SECONDMATE_CONVERGENCE_TIMEOUT budget
+#          (secondmate_sync_remote_one owns it).
 #          A relaunch that the liveness sweep performs during an `only` run is
 #          always reported, because a digest composed before that run already
 #          printed the superseded endpoint record.
@@ -218,6 +220,8 @@ DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 . "$SCRIPT_DIR/fm-vault-lib.sh"
 # shellcheck source=bin/fm-timeout-lib.sh disable=SC1091
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
+# shellcheck source=bin/fm-startup-budget-lib.sh disable=SC1091
+. "$SCRIPT_DIR/fm-startup-budget-lib.sh"
 # shellcheck source=bin/fm-credential-source-lib.sh disable=SC1091
 . "$SCRIPT_DIR/fm-credential-source-lib.sh"
 # Shared secondmate endpoint probe + guarded relaunch; the watcher's poll tick
@@ -272,35 +276,6 @@ bootstrap_network_stagger() {
   BOOTSTRAP_NETWORK_STARTED=1
 }
 
-fleet_sync_origin_backed_project_count() {
-  local count proj
-  count=0
-  [ -d "$PROJECTS" ] || { echo 0; return 0; }
-  for proj in "$PROJECTS"/*; do
-    [ -d "$proj" ] || continue
-    git -C "$proj" rev-parse --git-dir >/dev/null 2>&1 || continue
-    git -C "$proj" remote get-url origin >/dev/null 2>&1 || continue
-    count=$((count + 1))
-  done
-  echo "$count"
-}
-
-fleet_sync_bootstrap_timeout() {
-  local count timeout
-  if [ -n "${FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT:-}" ]; then
-    case "$FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT" in
-      *[!0-9]*) echo 20 ;;
-      *) echo "$FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT" ;;
-    esac
-    return 0
-  fi
-
-  count=$(fleet_sync_origin_backed_project_count)
-  timeout=$((5 + (3 * count)))
-  [ "$timeout" -ge 20 ] || timeout=20
-  echo "$timeout"
-}
-
 fleet_sync_relay_filtered_output() {
   local tmp=$1 line
   while IFS= read -r line; do
@@ -327,7 +302,7 @@ fleet_sync() {
   [ -d "$PROJECTS" ] || return 0
 
   tmp=$(mktemp "${TMPDIR:-/tmp}/fm-fleet-sync.XXXXXX" 2>/dev/null) || return 0
-  timeout=$(fleet_sync_bootstrap_timeout)
+  timeout=$(fm_startup_fleet_sync_timeout "$PROJECTS")
   monitor_was_on=0
   case $- in *m*) monitor_was_on=1 ;; esac
   set -m 2>/dev/null || true
@@ -585,22 +560,17 @@ secondmate_sync() {
   # (default 75), measured from entry to secondmate_sync_remote_one. Only the
   # tracked-file sync and inheritance push are timed against that deadline;
   # lock acquisition, reply-source arming, and nudge delivery are not wrapped
-  # by this budget. The deferred network stage retains its aggregate bound. A
-  # step that hits it, or finds nothing left, fails like any other failed step,
-  # which leaves the mate unconverged with its retry marker kept. A step cut off
-  # by the budget may already have changed the home without reporting it, so it
-  # also keeps the re-read owed under bin/fm-secondmate-nudge-lib.sh's contract.
-  remote_convergence_budget() {
-    local budget=${FM_SECONDMATE_CONVERGENCE_TIMEOUT:-75}
-    case "$budget" in ''|*[!0-9]*|0) budget=75 ;; esac
-    printf '%s' "$budget"
-  }
-
+  # by this budget. The deferred network stage's aggregate default covers this
+  # serial per-mate budget (bin/fm-startup-budget-lib.sh). A step that hits it,
+  # or finds nothing left, fails like any other failed step, which leaves the
+  # mate unconverged with its retry marker kept. A step cut off by the budget
+  # may already have changed the home without reporting it, so it also keeps
+  # the re-read owed under bin/fm-secondmate-nudge-lib.sh's contract.
   secondmate_sync_remote_one() {  # <id> <home> <remote-host>
     local id=$1 _home=$2 remote_host=$3
     local sync_out='' sync_rc inherit_out='' inherit_rc nudge_needed remote_marker remote_pending converged out remote_lock remote_generation
     local budget deadline left
-    budget=$(remote_convergence_budget)
+    budget=$(fm_startup_convergence_budget)
     deadline=$(( $(date +%s) + budget ))
     remote_lock=$(fm_remote_inherit_transaction_lock_path "$STATE" "$id" 2>/dev/null || true)
     if [ -z "$remote_lock" ] || ! fm_lock_acquire_wait "$remote_lock"; then
