@@ -1,0 +1,3 @@
+ok - fm_backend_herdr_send_text_line: invokes pane run atomically and propagates failures
+ok - fm-backend-herdr-smoke: proves post-restart shell execution readiness before send_text_line even when prompt text is already visible
+exit=0
