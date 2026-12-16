@@ -1,0 +1,13 @@
+bin/fm-spawn.sh fresh {run-worktree}/.lab/hash --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.lab/fm
+error: spawn refused: the no-mistakes gate for {run-worktree}/.lab/hash does not match the project:
+no-mistakes gate object-format mismatch: clone is sha256 but gate {run-worktree}/.lab/hash.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 {run-worktree}/.lab/hash.git", then run "no-mistakes init" in {run-worktree}/.lab/hash (its bare-repo step is a no-op on an existing gate). The gate has 1 recorded run(s): get the supervisor's approval before replacing it.
+exit=1
+fm-retry zsh
+bin/fm-spawn.sh retry --relaunch
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.lab/fm
+error: spawn refused: the no-mistakes gate for {run-worktree}/.lab/hash does not match the project:
+no-mistakes gate object-format mismatch: clone is sha256 but gate {run-worktree}/.lab/hash.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 {run-worktree}/.lab/hash.git", then run "no-mistakes init" in {run-worktree}/.lab/hash (its bare-repo step is a no-op on an existing gate). The gate has 1 recorded run(s): get the supervisor's approval before replacing it.
+exit=1
+fm-retry zsh
+retry.meta

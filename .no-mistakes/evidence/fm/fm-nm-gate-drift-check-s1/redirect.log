@@ -1,0 +1,11 @@
+bin/fm-nm-gate-check.sh {run-worktree}/.lab/good
+b'CONNECT api.github.com:443 HTTP/1.1'
+b'GET /repos/example/current HTTP/1.1'
+local API b'{"full_name": "Example/Current"}'
+exit 0
+bin/fm-nm-gate-check.sh {run-worktree}/.lab/good
+b'CONNECT api.github.com:443 HTTP/1.1'
+b'GET /repos/example/current HTTP/1.1'
+local API b'{"full_name": "Example/New"}'
+no-mistakes origin rename mismatch: github.com/example/current resolves to github.com/Example/New; remedy: update clone and gate origins to the canonical repository and run "no-mistakes init" in {run-worktree}/.lab/good to refresh registration.
+exit 1

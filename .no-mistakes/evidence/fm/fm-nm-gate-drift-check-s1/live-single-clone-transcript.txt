@@ -1,0 +1,125 @@
+=================== S1 SHA-256 clone behind a plain 'git init --bare' (SHA-1) gate ===================
+gate object format: sha1  clone: sha256
+-- reproduce the original failure: push clone -> gate
+$ git -C /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1/clone push no-mistakes main
+fatal: the receiving end does not support this repository's hash algorithm
+[exit 128]
+
+-- the drift check
+$ {run-worktree}/bin/fm-nm-gate-check.sh /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1/clone
+no-mistakes gate object-format mismatch: clone is sha256 but gate /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1/gate.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1/gate.git", then run "no-mistakes init" in /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1/clone (its bare-repo step is a no-op on an existing gate).
+rename redirect check skipped: github.com/example/pfocr (GitHub CLI unavailable or offline).
+[exit 1]
+
+=================== S1b same gate with recorded runs in the state DB ===================
+$ {run-worktree}/bin/fm-nm-gate-check.sh /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1b/clone
+no-mistakes gate object-format mismatch: clone is sha256 but gate /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1b/abc123.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1b/abc123.git", then run "no-mistakes init" in /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1b/clone (its bare-repo step is a no-op on an existing gate). The gate has 2 recorded run(s): get the supervisor's approval before replacing it.
+rename redirect check skipped: github.com/example/plexus (GitHub CLI unavailable or offline).
+[exit 1]
+
+=================== S2 apply the printed remedy (move aside, git init --bare --object-format=sha256, restore hooks) then re-check and push ===================
+(hooks restored by hand standing in for 'no-mistakes init', which the gate phase may not run)
+$ {run-worktree}/bin/fm-nm-gate-check.sh /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1/clone
+rename redirect check skipped: github.com/example/pfocr (GitHub CLI unavailable or offline).
+[exit 0]
+
+$ git -C /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1/clone push no-mistakes main
+To /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1/gate.git
+ * [new branch]      main -> main
+[exit 0]
+
+=================== S3 gate origin names a repository GitHub has renamed (real gh-axi lookup) ===================
+$ {run-worktree}/bin/fm-nm-gate-check.sh /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s3/clone
+no-mistakes origin rename mismatch: github.com/ansellchiu/portfolio-visibility resolves to github.com/ansellchiu/vantage; remedy: update clone and gate origins to the canonical repository and run "no-mistakes init" in /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s3/clone to refresh registration.
+[exit 1]
+
+-- after re-pointing both origins at the canonical name
+$ {run-worktree}/bin/fm-nm-gate-check.sh /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s3/clone
+[exit 0]
+
+=================== S4 adversarial origin forms ===================
+-- S4a ssh clone vs https gate, GitHub case variant: must NOT be drift
+$ {run-worktree}/bin/fm-nm-gate-check.sh /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s4a/clone
+rename redirect check skipped: github.com/example/proj (GitHub CLI unavailable or offline).
+[exit 0]
+
+-- S4b gate origin names a different repository: drift
+$ {run-worktree}/bin/fm-nm-gate-check.sh /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s4b/clone
+no-mistakes gate origin mismatch: clone=https://github.com/example/proj.git gate=https://github.com/example/other.git registry=unavailable; remedy: verify the intended upstream, then "git --git-dir=/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s4b/gate.git remote set-url origin https://github.com/example/proj.git" and run "no-mistakes init" in /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s4b/clone to refresh registration.
+rename redirect check skipped: github.com/example/proj (GitHub CLI unavailable or offline).
+rename redirect check skipped: github.com/example/other (GitHub CLI unavailable or offline).
+[exit 1]
+
+-- S4c Gerrit project names differ only in case: distinct projects, drift
+$ {run-worktree}/bin/fm-nm-gate-check.sh /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s4c/clone
+no-mistakes gate origin mismatch: clone=ssh://git@gerrit.example.com:29418/Team/Proj gate=ssh://git@gerrit.example.com:29418/team/proj registry=unavailable; remedy: verify the intended upstream, then "git --git-dir=/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s4c/gate.git remote set-url origin ssh://git@gerrit.example.com:29418/Team/Proj" and run "no-mistakes init" in /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s4c/clone to refresh registration.
+rename redirect check skipped: gerrit.example.com/Team/Proj (GitHub CLI unavailable or offline).
+rename redirect check skipped: gerrit.example.com/team/proj (GitHub CLI unavailable or offline).
+[exit 1]
+
+-- S4d registry upstream_url disagrees with clone+gate
+$ {run-worktree}/bin/fm-nm-gate-check.sh /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s4d/clone
+no-mistakes gate origin mismatch: clone=https://github.com/example/proj.git gate=https://github.com/example/proj.git registry=https://github.com/example/oldname.git; remedy: verify the intended upstream, then "git --git-dir=/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s4d/gate.git remote set-url origin https://github.com/example/proj.git" and run "no-mistakes init" in /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s4d/clone to refresh registration.
+rename redirect check skipped: github.com/example/proj (GitHub CLI unavailable or offline).
+rename redirect check skipped: github.com/example/oldname (GitHub CLI unavailable or offline).
+[exit 1]
+
+=================== S5 other stale-gate postures ===================
+-- S5a gate missing managed post-receive hook
+$ {run-worktree}/bin/fm-nm-gate-check.sh /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s5a/clone
+rename redirect check skipped: github.com/example/proj (GitHub CLI unavailable or offline).
+no-mistakes gate missing managed hook: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s5a/gate.git/hooks/post-receive does not exist, so pushes bypass the pipeline; remedy: run "no-mistakes init" in /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s5a/clone to reinstall the managed hooks.
+[exit 1]
+
+-- S5b no-mistakes remote points at a deleted gate
+$ {run-worktree}/bin/fm-nm-gate-check.sh /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s5b/clone
+no-mistakes gate missing: remote no-mistakes points at /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s5b/gate.git, which does not exist; remedy: run "no-mistakes init" in /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s5b/clone to recreate the gate, or remove the stale remote with "git -C /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s5b/clone remote remove no-mistakes" first.
+[exit 1]
+
+-- S5c clone without a no-mistakes remote (out of scope)
+$ {run-worktree}/bin/fm-nm-gate-check.sh /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s5c/clone
+[exit 0]
+
+-- S5d usage errors
+$ {run-worktree}/bin/fm-nm-gate-check.sh
+fm-nm-gate-check.sh - read-only drift check for a no-mistakes gate.
+
+Usage: fm-nm-gate-check.sh <clone-path>
+       fm-nm-gate-check.sh --all
+
+A no-mistakes gate is a bare repository the pipeline pushes through. no-mistakes
+creates it once, with a plain `git init --bare` (so always the SHA-1 object
+format), and `no-mistakes init` never repairs an existing gate. A gate can
+therefore record an older posture than its clone has now, and the pipeline's
+push step then fails or misroutes after a worker has already spent a run.
+This check reports each such mismatch, one line per mismatch on stdout, and
+exits 1 if any is found (0 when the gate agrees, 2 on a usage error).
+
+Checked, for the clone's `no-mistakes` remote resolved to its gate directory:
+  - object format: the clone's vs the gate's `git rev-parse --show-object-format`
+  - origin: gate, clone and available registry upstream_url, normalised across
+    SSH/HTTPS URL forms (host case-folded; owner/repo case-folded only on
+    github.com, where case is not part of repository identity); GitHub rename
+    redirects via gh-axi when available (offline/unavailable redirect checks
+    are reported on stderr, not failures)
+  - managed hooks: the gate's hooks/pre-receive and hooks/post-receive exist
+  - the remote points at a path that exists
+A clone with no `no-mistakes` remote is out of scope: nothing printed, exit 0.
+Every mismatch line names its remedy. This script never applies one: it only
+reads, and a remedy that replaces a gate is the operator's or firstmate's call.
+
+--all walks the repos table of the no-mistakes state database read-only, in
+one home resolved for the current directory (NM_HOME or the configured resolver).
+It does not enumerate other homes. Homes sharing that database share this
+inventory. The state-database path is printed first, then a line for every registered
+repo: `ok <path>`, the path-prefixed mismatch lines, or `skipped <path>: clone
+missing`, `skipped <path>: not a git repo`, or `skipped <path>: no gate remote`
+(never `ok` for a repo that was not checked). A skip is not a mismatch. It
+exits 1 when any repo mismatches and 2 on a database read error.
+No remedy changes a repo's history or delivery mode.
+[exit 2]
+
+$ {run-worktree}/bin/fm-nm-gate-check.sh /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/does-not-exist
+error: clone path is not a directory: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/does-not-exist
+[exit 2]
+

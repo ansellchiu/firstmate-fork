@@ -1,0 +1,45 @@
+b3d90bf88bb4bb2c530fe9867116df36d89672e0  nm/state.sqlite
+608eeb7488042453c9ca40f7e1398fc1a270f3f4  nm/state.sqlite-shm
+da39a3ee5e6b4b0d3255bfef95601890afd80709  nm/state.sqlite-wal
+2239464414ab94d4603ae93142dbcc12fd7c4068  hash.git/config
+fm-nm-gate-check.sh {run-worktree}/.lab/outside
+exit=0
+fm-nm-gate-check.sh {run-worktree}/.lab/good
+rename redirect check skipped: github.com/example/current (GitHub CLI unavailable or offline).
+exit=0
+fm-nm-gate-check.sh --all
+state database: {run-worktree}/.lab/nm/state.sqlite
+skipped {run-worktree}/.lab/absent: clone missing
+{run-worktree}/.lab/good: rename redirect check skipped: github.com/example/current (GitHub CLI unavailable or offline).
+ok {run-worktree}/.lab/good
+{run-worktree}/.lab/hash: no-mistakes gate object-format mismatch: clone is sha256 but gate {run-worktree}/.lab/hash.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 {run-worktree}/.lab/hash.git", then run "no-mistakes init" in {run-worktree}/.lab/hash (its bare-repo step is a no-op on an existing gate). The gate has 1 recorded run(s): get the supervisor's approval before replacing it.
+{run-worktree}/.lab/hooks: rename redirect check skipped: github.com/example/current (GitHub CLI unavailable or offline).
+{run-worktree}/.lab/hooks: no-mistakes gate missing managed hook: {run-worktree}/.lab/hooks.git/hooks/pre-receive does not exist, so pushes bypass the pipeline; remedy: run "no-mistakes init" in {run-worktree}/.lab/hooks to reinstall the managed hooks.
+{run-worktree}/.lab/hooks: no-mistakes gate missing managed hook: {run-worktree}/.lab/hooks.git/hooks/post-receive does not exist, so pushes bypass the pipeline; remedy: run "no-mistakes init" in {run-worktree}/.lab/hooks to reinstall the managed hooks.
+{run-worktree}/.lab/missing: no-mistakes gate missing: remote no-mistakes points at file://{run-worktree}/.lab/missing.git, which does not exist; remedy: run "no-mistakes init" in {run-worktree}/.lab/missing to recreate the gate, or remove the stale remote with "git -C {run-worktree}/.lab/missing remote remove no-mistakes" first.
+skipped {run-worktree}/.lab/outside: no gate remote
+skipped {run-worktree}/.lab/plain: not a git repo
+{run-worktree}/.lab/registry: rename redirect check skipped: github.com/example/current (GitHub CLI unavailable or offline).
+{run-worktree}/.lab/registry: rename redirect check skipped: github.com/example/old (GitHub CLI unavailable or offline).
+{run-worktree}/.lab/registry: no-mistakes gate origin mismatch: clone=https://github.com/Example/Current.git gate=git@GITHUB.COM:example/current registry=https://github.com/example/old.git; remedy: verify the intended upstream, then "git --git-dir={run-worktree}/.lab/registry.git remote set-url origin https://github.com/Example/Current.git" and run "no-mistakes init" in {run-worktree}/.lab/registry to refresh registration.
+{run-worktree}/.lab/stale: rename redirect check skipped: gerrit.invalid/Team/Proj (GitHub CLI unavailable or offline).
+{run-worktree}/.lab/stale: rename redirect check skipped: gerrit.invalid/team/proj (GitHub CLI unavailable or offline).
+{run-worktree}/.lab/stale: no-mistakes gate origin mismatch: clone=ssh://git@gerrit.invalid:29418/Team/Proj gate=ssh://git@gerrit.invalid:29418/team/proj registry=ssh://git@gerrit.invalid:29418/Team/Proj; remedy: verify the intended upstream, then "git --git-dir={run-worktree}/.lab/stale.git remote set-url origin ssh://git@gerrit.invalid:29418/Team/Proj" and run "no-mistakes init" in {run-worktree}/.lab/stale to refresh registration.
+exit=1
+b3d90bf88bb4bb2c530fe9867116df36d89672e0  nm/state.sqlite
+608eeb7488042453c9ca40f7e1398fc1a270f3f4  nm/state.sqlite-shm
+da39a3ee5e6b4b0d3255bfef95601890afd80709  nm/state.sqlite-wal
+2239464414ab94d4603ae93142dbcc12fd7c4068  hash.git/config
+fm-nm-gate-check.sh --all
+state database: {run-worktree}/.lab/absent/state.sqlite
+Error: unable to open database "{run-worktree}/.lab/absent/state.sqlite": unable to open database file
+error: cannot read registered repos from {run-worktree}/.lab/absent/state.sqlite
+exit=2
+fm-nm-gate-check.sh --all
+state database: {run-worktree}/.lab/broken/state.sqlite
+Error: in prepare, file is not a database (26)
+error: cannot read registered repos from {run-worktree}/.lab/broken/state.sqlite
+exit=2
+fm-nm-gate-check.sh {run-worktree}/.lab/hash
+no-mistakes gate object-format mismatch: clone is sha256 but gate {run-worktree}/.lab/hash.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 {run-worktree}/.lab/hash.git", then run "no-mistakes init" in {run-worktree}/.lab/hash (its bare-repo step is a no-op on an existing gate). The gate has 1 recorded run(s): get the supervisor's approval before replacing it.
+exit=1

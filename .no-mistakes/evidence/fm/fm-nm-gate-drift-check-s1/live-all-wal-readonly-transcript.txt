@@ -1,0 +1,19 @@
+== S6 (fixture corrected) --all over a WAL-mode state DB closed without sidecars, as no-mistakes leaves it
+file-header write/read version bytes (2 2 = WAL mode):             2   2                                                        
+state.sqlite
+before sha256: e2c23331a461999c21fc60f494d47a1bbc46a6f7e8345acc92fcfd84ca523348
+$ (cd /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV && fm-nm-gate-check.sh --all)
+state database: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/nm-all/state.sqlite
+skipped /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/gone/clone: clone missing
+skipped /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/notgit: not a git repo
+ok /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1/clone
+/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1b/clone: no-mistakes gate object-format mismatch: clone is sha256 but gate /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1b/abc123.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1b/abc123.git", then run "no-mistakes init" in /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1b/clone (its bare-repo step is a no-op on an existing gate).
+ok /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s3/clone
+skipped /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s5c/clone: no gate remote
+[exit 1]
+after sha256:  e2c23331a461999c21fc60f494d47a1bbc46a6f7e8345acc92fcfd84ca523348
+state.sqlite
+DB bytes unchanged
+no -wal/-shm sidecars created
+== single-clone check against the same closed DB also leaves it untouched (runs note read)
+state.sqlite

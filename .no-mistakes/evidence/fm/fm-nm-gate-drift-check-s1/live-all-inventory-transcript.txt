@@ -1,0 +1,34 @@
+== S6 --all over a WAL-mode state DB closed without sidecars
+journal_mode on disk: delete
+state.sqlite
+state.sqlite-shm
+state.sqlite-wal
+before: e2c23331a461999c21fc60f494d47a1bbc46a6f7e8345acc92fcfd84ca523348  /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/nm-all/state.sqlite
+$ (cd /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV && fm-nm-gate-check.sh --all)
+state database: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/nm-all/state.sqlite
+skipped /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/gone/clone: clone missing
+skipped /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/notgit: not a git repo
+ok /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1/clone
+/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1b/clone: no-mistakes gate object-format mismatch: clone is sha256 but gate /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1b/abc123.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1b/abc123.git", then run "no-mistakes init" in /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s1b/clone (its bare-repo step is a no-op on an existing gate).
+ok /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s3/clone
+skipped /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/s5c/clone: no gate remote
+[exit 1]
+after:  e2c23331a461999c21fc60f494d47a1bbc46a6f7e8345acc92fcfd84ca523348  /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/nm-all/state.sqlite
+state.sqlite
+state.sqlite-shm
+state.sqlite-wal
+DB bytes unchanged
+/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/nm-all/state.sqlite-shm
+/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/nm-all/state.sqlite-wal
+SIDECARS CREATED
+
+== S6b --all with a corrupt state DB must not read as an empty inventory
+state database: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/nm-bad/state.sqlite
+Error: in prepare, file is not a database (26)
+error: cannot read registered repos from /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/nm-bad/state.sqlite
+[exit 2]
+== S6c --all with no state DB at all
+state database: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/nm-none/state.sqlite
+Error: unable to open database "/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/nm-none/state.sqlite": unable to open database file
+error: cannot read registered repos from /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//gatecheck-live.8SWBlV/nm-none/state.sqlite
+[exit 2]

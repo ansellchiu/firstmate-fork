@@ -1,0 +1,27 @@
+# Live fm-spawn gate guard in a disposable lab home (bin/fm-lab-home.sh create), private tmux socket -L fm-lab
+# Projects are SHA-256 clones; gate 'pfocr' made with plain 'git init --bare' (SHA-1), gate 'healthy' SHA-256.
+# HOME and TREEHOUSE_ROOT pointed inside the lab; FM_SPAWN_NO_GUARD=1 skipped the watcher guard so no background watchers outlive the lab.
+
+## A. no-mistakes ship behind the drifted (SHA-1) gate
+$ FM_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EcSkT3 fm-spawn.sh gd-refuse /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EcSkT3/projects/pfocr --mode no-mistakes --yolo off --harness 'sleep 600'
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EcSkT3
+error: spawn refused: the no-mistakes gate for /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EcSkT3/projects/pfocr does not match the project:
+no-mistakes gate object-format mismatch: clone is sha256 but gate /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.EcSkT3/gates/pfocr.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.EcSkT3/gates/pfocr.git", then run "no-mistakes init" in /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EcSkT3/projects/pfocr (its bare-repo step is a no-op on an existing gate).
+[exit 1]
+task records in state/ afterwards: none; worktrees of pfocr: 1 (primary only)
+
+## B. no-mistakes ship behind the matching (SHA-256) gate
+$ FM_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EcSkT3 fm-spawn.sh gd-admit /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EcSkT3/projects/healthy --mode no-mistakes --yolo off --harness 'sleep 600'
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EcSkT3
+warning: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EcSkT3/data/gd-admit/launch-brief.md records no ship branch; defaulting to legacy branch fm/gd-admit
+spawned gd-admit harness=sleep kind=ship mode=no-mistakes yolo=off window=primary:fm-gd-admit worktree=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EcSkT3/pool/.treehouse/healthy-ef0847/1/healthy
+[exit 0]
+
+## C. gate for 'healthy' then recreated as SHA-1 (plain git init --bare); relaunch of gd-admit into its idle endpoint
+(attempt 1 after killing the worker window was refused for an unrelated reason: endpoint absence unprovable; attempt 2 refused on unknown harness 'sleep' recorded in the meta; meta harness then set to claude)
+$ fm-spawn.sh gd-admit --relaunch
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EcSkT3
+error: spawn refused: the no-mistakes gate for /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EcSkT3/projects/healthy does not match the project:
+no-mistakes gate object-format mismatch: clone is sha256 but gate /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.EcSkT3/gates/healthy.git is sha1, so the gate push fails with "receiving end does not support this repository's hash algorithm"; remedy: move the gate aside, "git init --bare --object-format=sha256 /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.EcSkT3/gates/healthy.git", then run "no-mistakes init" in /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EcSkT3/projects/healthy (its bare-repo step is a no-op on an existing gate).
+[exit 1]
+endpoint pane after relaunch: bash=bash fm-gd-admit=bash  (no worker launched)
