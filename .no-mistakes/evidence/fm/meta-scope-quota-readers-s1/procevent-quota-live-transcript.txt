@@ -1,0 +1,49 @@
+### P1 provider watch poll reads only codex at read time and fires below threshold (codex 60% < 70%)
+$ fm-procevent-quota.sh poll --interval 1 --threshold 70 --provider codex --timeout 20
+quota: quota-codex
+status: low
+detail: {"provider":"codex","best":{"scope":"all_models","status":"known","effectivePercentRemaining":60,"boundedBy":["five_hour","weekly"],"limitingWindowIds":["weekly"],"pace":{"status":"mixed","aheadWindowIds":["weekly"],"worstReservePercentPoints":-11.4083,"worstReserveWindowId":"weekly"},"runway":{"status":"projected_exhaustion","usableRunwaySeconds":259384,"projectedExhaustedAt":"2026-12-19T02:41:04.155Z","limitingWindowId":"weekly","projectionConfidence":"established"},"selection":{"status":"known","spendPriority":-0.5059}}}
+condition_polls: 1
+exit=0
+--- quota-axi argv recorded by passthrough wrapper (real quota-axi):
+quota-axi --version
+quota-axi --json --provider codex
+
+### P2 aggregate watch poll (no --provider) keeps the unscoped read, fires on lowest row
+$ fm-procevent-quota.sh poll --interval 1 --threshold 65 --timeout 20
+quota: quota
+status: low
+detail: {"provider":"aggregate","summary":[{"provider":"claude","best":{"scope":"all_models","status":"known","effectivePercentRemaining":70,"boundedBy":["five_hour","seven_day"],"limitingWindowIds":["seven_day"],"pace":{"status":"mixed","aheadWindowIds":["seven_day"],"worstReservePercentPoints":-1.4083,"worstReserveWindowId":"seven_day"},"runway":{"status":"projected_exhaustion","usableRunwaySeconds":403486,"projectedExhaustedAt":"2026-12-20T18:42:46.966Z","limitingWindowId":"seven_day","projectionConfidence":"established"},"selection":{"status":"known","spendPriority":-0.0423}}},{"provider":"codex","best":{"scope":"all_models","status":"known","effectivePercentRemaining":60,"boundedBy":["five_hour","weekly"],"limitingWindowIds":["weekly"],"pace":{"status":"mixed","aheadWindowIds":["weekly"],"worstReservePercentPoints":-11.4083,"worstReserveWindowId":"weekly"},"runway":{"status":"projected_exhaustion","usableRunwaySeconds":259384,"projectedExhaustedAt":"2026-12-19T02:41:04.725Z","limitingWindowId":"weekly","projectionConfidence":"established"},"selection":{"status":"known","spendPriority":-0.5059}}},{"provider":"cursor","best":null},{"provider":"copilot","best":null},{"provider":"grok","best":null},{"provider":"kimi","best":null},{"provider":"zai","best":null},{"provider":"agy","best":null},{"provider":"alibaba","best":null},{"provider":"opencode-go","best":null},{"provider":"commandcode","best":null},{"provider":"minimax","best":null},{"provider":"mimo","best":null},{"provider":"deepseek","best":null},{"provider":"openrouter","best":null},{"provider":"elevenlabs","best":null},{"provider":"devin","best":null},{"provider":"muse","best":null},{"provider":"higgsfield","best":null}]}
+condition_polls: 1
+exit=0
+--- quota-axi argv recorded by passthrough wrapper (real quota-axi):
+quota-axi --version
+quota-axi --json
+
+### P3 stale muse watch poll ends at once with a terminal error block, no quota-axi read
+$ fm-procevent-quota.sh poll --interval 1 --threshold 70 --provider muse --timeout 20
+quota: quota-muse
+status: error
+detail: muse quota is not watched: reading it can raise an unattended Keychain prompt
+condition_polls: 0
+exit=0
+--- quota-axi argv recorded by passthrough wrapper (real quota-axi):
+(no quota-axi call)
+
+### P4 unsupported-provider watch poll ends at once with a terminal error block, no quota-axi read
+$ fm-procevent-quota.sh poll --interval 1 --threshold 70 --provider google --timeout 20
+quota: quota-google
+status: error
+detail: quota-axi does not support provider google
+condition_polls: 0
+exit=0
+--- quota-axi argv recorded by passthrough wrapper (real quota-axi):
+(no quota-axi call)
+
+### P5 arm --provider muse is refused, nothing registered
+$ fm-procevent-quota.sh arm --interval 60 --threshold 10 --provider muse
+error: muse quota is not watched: reading it can raise an unattended Keychain prompt
+exit=1
+--- quota-axi argv recorded by passthrough wrapper (real quota-axi):
+(no quota-axi call)
+

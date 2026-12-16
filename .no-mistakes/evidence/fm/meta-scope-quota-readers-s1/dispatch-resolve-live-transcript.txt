@@ -1,0 +1,92 @@
+### S1 scoped read: matched rule with claude+codex candidates (unmatched cursor rule and kimi default never named)
+$ fm-dispatch-resolve.sh brief.md --project pager   (rules: [{"use":[{"harness":"claude","model":"sonnet"},{"harness":"codex","model":"gpt-5.6-sol"}],"floor":null,"min_confidence":null},{"use":[{"harness":"cursor","model":"cursor-grok-4.6-medium"}],"floor":null,"min_confidence":null}])
+dispatch-resolve:
+  status: clear
+  model: lab-model   latency_ms: 15   tokens: 10/5
+  rule: rule_1 (A simple bug fix with a stated root cause.)   confidence: 0.93
+  probabilities: rule_1=0.93 rule_2=0.04 default=0.03
+  note: rule matched
+  candidate: claude:sonnet  provider=claude  scope=all_models  remaining=70%  spendPriority=-0.0426  runway=projected_exhaustion  -> eligible
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=60%  spendPriority=-0.5064  runway=projected_exhaustion  -> eligible
+  profile: --harness 'claude' --model 'sonnet'
+exit=0
+--- quota-axi argv recorded by passthrough wrapper (real quota-axi 0.1.72):
+quota-axi --provider claude,codex --json
+
+### S2 Muse candidate (harness muse, and pi with explicit provider muse) beside codex: muse never named, Muse eligible-unranked
+$ fm-dispatch-resolve.sh brief.md --project pager   (rules: [{"use":[{"harness":"muse","model":"muse-large"},{"harness":"pi","model":"meta/muse-large","provider":"muse"},{"harness":"codex","model":"gpt-5.6-sol"}],"floor":null,"min_confidence":null}])
+dispatch-resolve:
+  status: clear
+  model: lab-model   latency_ms: 12   tokens: 10/5
+  rule: rule_1 (A simple bug fix with a stated root cause.)   confidence: 0.93
+  probabilities: rule_1=0.93 default=0.07
+  note: rule matched
+  note: 2 eligible candidate(s) unranked (meta, muse)
+  candidate: muse:muse-large  provider=meta  -> eligible, unranked: provider meta not in the quota snapshot: disclosed uncertainty
+  candidate: pi:meta/muse-large  provider=muse  -> eligible, unranked: provider muse not in the quota snapshot: disclosed uncertainty
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=60%  spendPriority=-0.5064  runway=projected_exhaustion  -> eligible
+  profile: --harness 'codex' --model 'gpt-5.6-sol'
+exit=0
+--- quota-axi argv recorded by passthrough wrapper (real quota-axi 0.1.72):
+quota-axi --provider codex --json
+
+### S3 unsupported provider google beside claude: real quota-axi not asked for google, claude still measured and dispatch resolves
+$ fm-dispatch-resolve.sh brief.md --project pager   (rules: [{"use":[{"harness":"gemini","model":"gemini-3-pro","provider":"google"},{"harness":"claude","model":"sonnet"}],"floor":null,"min_confidence":null}])
+dispatch-resolve:
+  status: clear
+  model: lab-model   latency_ms: 12   tokens: 10/5
+  rule: rule_1 (A simple bug fix with a stated root cause.)   confidence: 0.93
+  probabilities: rule_1=0.93 default=0.07
+  note: rule matched
+  note: 1 eligible candidate(s) unranked (google)
+  candidate: gemini:gemini-3-pro  provider=google  -> eligible, unranked: provider google not in the quota snapshot: disclosed uncertainty
+  candidate: claude:sonnet  provider=claude  scope=all_models  remaining=70%  spendPriority=-0.0426  runway=projected_exhaustion  -> eligible
+  profile: --harness 'claude' --model 'sonnet'
+exit=0
+--- quota-axi argv recorded by passthrough wrapper (real quota-axi 0.1.72):
+quota-axi --provider claude --json
+
+### S4 Muse-only rule: no quota-axi call at all, Muse eligible-unranked
+$ fm-dispatch-resolve.sh brief.md --project pager   (rules: [{"use":[{"harness":"muse","model":"muse-large"}],"floor":null,"min_confidence":null}])
+dispatch-resolve:
+  status: escalate
+  model: lab-model   latency_ms: 28   tokens: 10/5
+  rule: rule_1 (A simple bug fix with a stated root cause.)   confidence: 0.93
+  probabilities: rule_1=0.93 default=0.07
+  reason: no rankable eligible candidate
+  note: rule matched
+  candidate: muse:muse-large  provider=meta  -> eligible, unranked: provider meta not in the quota snapshot: disclosed uncertainty
+exit=0
+--- quota-axi argv recorded by passthrough wrapper (real quota-axi 0.1.72):
+(no quota-axi call)
+
+### S5 fallback to a floored runner-up (codex floor 20% ok): floor provider codex is in the scoped read, fallback resolves clear
+$ fm-dispatch-resolve.sh brief.md --project pager   (rules: [{"use":{"harness":"cursor","model":"cursor-grok-4.6-medium"},"floor":null,"min_confidence":0.9},{"use":{"harness":"claude","model":"sonnet"},"floor":{"provider":"codex","scope":"all_models","min_percent":20},"min_confidence":0.5}])
+dispatch-resolve:
+  status: clear
+  model: lab-model   latency_ms: 14   tokens: 10/5
+  rule: rule_1 (Feature work.)   confidence: 0.4
+  probabilities: rule_1=0.4 rule_2=0.6 default=0.0
+  fallback: rule_2 (A simple bug fix with a stated root cause.) probability 0.6 clears its floor 0.5; rule_1 probability 0.4 is below its floor 0.9
+  note: rule matched
+  candidate: claude:sonnet  provider=claude  scope=all_models  remaining=70%  spendPriority=-0.0426  runway=projected_exhaustion  -> eligible
+  profile: --harness 'claude' --model 'sonnet'
+exit=0
+--- quota-axi argv recorded by passthrough wrapper (real quota-axi 0.1.72):
+quota-axi --provider claude,codex,kimi --json
+
+### S5b fallback runner-up floor below (codex 60% < 70%): falls to default codex, which is in the scoped read
+$ fm-dispatch-resolve.sh brief.md --project pager   (rules: [{"use":{"harness":"cursor","model":"cursor-grok-4.6-medium"},"floor":null,"min_confidence":0.9},{"use":{"harness":"claude","model":"sonnet"},"floor":{"provider":"codex","scope":"all_models","min_percent":70},"min_confidence":0.5}])
+dispatch-resolve:
+  status: clear
+  model: lab-model   latency_ms: 16   tokens: 10/5
+  rule: rule_1 (Feature work.)   confidence: 0.4
+  probabilities: rule_1=0.4 rule_2=0.6 default=0.0
+  fallback: rule_2 (A simple bug fix with a stated root cause.) probability 0.6 clears its floor 0.5; rule_1 probability 0.4 is below its floor 0.9
+  note: rule rule_2 floor all_models below 70%: fall through to default
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=60%  spendPriority=-0.5063  runway=projected_exhaustion  -> eligible
+  profile: --harness 'codex' --model 'gpt-5.6-sol'
+exit=0
+--- quota-axi argv recorded by passthrough wrapper (real quota-axi 0.1.72):
+quota-axi --provider claude,codex --json
+

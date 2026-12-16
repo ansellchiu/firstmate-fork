@@ -1,0 +1,40 @@
+### P6 scoped watch on cursor (no measurable cursor reading in the snapshot): real quota-axi exits non-zero with a valid snapshot; the watch keeps polling instead of ending on '3 consecutive read failures'
+$ quota-axi --json --provider cursor   (direct, producer contract)
+quota-axi exit=1
+[{"provider":"cursor","state":"unavailable","quota":"unknown"}]
+$ fm-procevent-quota.sh poll --interval 1 --threshold 70 --provider cursor --timeout 10   (stopped after 6s by perl alarm)
+exit=142 (142 = SIGALRM: still polling, no terminal result printed)
+--- quota-axi argv:
+quota-axi --version
+quota-axi --json --provider cursor
+quota-axi --version
+quota-axi --json --provider cursor
+quota-axi --version
+quota-axi --json --provider cursor
+quota-axi --version
+quota-axi --json --provider cursor
+quota-axi --version
+quota-axi --json --provider cursor
+
+### P7 the stale muse watch's terminal block classifies as error and is terminal (so the runner retires it)
+quota: quota-muse
+status: error
+detail: muse quota is not watched: reading it can raise an unattended Keychain prompt
+condition_polls: 0
+$ fm-procevent-quota.sh classify muse-result.txt
+error
+exit=0
+$ fm-procevent-quota.sh terminal muse-result.txt
+exit=0
+
+### P8 arm --provider codex registers a scoped watch in the lab home (then retire)
+$ fm-procevent-quota.sh arm --interval 60 --threshold 10 --provider codex
+registered: quota-codex (quota)
+armed: quota-codex
+provider: codex
+threshold: 10%
+interval: 60s
+exit=0
+$ fm-procevent-quota.sh retire --provider codex
+retired: quota-codex
+exit=0
