@@ -580,13 +580,16 @@ printf '%s\n' "$out" | grep -qx 'condition_polls: 4' || fail "untimed cursor una
 ok "untimed provider watch treats an all-unavailable exit-1 snapshot as a healthy read"
 
 rm -f "$COUNT" "$ARGV_LOG"
-if err=$(QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
-  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider muse --timeout 1 2>&1); then
-  fail "muse provider watch unexpectedly polled: $err"
-fi
-[ "$err" = "error: muse quota is not watched: reading it can raise an unattended Keychain prompt" ] \
-  || fail "muse poll refusal returned: $err"
+out=$(QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider muse --timeout 1 2>&1) \
+  || fail "already-registered muse watch poll did not exit 0 with a terminal result: $out"
+[ "$out" = $'quota: quota-muse\nstatus: error\ndetail: muse quota is not watched: reading it can raise an unattended Keychain prompt\ncondition_polls: 0' ] \
+  || fail "muse poll did not end with a terminal error result: $out"
 [ ! -e "$ARGV_LOG" ] || fail "muse poll refusal still ran quota-axi: $(cat "$ARGV_LOG")"
+RESULT_FILE="$LAB/muse-result"
+printf '%s\n' "$out" > "$RESULT_FILE"
+[ "$("$BIN/fm-procevent-quota.sh" classify "$RESULT_FILE")" = error ] || fail "muse poll result did not classify as error"
+"$BIN/fm-procevent-quota.sh" terminal "$RESULT_FILE" || fail "muse poll result was not terminal"
 if err=$(FM_HOME="$LAB/muse-home" FM_STATE_OVERRIDE="$LAB/muse-state" QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
   "$BIN/fm-procevent-quota.sh" arm --provider muse 2>&1); then
   fail "muse provider watch unexpectedly armed: $err"
@@ -595,6 +598,21 @@ fi
   || fail "muse arm refusal returned: $err"
 [ ! -e "$ARGV_LOG" ] || fail "muse arm refusal still ran quota-axi: $(cat "$ARGV_LOG")"
 [ ! -e "$LAB/muse-state" ] || [ -z "$(find "$LAB/muse-state" -type f)" ] || fail "muse arm refusal registered a watch"
-ok "muse provider watch is refused at arm and poll without any quota-axi read"
+ok "muse provider watch is refused at arm and ends terminal at poll without any quota-axi read"
+
+rm -f "$COUNT" "$ARGV_LOG"
+out=$(QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider google --timeout 1 2>&1) \
+  || fail "unsupported provider watch poll did not exit 0 with a terminal result: $out"
+[ "$out" = $'quota: quota-google\nstatus: error\ndetail: quota-axi does not support provider google\ncondition_polls: 0' ] \
+  || fail "unsupported provider poll did not end immediately with a terminal error: $out"
+[ ! -e "$ARGV_LOG" ] || fail "unsupported provider poll still ran quota-axi: $(cat "$ARGV_LOG")"
+if err=$(FM_HOME="$LAB/google-home" FM_STATE_OVERRIDE="$LAB/google-state" QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" arm --provider google 2>&1); then
+  fail "unsupported provider watch unexpectedly armed: $err"
+fi
+[ "$err" = "error: quota-axi does not support provider google" ] || fail "unsupported provider arm refusal returned: $err"
+[ ! -e "$LAB/google-state" ] || [ -z "$(find "$LAB/google-state" -type f)" ] || fail "unsupported provider arm registered a watch"
+ok "a provider quota-axi does not support is refused at arm and ends terminal at poll without a read"
 
 printf '# all fm-procevent-quota tests passed\n'

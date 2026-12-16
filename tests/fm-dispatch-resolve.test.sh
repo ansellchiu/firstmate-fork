@@ -209,6 +209,15 @@ done
 [ "$saw_json" = 1 ] || exit 2
 # Require explicit --provider scoping so any unscoped call fails the suite.
 [ -n "$providers_csv" ] || exit 2
+# Like real quota-axi, reject the whole read when any requested ID is outside
+# its documented --provider list, printing no snapshot.
+IFS=',' read -r -a requested_ids <<< "$providers_csv"
+for req in "${requested_ids[@]}"; do
+  case " claude codex cursor copilot grok kimi zai agy alibaba opencode-go commandcode minimax mimo deepseek openrouter elevenlabs devin muse higgsfield " in
+    *" $req "*) ;;
+    *) printf 'unsupported provider: %s\n' "$req" >&2; exit 2 ;;
+  esac
+done
 if [ -n "${FAKE_FORBID_PROVIDERS:-}" ]; then
   IFS=',' read -r -a requested_list <<< "$providers_csv"
   IFS=',' read -r -a forbidden_list <<< "$FAKE_FORBID_PROVIDERS"
@@ -1387,8 +1396,26 @@ printf '%s\n' '{"rules":[{"when":"Gemini work.","use":{"harness":"gemini","model
 cp "$GEMINI_RULE" "$RULES"
 reset_log
 TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
-assert_contains "$out" 'candidate: gemini:gemini-3.8-flash-high  provider=google  scope=all_models  remaining=72%  spendPriority=0.3  runway=through_reset  -> eligible' "Gemini resolves through its explicit provider"
-assert_contains "$out" "  profile: --harness 'gemini' --model 'gemini-3.8-flash-high'" "Gemini is a typed verified dispatch harness"
+assert_contains "$out" '  status: escalate' "a Gemini-only rule has nothing rankable"
+assert_contains "$out" '  reason: no rankable eligible candidate' "a Gemini-only rule escalates for lack of quota evidence, not a resolver error"
+assert_contains "$out" 'candidate: gemini:gemini-3.8-flash-high  provider=google  -> eligible, unranked: provider google not in the quota snapshot: disclosed uncertainty' "Gemini resolves through its explicit provider as eligible and unranked"
+[ ! -s "$QUOTA_AXI_CALLS" ] || fail "a Gemini-only pool still called quota-axi: $(cat "$QUOTA_AXI_CALLS")"
+
+printf '%s\n' '{"rules":[{"when":"Gemini work.","use":[{"harness":"gemini","model":"gemini-3.8-flash-high","provider":"google"},{"harness":"claude","model":"sonnet"}]}]}' > "$RULES"
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+[ "$(cat "$QUOTA_AXI_CALLS")" = '--provider claude --json' ] || fail "a Gemini plus Claude pool did not scope the read to claude: $(cat "$QUOTA_AXI_CALLS")"
+assert_not_contains "$out" 'status: error' "a provider quota-axi does not support never fails the resolver"
+assert_contains "$out" 'candidate: gemini:gemini-3.8-flash-high  provider=google  -> eligible, unranked: provider google not in the quota snapshot: disclosed uncertainty' "Gemini beside Claude stays eligible and unranked"
+assert_contains "$out" '  status: clear' "a Gemini plus Claude pool resolves"
+assert_contains "$out" "  profile: --harness 'claude' --model 'sonnet'" "the measurable Claude candidate wins the ranked pool"
+
+printf '%s\n' '{"rules":[{"when":"Gemini work.","floor":{"provider":"google","scope":"all_models","min_percent":20},"use":{"harness":"claude","model":"sonnet"}}],"default":{"harness":"codex","model":"gpt-5.6-sol"}}' > "$RULES"
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
+[ "$(cat "$QUOTA_AXI_CALLS")" = '--provider claude,codex --json' ] || fail "an unsupported rule-floor provider was not dropped from the scoped read: $(cat "$QUOTA_AXI_CALLS")"
+assert_contains "$out" '  status: escalate' "an unsupported rule-floor provider escalates"
+assert_contains "$out" '  reason: rule rule_1 floor google/all_models is unverifiable' "an unsupported rule-floor provider is unverifiable rather than a resolver error"
 
 cp "$ROOT/docs/examples/crew-dispatch.json" "$RULES"
 cat > "$RESPONSE" <<'JSON'

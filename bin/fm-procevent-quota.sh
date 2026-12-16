@@ -37,8 +37,9 @@
 # without combining quotas. A --provider watch passes --provider <provider>
 # to quota-axi at read time and restricts evaluated rows to the requested
 # provider; details preserve each row's accountKey when present.
-# arm and poll refuse --provider muse: reading muse quota can perform a
-# Keychain value read that prompts unattended, so Muse quota is never watched.
+# arm refuses, and poll ends with status: error without reading, a --provider
+# that cannot be watched: muse (reading muse quota can perform a Keychain value
+# read that prompts unattended) or a provider quota-axi does not support.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -91,8 +92,13 @@ resolve_provider() {
   fm_procevent_source_id_valid "$CANONICAL_SOURCE_ID" || die "source id is not path-safe: $CANONICAL_SOURCE_ID"
 }
 
-refuse_muse_watch() {
-  [ "$PROVIDER" != muse ] || die "muse quota is not watched: reading it can raise an unattended Keychain prompt"
+# Print why PROVIDER cannot be watched; print nothing when it can.
+unwatched_provider_reason() {
+  if [ "$PROVIDER" = muse ]; then
+    printf 'muse quota is not watched: reading it can raise an unattended Keychain prompt\n'
+  elif [ -n "$PROVIDER" ] && ! fm_quota_axi_provider_supported "$PROVIDER"; then
+    printf 'quota-axi does not support provider %s\n' "$PROVIDER"
+  fi
 }
 
 positive_number() {
@@ -228,7 +234,9 @@ cmd_arm() {
     esac
   done
   resolve_provider "$PROVIDER"
-  refuse_muse_watch
+  local unwatched
+  unwatched=$(unwatched_provider_reason)
+  [ -z "$unwatched" ] || die "$unwatched"
   fm_quota_axi_compatible 5 >/dev/null 2>&1 || die "quota-axi is missing or below the compatibility floor"
   local timeout
   timeout=$(perl -e 'print int($ARGV[0] * 0.8 + 0.5)' "$interval") || timeout=30
@@ -259,7 +267,15 @@ cmd_poll() {
   valid_percent "$threshold" || die "--threshold needs a percent 0-100"
   [ -z "$timeout" ] || positive_int "$timeout" || die "--timeout needs a positive integer"
   resolve_provider "$PROVIDER"
-  refuse_muse_watch
+  local unwatched
+  unwatched=$(unwatched_provider_reason)
+  if [ -n "$unwatched" ]; then
+    printf 'quota: %s\n' "$CANONICAL_SOURCE_ID"
+    printf 'status: error\n'
+    printf 'detail: %s\n' "$unwatched"
+    printf 'condition_polls: 0\n'
+    exit 0
+  fi
   local json detail status polls=0 consecutive_failures=0 read_rc detail_msg
   while :; do
     polls=$((polls + 1))

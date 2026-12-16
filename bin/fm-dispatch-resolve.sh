@@ -673,13 +673,15 @@ RULE_CHOICE_JQ='
 # ---- under the shared-quota opt-out or when no candidate providers apply -----
 # muse is never named: a quota read of muse can perform a Keychain value read
 # that prompts unattended, so a Muse candidate stays unmeasured-but-eligible.
+# A provider quota-axi does not support is never named either (quota-axi would
+# reject the whole read); it stays eligible and unranked as not in the snapshot.
 SQ=false
 SHARED_QUOTA=$(jq -r '.shared_quota // false' "$RULES" 2>/dev/null) || SHARED_QUOTA=false
 if [ "$SHARED_QUOTA" = true ]; then
   printf '{"providers":[]}\n' > "$QUOTA"
   SQ=true
 else
-  NEEDED_PROVIDERS=$(jq -rn --arg floor "$CONFIDENCE_FLOOR" --argjson pmap "$PMAP" \
+  NEEDED_PROVIDERS=$(jq -rn --arg floor "$CONFIDENCE_FLOOR" --argjson pmap "$PMAP" --arg qaxi "$FM_QUOTA_AXI_PROVIDERS" \
     --slurpfile resp "$RESP_FILE" --slurpfile rules "$RULES" '
     ($resp[0]) as $r | ($rules[0]) as $cfg | ($r.answers.rule) as $a |
     '"$RULE_CHOICE_JQ"'
@@ -690,7 +692,7 @@ else
     (if ($narrow | not) and $rule != null and ($rule.floor // null) != null
      then [$rule.floor.provider] else [] end) as $floor_providers |
     (([$cand_profiles[] | provider_of(.)] + $floor_providers)
-      | map(select(type == "string" and length > 0 and . != "muse"))
+      | map(select(. as $p | $p != "muse" and any($qaxi | split(" ")[]; . == $p)))
       | unique | join(","))') || emit_error "resolution failed"
   if [ -z "$NEEDED_PROVIDERS" ]; then
     printf '{"providers":[]}\n' > "$QUOTA"
