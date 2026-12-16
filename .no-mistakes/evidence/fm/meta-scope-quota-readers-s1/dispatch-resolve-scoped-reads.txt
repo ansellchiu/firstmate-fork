@@ -1,0 +1,98 @@
+# fm-dispatch-resolve.sh driven against the REAL quota-axi 0.1.72 (offline via QUOTA_AXI_SNAPSHOT synthetic fixture), argv recorded by a pass-through shim that refuses any call naming muse; dispatch answer served by a local systemone endpoint on 127.0.0.1
+
+## Rules
+{
+  "rules": [
+    { "when": "Simple fix across claude and codex.",
+      "use": [ { "harness": "claude", "model": "sonnet" }, { "harness": "codex", "model": "gpt-5.6-sol" } ] },
+    { "when": "Muse-only work.",
+      "use": [ { "harness": "muse", "model": "muse-1" } ] },
+    { "when": "Gemini plus claude.",
+      "use": [ { "harness": "gemini", "model": "gemini-3-pro", "provider": "google" }, { "harness": "claude", "model": "opus" } ] },
+    { "when": "Muse plus claude.",
+      "use": [ { "harness": "muse", "model": "muse-1" }, { "harness": "claude", "model": "opus" } ] }
+  ],
+  "default": [ { "harness": "claude", "model": "opus" } ]
+}
+
+## HEAD (target commit)
+=== HEAD rule_1
+dispatch-resolve:
+  status: clear
+  model: lab-1   latency_ms: 22   tokens: 10/5
+  rule: rule_1 (Simple fix across claude and codex.)   confidence: 0.95
+  probabilities: rule_1=0.96 rule_2=0.01 rule_3=0.01 rule_4=0.01 default=0.01
+  note: rule matched
+  note: 1 eligible candidate(s) unranked (claude)
+  candidate: claude:sonnet  provider=claude  scope=all_models  remaining=70%  spendPriority=-  runway=unknown  -> eligible, unranked: spendPriority missing or non-numeric at all_models: not rankable: disclosed uncertainty
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=60%  spendPriority=-0.5597  runway=projected_exhaustion  -> eligible
+  profile: --harness 'codex' --model 'gpt-5.6-sol'
+exit=0
+quota-axi argv:
+  --provider claude,codex --json
+=== HEAD rule_2
+dispatch-resolve:
+  status: escalate
+  model: lab-1   latency_ms: 19   tokens: 10/5
+  rule: rule_2 (Muse-only work.)   confidence: 0.95
+  probabilities: rule_1=0.01 rule_2=0.96 rule_3=0.01 rule_4=0.01 default=0.01
+  reason: no rankable eligible candidate
+  note: rule matched
+  candidate: muse:muse-1  provider=meta  -> eligible, unranked: provider meta not in the quota snapshot: disclosed uncertainty
+exit=0
+quota-axi argv:
+  (no quota-axi call)
+=== HEAD rule_3
+dispatch-resolve:
+  status: escalate
+  model: lab-1   latency_ms: 14   tokens: 10/5
+  rule: rule_3 (Gemini plus claude.)   confidence: 0.95
+  probabilities: rule_1=0.01 rule_2=0.01 rule_3=0.96 rule_4=0.01 default=0.01
+  reason: no rankable eligible candidate
+  note: rule matched
+  candidate: gemini:gemini-3-pro  provider=google  -> eligible, unranked: provider google not in the quota snapshot: disclosed uncertainty
+  candidate: claude:opus  provider=claude  scope=all_models  remaining=70%  spendPriority=-  runway=unknown  -> eligible, unranked: spendPriority missing or non-numeric at all_models: not rankable: disclosed uncertainty
+exit=0
+quota-axi argv:
+  --provider claude --json
+=== HEAD rule_4
+dispatch-resolve:
+  status: escalate
+  model: lab-1   latency_ms: 17   tokens: 10/5
+  rule: rule_4 (Muse plus claude.)   confidence: 0.95
+  probabilities: rule_1=0.01 rule_2=0.01 rule_3=0.01 rule_4=0.96 default=0.01
+  reason: no rankable eligible candidate
+  note: rule matched
+  candidate: muse:muse-1  provider=meta  -> eligible, unranked: provider meta not in the quota snapshot: disclosed uncertainty
+  candidate: claude:opus  provider=claude  scope=all_models  remaining=70%  spendPriority=-  runway=unknown  -> eligible, unranked: spendPriority missing or non-numeric at all_models: not rankable: disclosed uncertainty
+exit=0
+quota-axi argv:
+  --provider claude --json
+
+=== HEAD rule_5 (rule floor provider=muse, default fallback includes muse)
+dispatch-resolve:
+  status: escalate
+  model: lab-1   latency_ms: 14   tokens: 10/5
+  rule: rule_5 (Floor-guarded fix.)   confidence: 0.95
+  probabilities: rule_1=0.01 rule_2=0.01 rule_3=0.01 rule_4=0.01 rule_5=0.95 default=0.01
+  reason: rule rule_5 floor muse/all_models is unverifiable
+  candidate: claude:sonnet  provider=claude  scope=all_models  remaining=70%  spendPriority=-  runway=unknown  -> eligible, unranked: spendPriority missing or non-numeric at all_models: not rankable: disclosed uncertainty
+exit=0
+quota-axi argv:
+  --provider claude,codex --json
+
+## BASE commit 9c76085d (same fixture, for comparison)
+=== BASE rule_1
+  status: clear
+  candidate: claude:sonnet  provider=claude  scope=all_models  remaining=70%  spendPriority=-  runway=unknown  -> eligible, unranked: spendPriority missing or non-numeric at all_models: not rankable: disclosed uncertainty
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=60%  spendPriority=-0.5596  runway=projected_exhaustion  -> eligible
+exit=
+quota-axi argv:
+  --json
+=== BASE rule_2
+  status: escalate
+  reason: no rankable eligible candidate
+  candidate: muse:muse-1  provider=meta  -> eligible, unranked: provider meta not in the quota snapshot: disclosed uncertainty
+exit=
+quota-axi argv:
+  --json

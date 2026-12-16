@@ -1,0 +1,94 @@
+# fm-procevent-quota.sh poll/arm driven against the REAL quota-axi 0.1.72 (offline synthetic snapshot), argv recorded by a pass-through shim
+
+## P1 provider watch for codex below threshold (snapshot codex weekly 60%, threshold 65)
+$ fm-procevent-quota.sh <worktree>/bin/fm-procevent-quota.sh poll --interval 1 --threshold 65 --provider codex --timeout 10
+  quota: quota-codex
+  status: low
+  detail: {"provider":"codex","best":{"scope":"all_models","status":"known","effectivePercentRemaining":60,"boundedBy":["weekly"],"limitingWindowIds":["weekly"],"pace":{"status":"ahead","aheadWindowIds":["weekly"],"worstReservePercentPoints":-11.4165,"worstReserveWindowId":"weekly"},"runway":{"status":"projected_exhaustion","usableRunwaySeconds":259310,"projectedExhaustedAt":"2026-12-19T17:04:11.945Z","limitingWindowId":"weekly","projectionConfidence":"established"},"selection":{"status":"known","spendPriority":-0.5593}}}
+  condition_polls: 1
+  exit=0
+  quota-axi argv:
+    --version
+    --json --provider codex
+  classify: low
+## P2 provider watch for grok, which is unavailable (quota-axi exits 1 with a valid snapshot)
+$ fm-procevent-quota.sh timeout 8 <worktree>/bin/fm-procevent-quota.sh poll --interval 1 --threshold 10 --provider grok --timeout 5
+  exit=124
+  quota-axi argv:
+    --version
+    --json --provider grok
+    --version
+    --json --provider grok
+    --version
+    --json --provider grok
+    --version
+    --json --provider grok
+    --version
+    --json --provider grok
+    --version
+    --json --provider grok
+## P3 poll for a pre-existing muse watch
+$ fm-procevent-quota.sh <worktree>/bin/fm-procevent-quota.sh poll --interval 1 --threshold 10 --provider muse --timeout 5
+  quota: quota-muse
+  status: error
+  detail: muse quota is not watched: reading it can raise an unattended Keychain prompt
+  condition_polls: 0
+  exit=0
+  quota-axi argv:
+    (no quota-axi call)
+  classify: error  terminal: rc=0
+## P4 poll for an unsupported provider (google)
+$ fm-procevent-quota.sh <worktree>/bin/fm-procevent-quota.sh poll --interval 1 --threshold 10 --provider google --timeout 5
+  quota: quota-google
+  status: error
+  detail: quota-axi does not support provider google
+  condition_polls: 0
+  exit=0
+  quota-axi argv:
+    (no quota-axi call)
+## P5 arm a muse watch
+$ fm-procevent-quota.sh <worktree>/bin/fm-procevent-quota.sh arm --provider muse
+  error: muse quota is not watched: reading it can raise an unattended Keychain prompt
+  exit=1
+  quota-axi argv:
+    (no quota-axi call)
+## P6 aggregate watch (no --provider), threshold 65
+$ fm-procevent-quota.sh <worktree>/bin/fm-procevent-quota.sh poll --interval 1 --threshold 65 --timeout 10
+  quota: quota
+  status: low
+  detail: {"provider":"aggregate","summary":[{"provider":"claude","best":{"scope":"all_models","status":"known","effectivePercentRemaining":70,"boundedBy":["five_hour","seven_day"],"limitingWindowIds":["seven_day"],"pace":{"status":"ahead","aheadWindowIds":["seven_day"],"unknownWindowIds":["five_hour"],"worstReservePercentPoints":-1.415,"worstReserveWindowId":"seven_day"},"runway":{"status":"unknown","unmeasurableWindowIds":["five_hour"]},"selection":{"status":"unknown","unmeasurableWindowIds":["five_hour"]}}},{"provider":"codex","best":{"scope":"all_models","status":"known","effectivePercentRemaining":60,"boundedBy":["weekly"],"limitingWindowIds":["weekly"],"pace":{"status":"ahead","aheadWindowIds":["weekly"],"worstReservePercentPoints":-11.415,"worstReserveWindowId":"weekly"},"runway":{"status":"projected_exhaustion","usableRunwaySeconds":259323,"projectedExhaustedAt":"2026-12-19T17:04:33.667Z","limitingWindowId":"weekly","projectionConfidence":"established"},"selection":{"status":"known","spendPriority":-0.5591}}},{"provider":"cursor","best":null},{"provider":"copilot","best":null},{"provider":"grok","best":null},{"provider":"kimi","best":null},{"provider":"zai","best":null},{"provider":"agy","best":null},{"provider":"alibaba","best":null},{"provider":"opencode-go","best":null},{"provider":"commandcode","best":null},{"provider":"minimax","best":null},{"provider":"mimo","best":null},{"provider":"deepseek","best":null},{"provider":"openrouter","best":null},{"provider":"elevenlabs","best":null},{"provider":"devin","best":null},{"provider":"muse","best":null},{"provider":"higgsfield","best":null}]}
+  condition_polls: 1
+  exit=0
+  quota-axi argv:
+    --version
+    --json
+
+## arm --provider codex in a disposable lab FM_HOME (bin/fm-lab-home.sh create), registered argv, then retire
+$ fm-procevent-quota.sh arm --provider codex --interval 60 --threshold 10
+registered: quota-codex (quota)
+armed: quota-codex
+provider: codex
+threshold: 10%
+interval: 60s
+exit=0
+registration files:
+<labhome>/state/procevent/.owner-lease
+<labhome>/state/procevent/quota-codex.source
+registered argv:
+<worktree>/bin/fm-procevent-quota.sh
+quota-axi calls during arm:
+--version
+adapter=quota
+argc=10
+argv:
+<worktree>/bin/fm-procevent-quota.sh
+poll
+--interval
+60
+--threshold
+10
+--provider
+codex
+--timeout
+48
+retired: quota-codex

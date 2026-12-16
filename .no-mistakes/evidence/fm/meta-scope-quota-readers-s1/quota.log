@@ -1,0 +1,137 @@
+
+$ bin/fm-dispatch-resolve.sh .qlab/brief [ Claude + Cursor, default includes Muse ]
+dispatch-resolve:
+  status: clear
+  model: local   latency_ms: 273   tokens: 20/4
+  rule: rule_1 (Fix a bug.)   confidence: 0.98
+  probabilities: rule_1=0.98 default=0.02
+  note: rule matched
+  candidate: claude:sonnet  provider=claude  scope=all_models  remaining=79%  spendPriority=-0.46  runway=projected_exhaustion  -> eligible
+  candidate: cursor:cursor-grok-4.6-medium  provider=cursor  scope=all_models  remaining=91%  spendPriority=0.75  runway=through_reset  -> eligible
+  profile: --harness 'cursor' --model 'cursor-grok-4.6-medium' 
+exit 0 | quota-axi argv: --provider claude,cursor --json
+
+$ bin/fm-dispatch-resolve.sh .qlab/brief [ Muse + Claude + Gemini ]
+dispatch-resolve:
+  status: clear
+  model: local   latency_ms: 159   tokens: 20/4
+  rule: rule_1 (Fix a bug.)   confidence: 0.98
+  probabilities: rule_1=0.98 default=0.02
+  note: rule matched
+  note: 2 eligible candidate(s) unranked (google, meta)
+  candidate: muse:muse-spark-1.3  provider=meta  -> eligible, unranked: provider meta not in the quota snapshot: disclosed uncertainty
+  candidate: claude:sonnet  provider=claude  scope=all_models  remaining=79%  spendPriority=-0.46  runway=projected_exhaustion  -> eligible
+  candidate: gemini:gemini-3-pro  provider=google  -> eligible, unranked: provider google not in the quota snapshot: disclosed uncertainty
+  profile: --harness 'claude' --model 'sonnet' 
+exit 0 | quota-axi argv: --provider claude --json
+
+$ bin/fm-dispatch-resolve.sh .qlab/brief [ Muse only ]
+dispatch-resolve:
+  status: escalate
+  model: local   latency_ms: 43   tokens: 20/4
+  rule: rule_1 (Fix a bug.)   confidence: 0.98
+  probabilities: rule_1=0.98 default=0.02
+  reason: no rankable eligible candidate
+  note: rule matched
+  candidate: muse:muse-spark-1.3  provider=meta  -> eligible, unranked: provider meta not in the quota snapshot: disclosed uncertainty 
+exit 0 | quota-axi argv: (none)
+
+$ bin/fm-dispatch-resolve.sh .qlab/brief [ Claude floor 20%, available 15%, fallback Muse + Cursor ]
+dispatch-resolve:
+  status: clear
+  model: local   latency_ms: 73   tokens: 20/4
+  rule: rule_1 (Fix a bug.)   confidence: 0.98
+  probabilities: rule_1=0.98 default=0.02
+  note: rule rule_1 floor model:fable below 20%: fall through to default
+  note: 1 eligible candidate(s) unranked (meta)
+  candidate: muse:muse-spark-1.3  provider=meta  -> eligible, unranked: provider meta not in the quota snapshot: disclosed uncertainty
+  candidate: cursor:cursor-grok-4.6-medium  provider=cursor  scope=all_models  remaining=91%  spendPriority=0.75  runway=through_reset  -> eligible
+  profile: --harness 'cursor' --model 'cursor-grok-4.6-medium' 
+exit 0 | quota-axi argv: --provider claude,cursor --json
+
+$ bin/fm-dispatch-resolve.sh .qlab/brief [ unsupported floor ]
+dispatch-resolve:
+  status: escalate
+  model: local   latency_ms: 57   tokens: 20/4
+  rule: rule_1 (Fix a bug.)   confidence: 0.98
+  probabilities: rule_1=0.98 default=0.02
+  reason: rule rule_1 floor google/model:fable is unverifiable
+  candidate: claude:sonnet  provider=claude  scope=all_models  remaining=79%  spendPriority=-0.46  runway=projected_exhaustion  -> eligible 
+exit 0 | quota-axi argv: --provider claude,cursor --json
+
+$ bin/fm-dispatch-resolve.sh .qlab/brief [ shared quota ]
+dispatch-resolve:
+  status: clear
+  model: local   latency_ms: 104   tokens: 20/4
+  rule: rule_1 (Fix a bug.)   confidence: 0.98
+  probabilities: rule_1=0.98 default=0.02
+  note: rule matched
+  candidate: muse:muse-spark-1.3  provider=meta  -> eligible (quota ranking off: home declares a single shared quota)
+  candidate: claude:sonnet  provider=claude  -> eligible (quota ranking off: home declares a single shared quota)
+  profile: --harness 'muse' --model 'muse-spark-1.3' 
+exit 0 | quota-axi argv: (none)
+
+$ bin/fm-dispatch-resolve.sh .qlab/brief [ unavailable Codex ]
+dispatch-resolve:
+  status: escalate
+  model: local   latency_ms: 60   tokens: 20/4
+  rule: rule_1 (Fix a bug.)   confidence: 0.98
+  probabilities: rule_1=0.98 default=0.02
+  reason: no rankable eligible candidate
+  note: rule matched
+  candidate: codex:gpt-5.6-sol  provider=codex  -> eligible, unranked: provider codex unmeasured (unknown): disclosed uncertainty 
+exit 0 | quota-axi argv: --provider codex --json
+
+$ bin/fm-procevent-quota.sh arm --provider muse [ Muse refusal ]
+error: muse quota is not watched: reading it can raise an unattended Keychain prompt 
+exit 1 | quota-axi argv: (none)
+
+$ bin/fm-procevent-quota.sh poll --provider muse [ old watch ]
+quota: quota-muse
+status: error
+detail: muse quota is not watched: reading it can raise an unattended Keychain prompt
+condition_polls: 0 
+exit 0 | quota-axi argv: (none)
+
+$ bin/fm-procevent-quota.sh classify .qlab/result [ old watch ]
+error 
+exit 0 | quota-axi argv: (none)
+
+$ bin/fm-procevent-quota.sh terminal .qlab/result [ old watch ]
+ 
+exit 0 | quota-axi argv: (none)
+
+$ bin/fm-procevent-quota.sh poll --provider google [ unsupported ]
+quota: quota-google
+status: error
+detail: quota-axi does not support provider google
+condition_polls: 0 
+exit 0 | quota-axi argv: (none)
+
+$ bin/fm-procevent-quota.sh poll --interval 0.1 [ aggregate outage ]
+quota: quota
+status: error
+detail: 3 consecutive read failures; last quota-axi read failed
+condition_polls: 3 
+exit 0 | quota-axi argv: --version | --json | --version | --json | --version | --json
+
+$ bin/fm-procevent-quota.sh poll --interval 0.1 --threshold 40 --provider codex [ Codex unavailable then 31% ]
+quota: quota-codex
+status: low
+detail: {"provider":"codex","best":{"scope":"all_models","status":"known","effectivePercentRemaining":31,"runway":{"status":"projected_exhaustion"},"selection":{"spendPriority":-0.1649}}}
+condition_polls: 2 
+exit 0 | quota-axi argv: --version | --json --provider codex | --version | --json --provider codex
+
+$ bin/fm-procevent-quota.sh poll --interval 0.1 --timeout 5 [ aggregate outage ]
+quota: quota
+status: error
+detail: 3 consecutive read failures; last quota-axi read failed
+condition_polls: 3 
+exit 0 | quota-axi argv: --version | --json | --version | --json | --version | --json
+
+$ bin/fm-procevent-quota.sh poll --interval 0.1 --threshold 40 --provider codex --timeout 5 [ Codex unavailable then 31% ]
+quota: quota-codex
+status: low
+detail: {"provider":"codex","best":{"scope":"all_models","status":"known","effectivePercentRemaining":31,"runway":{"status":"projected_exhaustion"},"selection":{"spendPriority":-0.1649}}}
+condition_polls: 2 
+exit 0 | quota-axi argv: --version | --json --provider codex | --version | --json --provider codex
