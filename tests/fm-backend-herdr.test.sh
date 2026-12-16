@@ -4,10 +4,10 @@
 # data/fm-backend-design-d7 (herdr-addendum.md). Mirrors tests/fm-backend.test.sh's
 # fakebin/command-log convention, but herdr has no pre-refactor baseline to
 # diff against (it is new in this task), so these are direct behavior
-# assertions against a small, LOG-based, canned-response fake `herdr` + real
-# `jq` (jq itself is a real required tool for this backend, not faked).
-# The real-binary smoke test lives in tests/fm-backend-herdr-smoke.test.sh,
-# gated on the herdr binary actually being installed.
+# assertions against a fake `herdr` and real `jq` (required by the backend).
+# Most checks use canned responses. With python3, the restart regression also
+# runs tests/fm-backend-herdr-smoke.test.sh against a stateful fake so it can
+# reproduce dropped input without a real Herdr server.
 set -u
 
 # shellcheck source=tests/lib.sh
