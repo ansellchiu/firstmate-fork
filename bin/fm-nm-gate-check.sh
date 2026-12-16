@@ -4,18 +4,17 @@
 # Usage: fm-nm-gate-check.sh <clone-path>
 #        fm-nm-gate-check.sh --all
 #
-# A no-mistakes gate is a bare repository the pipeline pushes through. no-mistakes
-# creates it once, with a plain `git init --bare` (so always the SHA-1 object
-# format), and `no-mistakes init` never repairs an existing gate. A gate can
-# therefore record an older posture than its clone has now, and the pipeline's
-# push step then fails or misroutes after a worker has already spent a run.
-# This check reports each such mismatch, one line per mismatch on stdout, and
-# exits 1 if any is found (0 when the gate agrees, 2 on a usage error).
+# Plain git init --bare uses Git's default object format, which can differ from
+# the clone's. Re-running no-mistakes init leaves an existing gate's format
+# unchanged. See docs/configuration.md#no-mistakes-gate-drift-check for recovery.
+# Single-clone mode prints one line per mismatch on stdout and exits 1 for
+# drift, 0 for no reported drift, or 2 for invalid usage or a missing directory.
 #
 # Checked, for the clone's `no-mistakes` remote resolved to its gate directory:
 #   - object format: the clone's vs the gate's `git rev-parse --show-object-format`
 #   - origin: gate, clone and available registry upstream_url, normalised across
-#     SSH/HTTPS URL forms (host case-folded; owner/repo case-folded only on
+#     SSH/HTTPS URL forms (ignoring credentials, ports, a trailing slash and
+#     .git suffix; host case-folded; owner/repo case-folded only on
 #     github.com, where case is not part of repository identity); GitHub rename
 #     redirects via gh-axi when available (offline/unavailable redirect checks
 #     are reported on stderr, not failures)
@@ -28,8 +27,8 @@
 # --all walks the repos table of the no-mistakes state database read-only, in
 # one home resolved for the current directory (NM_HOME or the configured resolver).
 # It does not enumerate other homes. Homes sharing that database share this
-# inventory. The state-database path is printed first, then a line for every registered
-# repo: `ok <path>`, the path-prefixed mismatch lines, or `skipped <path>: clone
+# inventory. The state-database path is printed first, then results for each
+# registered repo: `ok <path>`, the path-prefixed mismatch lines, or `skipped <path>: clone
 # missing`, `skipped <path>: not a git repo`, or `skipped <path>: no gate remote`
 # (never `ok` for a repo that was not checked). A skip is not a mismatch. It
 # exits 1 when any repo mismatches and 2 on a database read error.

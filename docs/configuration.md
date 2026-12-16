@@ -1173,22 +1173,22 @@ The file is a home-local site choice and is not inherited by secondmate homes; `
 
 ## No-mistakes gate drift check
 
-A project's no-mistakes gate is a bare repository that no-mistakes creates once with a plain `git init --bare`, so it always takes git's default SHA-1 object format, and `no-mistakes init` never repairs an existing gate.
-A gate can therefore record an older posture than its clone has now, and the pipeline's push step then fails or misroutes after a worker has already spent a run.
-`bin/fm-nm-gate-check.sh <clone>` reads the clone's `no-mistakes` remote and prints one line per mismatch, each naming its remedy, exiting 1 when any is found.
-It checks the object format against the clone's, the gate's `origin` against the clone's `origin` and available registry `upstream_url` (SSH and HTTPS URLs are normalised to a lowercase host plus owner/repo, stripping a trailing `.git` and slash; on `github.com` owner/repo case is not part of repository identity, so GitHub origins that differ only in case still agree, while other hosts such as Gerrit keep owner/repo case significant), the gate's managed `pre-receive` and `post-receive` hooks, and that the remote's path exists.
-GitHub rename redirects are checked through `gh-axi` when available; unavailable or offline lookups print an explicit skip to stderr and do not block.
-A clone with no `no-mistakes` remote prints nothing and exits 0.
-`--all` covers the single no-mistakes home resolved for the current directory (`NM_HOME` or the configured resolver), including every Firstmate home sharing that database; it does not enumerate separate no-mistakes homes.
-It prints the state-database path first, then one line for every repo registered there, opening it read-only: `ok <path>`, the mismatch lines, or `skipped <path>: clone missing`, `skipped <path>: not a git repo`, or `skipped <path>: no gate remote` (a repo that was not checked is never `ok`, and a skip is not a mismatch), and exits 1 if any repo mismatches.
-Origin disagreements require confirming the intended upstream; no remedy changes a repo's history or delivery mode.
-The check never repairs anything.
+Before launching or relaunching a `no-mistakes` ship, `bin/fm-spawn.sh` checks the project clone's gate and refuses the spawn on any mismatch.
+There is no override because a stale gate can cause a push to fail, send it to the wrong upstream, or bypass pipeline enforcement.
+The check is read-only and skips clones without a `no-mistakes` remote.
 
-`bin/fm-spawn.sh` runs it against the project clone for every `no-mistakes` ship spawn, including a relaunch, and refuses the spawn with the check's lines on a mismatch.
-There is no override: mismatches indicate a failed push, a different upstream target, or missing pipeline enforcement.
-For an object-format mismatch on a gate with no runs, the remedy is to move the gate aside, run `git init --bare --object-format=<repo format> <gate>`, then run `no-mistakes init` in the clone, whose bare-repo step is a no-op on the existing gate.
-When the gate has recorded runs the line says so, and the supervisor decides before the gate is replaced.
-`tests/fm-nm-gate-check.test.sh` is the regression.
+Run `bin/fm-nm-gate-check.sh <clone>` to see each mismatch and its remedy.
+Use `--all` to audit the repositories registered in the single no-mistakes home resolved for the current directory, including any Firstmate homes sharing that database.
+Repeat the audit for each separate no-mistakes home.
+See [the checker's help](../bin/fm-nm-gate-check.sh) for origin comparison rules, optional rename lookups, skipped repositories and exit codes.
+
+Confirm the intended upstream before changing an origin.
+For an object-format mismatch, verify the gate's run history before moving it aside.
+The checker reports recorded runs when it can read them, so an absent warning does not establish that the gate has no runs.
+Get the supervisor's approval before replacing a gate with recorded runs.
+Follow the printed remedy to create the bare gate with the clone's object format before running `no-mistakes init` in the clone.
+Running `no-mistakes init` alone leaves an existing gate's object format unchanged.
+[Gate drift regression tests](../tests/fm-nm-gate-check.test.sh) cover both fresh spawns and relaunches.
 
 ## Lane capacity (config/lane-capacity)
 
