@@ -2168,8 +2168,8 @@ assert_equals '--provider claude,cursor,kimi --json' "$(cat "$LOG/quota-axi.call
 assert_contains "$out" 'spendPriority=' "shared_quota false prints quota evidence"
 pass "shared_quota false keeps the unchanged quota-ranked behavior"
 
-# --- provider-scoped reads exclude Muse on non-Muse dispatch, and treat Muse
-# --- as unmeasured-but-eligible when Muse is a candidate ----------------------
+# --- provider-scoped reads never name Muse, and a Muse candidate stays
+# --- unmeasured-but-eligible ----------------------------------------------------
 MUSE_SCOPED_RULES="$TMP_ROOT/muse-scoped-rules.json"
 MUSE_QUOTA="$TMP_ROOT/muse-quota.json"
 cat > "$MUSE_SCOPED_RULES" <<'JSON'
@@ -2223,10 +2223,10 @@ cat > "$RESPONSE" <<'JSON'
   "usage": { "input_tokens": 812, "output_tokens": 60 } }
 JSON
 reset_log
-TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
+FAKE_FORBID_PROVIDERS=muse TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
 expect_code 0 "$code" "Muse candidate rule exits 0 with unmeasured Muse: $err"
-assert_equals '--provider claude,muse --json' "$(cat "$LOG/quota-axi.calls")" "Muse candidate rule scopes quota-axi to claude,muse"
-assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=muse  -> eligible, unranked: provider muse unmeasured (unknown): disclosed uncertainty' "presence-only Muse stays eligible and unranked"
+assert_equals '--provider claude --json' "$(cat "$LOG/quota-axi.calls")" "Muse candidate rule scopes quota-axi to claude without muse"
+assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=muse  -> eligible, unranked: provider muse not in the quota snapshot: disclosed uncertainty' "unread Muse stays eligible and unranked"
 assert_contains "$out" "  profile: --harness 'claude' --model 'sonnet' --effort 'high'" "measured sibling clears while Muse stays unmeasured-but-eligible"
 
 cat > "$RESPONSE" <<'JSON'
@@ -2236,15 +2236,15 @@ cat > "$RESPONSE" <<'JSON'
   "usage": { "input_tokens": 812, "output_tokens": 60 } }
 JSON
 reset_log
-TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
+FAKE_FORBID_PROVIDERS=muse TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
 expect_code 0 "$code" "rule floor fallthrough to default exits 0: $err"
-assert_equals '--provider claude,cursor,muse --json' "$(cat "$LOG/quota-axi.calls")" "rule floor fallthrough scopes quota-axi to rule, floor, and default providers"
+assert_equals '--provider claude,cursor --json' "$(cat "$LOG/quota-axi.calls")" "rule floor fallthrough scopes quota-axi to rule, floor, and non-Muse default providers"
 assert_contains "$out" '  note: rule rule_3 floor model:fable below 20%: fall through to default' "rule floor fallthrough reaches default"
-assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=muse  -> eligible, unranked: provider muse unmeasured (unknown): disclosed uncertainty' "default Muse remains eligible unranked on fallthrough"
+assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=muse  -> eligible, unranked: provider muse not in the quota snapshot: disclosed uncertainty' "default Muse remains eligible unranked on fallthrough"
 assert_contains "$out" "  profile: --harness 'cursor' --model 'cursor-grok-4.6-high'" "default measured cursor candidate clears"
 
-# Muse as the only candidate: real quota-axi exits 1 on the all-unavailable
-# scoped read but still prints a valid snapshot, so Muse stays eligible.
+# Muse as the only candidate: the scoped union is empty, so no quota-axi call
+# runs and Muse stays eligible.
 printf '%s\n' '{"rules":[{"when":"Muse-only task.","use":{"harness":"muse","model":"muse-spark-1.3"}}]}' > "$RULES"
 cat > "$RESPONSE" <<'JSON'
 { "model": "jev-1.13.0",
@@ -2255,9 +2255,21 @@ JSON
 reset_log
 TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
 expect_code 0 "$code" "Muse-only candidate exits 0: $err"
-assert_equals '--provider muse --json' "$(cat "$LOG/quota-axi.calls")" "Muse-only rule scopes quota-axi to muse"
+assert_absent "$LOG/quota-axi.calls" "Muse-only rule never reads quota-axi"
+assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=muse  -> eligible, unranked: provider muse not in the quota snapshot: disclosed uncertainty' "Muse-only candidate stays eligible and unranked"
+
+# Real quota-axi exits 1 on an all-unavailable scoped read but still prints a
+# valid snapshot, so the unavailable candidate stays eligible and unranked.
+UNAVAILABLE_QUOTA="$TMP_ROOT/unavailable-cursor-quota.json"
+jq '.providers |= map(if .provider == "cursor" then .state = {"status":"unavailable","error":"auth_required"} | .quotaSemantics = {"status":"unknown","effectiveAvailability":[]} else . end)' \
+  "$QUOTA" > "$UNAVAILABLE_QUOTA"
+printf '%s\n' '{"rules":[{"when":"Cursor-only task.","use":{"harness":"cursor","model":"cursor-grok-4.6-high"}}]}' > "$RULES"
+reset_log
+TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$UNAVAILABLE_QUOTA" run code out err "$BRIEF"
+expect_code 0 "$code" "all-unavailable scoped read exits 0: $err"
+assert_equals '--provider cursor --json' "$(cat "$LOG/quota-axi.calls")" "cursor-only rule scopes quota-axi to cursor"
 assert_not_contains "$out" '  status: error' "an all-unavailable scoped read is not a quota-axi failure"
-assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=muse  -> eligible, unranked: provider muse unmeasured (unknown): disclosed uncertainty' "Muse-only candidate stays eligible and unranked"
+assert_contains "$out" 'candidate: cursor:cursor-grok-4.6-high  provider=cursor  -> eligible, unranked: provider cursor unmeasured (unknown): disclosed uncertainty' "unavailable cursor stays eligible and unranked"
 
 jq '.shared_quota = true' "$MUSE_SCOPED_RULES" > "$RULES"
 cat > "$RESPONSE" <<'JSON'
@@ -2271,7 +2283,7 @@ TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
 expect_code 0 "$code" "shared_quota with Muse candidate exits 0"
 assert_absent "$LOG/quota-axi.calls" "shared_quota with Muse never reads quota-axi"
 assert_contains "$out" "  profile: --harness 'muse' --model 'muse-spark-1.3'" "shared_quota picks declared order without quota call"
-pass "provider-scoped quota reads exclude Muse on non-Muse dispatch and keep Muse unmeasured-but-eligible when a candidate"
+pass "provider-scoped quota reads never name Muse and keep a Muse candidate unmeasured-but-eligible"
 cp "$BASE_RULES" "$RULES"
 
 printf '# all fm-dispatch-resolve tests passed\n'

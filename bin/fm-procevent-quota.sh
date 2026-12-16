@@ -37,6 +37,8 @@
 # without combining quotas. A --provider watch passes --provider <provider>
 # to quota-axi at read time and restricts evaluated rows to the requested
 # provider; details preserve each row's accountKey when present.
+# arm and poll refuse --provider muse: reading muse quota can perform a
+# Keychain value read that prompts unattended, so Muse quota is never watched.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -89,6 +91,10 @@ resolve_provider() {
   fm_procevent_source_id_valid "$CANONICAL_SOURCE_ID" || die "source id is not path-safe: $CANONICAL_SOURCE_ID"
 }
 
+refuse_muse_watch() {
+  [ "$PROVIDER" != muse ] || die "muse quota is not watched: reading it can raise an unattended Keychain prompt"
+}
+
 positive_number() {
   local n=${1-}
   local LC_ALL=C
@@ -116,8 +122,8 @@ valid_percent() {
 # A slow or failing probe stays 1/4; "incompatible" is reserved for an actual
 # unsupported or unparseable version string.
 # quota-axi exits 1 when every requested provider is unavailable yet still
-# prints a valid snapshot (a scoped read of one unmeasured provider, such as a
-# presence-only Muse); a non-zero exit with a valid snapshot is a good read.
+# prints a valid snapshot (a scoped read of one unmeasured provider);
+# a non-zero exit with a valid snapshot is a good read.
 quota_json() {
   local timeout=${1:-} output rc=0
   if ! command -v quota-axi >/dev/null 2>&1; then
@@ -222,6 +228,7 @@ cmd_arm() {
     esac
   done
   resolve_provider "$PROVIDER"
+  refuse_muse_watch
   fm_quota_axi_compatible 5 >/dev/null 2>&1 || die "quota-axi is missing or below the compatibility floor"
   local timeout
   timeout=$(perl -e 'print int($ARGV[0] * 0.8 + 0.5)' "$interval") || timeout=30
@@ -252,6 +259,7 @@ cmd_poll() {
   valid_percent "$threshold" || die "--threshold needs a percent 0-100"
   [ -z "$timeout" ] || positive_int "$timeout" || die "--timeout needs a positive integer"
   resolve_provider "$PROVIDER"
+  refuse_muse_watch
   local json detail status polls=0 consecutive_failures=0 read_rc detail_msg
   while :; do
     polls=$((polls + 1))

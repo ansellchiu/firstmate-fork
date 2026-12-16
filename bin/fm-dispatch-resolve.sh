@@ -671,6 +671,8 @@ RULE_CHOICE_JQ='
 
 # ---- quota evidence: one provider-scoped quota-axi --json snapshot, skipped
 # ---- under the shared-quota opt-out or when no candidate providers apply -----
+# muse is never named: a quota read of muse can perform a Keychain value read
+# that prompts unattended, so a Muse candidate stays unmeasured-but-eligible.
 SQ=false
 SHARED_QUOTA=$(jq -r '.shared_quota // false' "$RULES" 2>/dev/null) || SHARED_QUOTA=false
 if [ "$SHARED_QUOTA" = true ]; then
@@ -688,7 +690,7 @@ else
     (if ($narrow | not) and $rule != null and ($rule.floor // null) != null
      then [$rule.floor.provider] else [] end) as $floor_providers |
     (([$cand_profiles[] | provider_of(.)] + $floor_providers)
-      | map(select(type == "string" and length > 0))
+      | map(select(type == "string" and length > 0 and . != "muse"))
       | unique | join(","))') || emit_error "resolution failed"
   if [ -z "$NEEDED_PROVIDERS" ]; then
     printf '{"providers":[]}\n' > "$QUOTA"

@@ -202,14 +202,14 @@ if [ "${QUOTA_AXI_SLOW_FIRST:-0}" = 1 ]; then
   printf '{"schemaVersion":5,"providers":[{"provider":"codex","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":20,"runway":{"status":"through_reset"}},{"scope":"model:codex_bengalfox","status":"known","effectivePercentRemaining":%s,"runway":{"status":"%s"}}]}}]}\n' "$model_remaining" "$runway"
   exit 0
 fi
-if [ "${QUOTA_AXI_MUSE_PRESENCE_THEN_EXHAUSTED:-0}" = 1 ]; then
+if [ "${QUOTA_AXI_UNAVAILABLE_THEN_EXHAUSTED:-0}" = 1 ]; then
   # Like real quota-axi, a read whose every requested provider is unavailable
   # prints the snapshot and exits 1.
   if [ "$count" -le 3 ]; then
-    printf '{"schemaVersion":5,"providers":[{"provider":"muse","state":{"status":"unavailable","error":"keychain_prompt_required"},"quotaSemantics":{"status":"unknown","effectiveAvailability":[]}}]}\n' | filter_snapshot
-    [ "$req_provider" != muse ] || exit 1
+    printf '{"schemaVersion":5,"providers":[{"provider":"cursor","state":{"status":"unavailable","error":"auth_required"},"quotaSemantics":{"status":"unknown","effectiveAvailability":[]}}]}\n' | filter_snapshot
+    [ "$req_provider" != cursor ] || exit 1
   else
-    printf '{"schemaVersion":5,"providers":[{"provider":"muse","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":0,"runway":{"status":"exhausted_now"}}]}}]}\n' | filter_snapshot
+    printf '{"schemaVersion":5,"providers":[{"provider":"cursor","quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":0,"runway":{"status":"exhausted_now"}}]}}]}\n' | filter_snapshot
   fi
   exit 0
 fi
@@ -564,19 +564,37 @@ printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "aggregate watch fai
 ok "aggregate watch keeps unscoped --json behavior when --provider is omitted or empty"
 
 rm -f "$COUNT" "$ARGV_LOG"
-out=$(QUOTA_AXI_MUSE_PRESENCE_THEN_EXHAUSTED=1 QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
-  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider muse --timeout 1)
-printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "muse provider watch did not survive unmeasured presence-only poll: $out"
-printf '%s\n' "$out" | grep -qx 'condition_polls: 4' || fail "muse presence-only polls did not continue to poll 4: $out"
-[ "$(cat "$ARGV_LOG")" = $'--json --provider muse\n--json --provider muse\n--json --provider muse\n--json --provider muse' ] \
-  || fail "muse watch passed unexpected quota-axi argv: $(cat "$ARGV_LOG")"
-ok "muse provider watch passes --provider muse and keeps unmeasured presence-only state healthy"
+out=$(QUOTA_AXI_UNAVAILABLE_THEN_EXHAUSTED=1 QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider cursor --timeout 1)
+printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "cursor provider watch did not survive all-unavailable exit-1 reads: $out"
+printf '%s\n' "$out" | grep -qx 'condition_polls: 4' || fail "cursor unavailable polls did not continue to poll 4: $out"
+[ "$(cat "$ARGV_LOG")" = $'--json --provider cursor\n--json --provider cursor\n--json --provider cursor\n--json --provider cursor' ] \
+  || fail "cursor watch passed unexpected quota-axi argv: $(cat "$ARGV_LOG")"
+ok "timed provider watch treats an all-unavailable exit-1 snapshot as a healthy read"
 
 rm -f "$COUNT" "$ARGV_LOG"
-out=$(QUOTA_AXI_MUSE_PRESENCE_THEN_EXHAUSTED=1 QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
-  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider muse)
-printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "untimed muse watch did not survive all-unavailable exit-1 reads: $out"
-printf '%s\n' "$out" | grep -qx 'condition_polls: 4' || fail "untimed muse presence-only polls did not continue to poll 4: $out"
-ok "untimed muse watch treats an all-unavailable exit-1 snapshot as a healthy read"
+out=$(QUOTA_AXI_UNAVAILABLE_THEN_EXHAUSTED=1 QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider cursor)
+printf '%s\n' "$out" | grep -qx 'status: exhausted' || fail "untimed cursor watch did not survive all-unavailable exit-1 reads: $out"
+printf '%s\n' "$out" | grep -qx 'condition_polls: 4' || fail "untimed cursor unavailable polls did not continue to poll 4: $out"
+ok "untimed provider watch treats an all-unavailable exit-1 snapshot as a healthy read"
+
+rm -f "$COUNT" "$ARGV_LOG"
+if err=$(QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" poll --interval 0.01 --threshold 10 --provider muse --timeout 1 2>&1); then
+  fail "muse provider watch unexpectedly polled: $err"
+fi
+[ "$err" = "error: muse quota is not watched: reading it can raise an unattended Keychain prompt" ] \
+  || fail "muse poll refusal returned: $err"
+[ ! -e "$ARGV_LOG" ] || fail "muse poll refusal still ran quota-axi: $(cat "$ARGV_LOG")"
+if err=$(FM_HOME="$LAB/muse-home" FM_STATE_OVERRIDE="$LAB/muse-state" QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
+  "$BIN/fm-procevent-quota.sh" arm --provider muse 2>&1); then
+  fail "muse provider watch unexpectedly armed: $err"
+fi
+[ "$err" = "error: muse quota is not watched: reading it can raise an unattended Keychain prompt" ] \
+  || fail "muse arm refusal returned: $err"
+[ ! -e "$ARGV_LOG" ] || fail "muse arm refusal still ran quota-axi: $(cat "$ARGV_LOG")"
+[ ! -e "$LAB/muse-state" ] || [ -z "$(find "$LAB/muse-state" -type f)" ] || fail "muse arm refusal registered a watch"
+ok "muse provider watch is refused at arm and poll without any quota-axi read"
 
 printf '# all fm-procevent-quota tests passed\n'
