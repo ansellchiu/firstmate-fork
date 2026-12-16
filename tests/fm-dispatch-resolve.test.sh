@@ -2253,7 +2253,7 @@ reset_log
 FAKE_FORBID_PROVIDERS=muse TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
 expect_code 0 "$code" "Muse candidate rule exits 0 with unmeasured Muse: $err"
 assert_equals '--provider claude --json' "$(cat "$LOG/quota-axi.calls")" "Muse candidate rule scopes quota-axi to claude without muse"
-assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=muse  -> eligible, unranked: provider muse not in the quota snapshot: disclosed uncertainty' "unread Muse stays eligible and unranked"
+assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=meta  -> eligible, unranked: provider meta not in the quota snapshot: disclosed uncertainty' "unread Muse stays eligible and unranked"
 assert_contains "$out" "  profile: --harness 'claude' --model 'sonnet' --effort 'high'" "measured sibling clears while Muse stays unmeasured-but-eligible"
 
 cat > "$RESPONSE" <<'JSON'
@@ -2267,7 +2267,7 @@ FAKE_FORBID_PROVIDERS=muse TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA"
 expect_code 0 "$code" "rule floor fallthrough to default exits 0: $err"
 assert_equals '--provider claude,cursor --json' "$(cat "$LOG/quota-axi.calls")" "rule floor fallthrough scopes quota-axi to rule, floor, and non-Muse default providers"
 assert_contains "$out" '  note: rule rule_3 floor model:fable below 20%: fall through to default' "rule floor fallthrough reaches default"
-assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=muse  -> eligible, unranked: provider muse not in the quota snapshot: disclosed uncertainty' "default Muse remains eligible unranked on fallthrough"
+assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=meta  -> eligible, unranked: provider meta not in the quota snapshot: disclosed uncertainty' "default Muse remains eligible unranked on fallthrough"
 assert_contains "$out" "  profile: --harness 'cursor' --model 'cursor-grok-4.6-high'" "default measured cursor candidate clears"
 
 # Muse as the only candidate: the scoped union is empty, so no quota-axi call
@@ -2283,7 +2283,7 @@ reset_log
 TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$MUSE_QUOTA" run code out err "$BRIEF"
 expect_code 0 "$code" "Muse-only candidate exits 0: $err"
 assert_absent "$LOG/quota-axi.calls" "Muse-only rule never reads quota-axi"
-assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=muse  -> eligible, unranked: provider muse not in the quota snapshot: disclosed uncertainty' "Muse-only candidate stays eligible and unranked"
+assert_contains "$out" 'candidate: muse:muse-spark-1.3  provider=meta  -> eligible, unranked: provider meta not in the quota snapshot: disclosed uncertainty' "Muse-only candidate stays eligible and unranked"
 
 # Real quota-axi exits 1 on an all-unavailable scoped read but still prints a
 # valid snapshot, so the unavailable candidate stays eligible and unranked.

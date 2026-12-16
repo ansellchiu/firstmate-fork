@@ -37,9 +37,9 @@
 # without combining quotas. A --provider watch passes --provider <provider>
 # to quota-axi at read time and restricts evaluated rows to the requested
 # provider; details preserve each row's accountKey when present.
-# arm refuses, and poll ends with status: error without reading, a --provider
-# that cannot be watched: muse (reading muse quota can perform a Keychain value
-# read that prompts unattended) or a provider quota-axi does not support.
+# arm refuses a muse watch (reading muse quota can perform a Keychain value
+# read that prompts unattended); poll ends with status: error without reading
+# for muse or a provider quota-axi does not support.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -235,9 +235,7 @@ cmd_arm() {
     esac
   done
   resolve_provider "$PROVIDER"
-  local unwatched
-  unwatched=$(unwatched_provider_reason)
-  [ -z "$unwatched" ] || die "$unwatched"
+  [ "$PROVIDER" != muse ] || die "$(unwatched_provider_reason)"
   fm_quota_axi_compatible 5 >/dev/null 2>&1 || die "quota-axi is missing or below the compatibility floor"
   local timeout
   timeout=$(perl -e 'print int($ARGV[0] * 0.8 + 0.5)' "$interval") || timeout=30

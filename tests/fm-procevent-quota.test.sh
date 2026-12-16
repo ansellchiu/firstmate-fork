@@ -621,12 +621,6 @@ out=$(QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PA
 [ "$out" = $'quota: quota-google\nstatus: error\ndetail: quota-axi does not support provider google\ncondition_polls: 0' ] \
   || fail "unsupported provider poll did not end immediately with a terminal error: $out"
 [ ! -e "$ARGV_LOG" ] || fail "unsupported provider poll still ran quota-axi: $(cat "$ARGV_LOG")"
-if err=$(FM_HOME="$LAB/google-home" FM_STATE_OVERRIDE="$LAB/google-state" QUOTA_AXI_ARGV_LOG="$ARGV_LOG" QUOTA_AXI_COUNT="$COUNT" PATH="$FAKEBIN:$PATH" \
-  "$BIN/fm-procevent-quota.sh" arm --provider google 2>&1); then
-  fail "unsupported provider watch unexpectedly armed: $err"
-fi
-[ "$err" = "error: quota-axi does not support provider google" ] || fail "unsupported provider arm refusal returned: $err"
-[ ! -e "$LAB/google-state" ] || [ -z "$(find "$LAB/google-state" -type f)" ] || fail "unsupported provider arm registered a watch"
-ok "a provider quota-axi does not support is refused at arm and ends terminal at poll without a read"
+ok "a provider quota-axi does not support ends terminal at poll without a read"
 
 printf '# all fm-procevent-quota tests passed\n'
