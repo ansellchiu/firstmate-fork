@@ -57,6 +57,7 @@ The account is chosen once, at intake: a relaunch keeps the recorded one, and on
 When the home declares the [shared-quota opt-out](#shared-quota-opt-out), skip this section's quota reading and every quota-derived check built on it (quota rows, floors, runway, and `spendPriority`); catalog eligibility and reasoning-class fit still apply.
 Before taking the intake snapshot, identify each candidate's provider family from its profile `provider` declaration or `harness-adapters` catalog discovery and form the comma-separated union of those candidate providers, omitting any surface `quota-axi` does not model and any keychain-storage Muse candidate (see below), whose quota is never read at intake.
 Start each intake by running `quota-axi --provider <providers>` once with no `--json`, and reuse that TOON for every candidate.
+When that union is empty, take no quota snapshot: skip the TOON read and its `--json` fallback entirely, and rely only on per-candidate presence-only `quota-axi auth --provider <provider> --json` evidence, treating each candidate as eligible with disclosed unmeasured quota.
 Never run an unscoped `quota-axi` call that enumerates unrelated providers, and never let the scoped TOON, its `--json` fallback, or an `auth` read name a provider or credential source a candidate does not use.
 Post-consolidation quota-axi (the floor owned by `bin/fm-quota-axi-lib.sh`) puts `spendPriority` in the default `quota[]` block beside `effectivePercentRemaining`, `runway`, `confidence`, `limitedBy`, and `resetsAt`.
 Sparse `exhaustion[]` carries finite-runway seconds only for `projected_exhaustion` and `exhausted_now`.
@@ -65,7 +66,7 @@ Sparse `attention[]` names auth, stale, and unmeasurable facts.
 It already computes the economics from headroom, pace, reserve, and window ids, so do not recompute them by hand.
 Do not read `--json` on the normal path, and do not reach for `--full` to rebuild that economics.
 
-After reading the TOON, fall back to one scoped `quota-axi --provider <providers> --json` call only when that TOON is genuinely ambiguous for the decision, or when the installed quota-axi is somehow below the floor so its TOON lacks `spendPriority`.
+When the union is non-empty, after reading the TOON, fall back to one scoped `quota-axi --provider <providers> --json` call only when that TOON is genuinely ambiguous for the decision, or when the installed quota-axi is somehow below the floor so its TOON lacks `spendPriority`.
 Ambiguous means a candidate's `spendPriority` is the literal `unknown` or unmeasurable, a real tie still needs extra evidence, or a candidate's eligibility is unclear from `quota[]` plus `attention[]`.
 The fallback therefore has an explicit TOON-then-JSON call sequence; reuse its JSON result and do not take any further quota snapshots.
 Below-floor is rare: bootstrap enforces `FM_QUOTA_AXI_MIN` and normally reports `OUTDATED` before dispatch; if an intake somehow reaches an older build whose TOON lacks `spendPriority`, use the defensive scoped `--json` fallback rather than treating the missing scalar as healthy.
