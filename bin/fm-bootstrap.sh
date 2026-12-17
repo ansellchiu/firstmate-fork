@@ -24,7 +24,7 @@
 #                 "SECONDMATE_SYNC: secondmate <id>: skipped: <reason>|deferred: <reason>|stopped: <reason>",
 #                 "NUDGE_SECONDMATES: secondmate <id>: send failed: <reason>",
 #                 "BOOTSTRAP_INFO: nudged fm-<id> with '<message>'",
-#                 "SECONDMATE_LIVENESS: secondmate <id>: skipped: <reason>|respawn failed after <cause>: <reason>|deferred: <reason>|stopped: <reason>",
+#                 "SECONDMATE_LIVENESS: secondmate <id>: skipped: <reason>|respawn failed after <cause>: <reason>|<cause>; not relaunched: <reason>|deferred: <reason>|stopped: <reason>",
 #                 "SECONDMATE_HANDOFF: secondmate <id>: pending delivery: <n> item(s)",
 #                 "FMX: X mode on ..." or "FMX: X mode off ...",
 #                 "TREEHOUSE_POOL_REPORT: <pool finding or scan summary>" (only when
@@ -152,13 +152,16 @@
 #          that reserve is reported as deferred, and a run cut off by the bound
 #          reports the remainder as an actionable NETWORK_CHECKS line. The
 #          idempotent sweeps rerun on the next stage. It checks liveness
-#          before convergence (which consumes respawned ids), resumes handoffs,
-#          and refreshes clones last. Remote tracked-file sync and inheritance
-#          share a per-mate FM_SECONDMATE_CONVERGENCE_TIMEOUT budget
-#          (secondmate_sync_remote_one owns it).
-#          A relaunch that the liveness sweep performs during an `only` run is
-#          always reported, because a digest composed before that run already
-#          printed the superseded endpoint record.
+#          before convergence, resumes handoffs, and refreshes clones last.
+#          Inside that stage deadline the liveness sweep only reports a dead
+#          secondmate and never relaunches it; the watcher's secondmate liveness
+#          check owns that relaunch and its retry ledger. Remote tracked-file
+#          sync and inheritance share a per-mate FM_SECONDMATE_CONVERGENCE_TIMEOUT
+#          budget (secondmate_sync_remote_one owns it).
+#          A relaunch that the liveness sweep performs during an `only` run
+#          without a stage deadline is always reported, because a digest
+#          composed before that run already printed the superseded endpoint
+#          record.
 #          Set FM_BOOTSTRAP_LOCKED=1 alongside it when the sweeps are skipped
 #          because THIS session already ran them while holding the fleet lock,
 #          rather than because it has no lock at all. The two cases differ in
@@ -300,7 +303,7 @@ fi
 BOOTSTRAP_NETWORK_RESERVE=
 BOOTSTRAP_NETWORK_ROOM=
 BOOTSTRAP_NETWORK_DEFERRED="deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage"
-BOOTSTRAP_NETWORK_RELAUNCH_DEFERRED="relaunch deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves less than the FM_SECONDMATE_LIVENESS_TIMEOUT spawn bound before the reserved project clone refresh; the endpoint is left in place for the watcher's secondmate liveness check to relaunch"
+BOOTSTRAP_NETWORK_RELAUNCH_LEFT="not relaunched: the deferred startup stage only reports a dead secondmate and leaves the endpoint in place; the watcher's secondmate liveness check relaunches it"
 BOOTSTRAP_NETWORK_CUT="stopped: it outran the room the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves before the reserved project clone refresh; it reruns at the next startup stage"
 
 bootstrap_ssh_connect_timeout() {
@@ -344,14 +347,6 @@ bootstrap_network_bounded() {  # <function> [args...]
   fi
   [ "$BOOTSTRAP_NETWORK_ROOM" -ge 1 ] || return 124
   fm_run_bash_timeout "$BOOTSTRAP_NETWORK_ROOM" "$@"
-}
-
-# The watcher's spawn bound for one relaunch (FM_SECONDMATE_LIVENESS_TIMEOUT);
-# a deferred-stage relaunch starts only with this much room left and runs under it.
-bootstrap_secondmate_spawn_timeout() {
-  local timeout=${FM_SECONDMATE_LIVENESS_TIMEOUT:-120}
-  case "$timeout" in ''|*[!0-9]*|0) timeout=120 ;; esac
-  printf '%s' "$timeout"
 }
 
 # Worst case of one remote liveness probe's own SSH round trips.
@@ -861,33 +856,25 @@ secondmate_liveness_sweep() {
   return 0
 }
 
-SECONDMATE_LIVENESS_RESPAWNED=3
-
 secondmate_liveness_one_timed() {  # <meta> <id> <label>
   local meta=$1 id=$2 label=$3 __fm_timing_stamp rc=0
   __fm_timing_stamp=$(fm_timing_now_ms)
   bootstrap_network_bounded secondmate_liveness_one "$meta" "$id" || rc=$?
-  case "$rc" in
-    "$SECONDMATE_LIVENESS_RESPAWNED") SECONDMATE_RESPAWNED_IDS="$SECONDMATE_RESPAWNED_IDS $id" ;;
-    124) echo "SECONDMATE_LIVENESS: secondmate $id: $BOOTSTRAP_NETWORK_CUT" ;;
-  esac
+  [ "$rc" -ne 124 ] || echo "SECONDMATE_LIVENESS: secondmate $id: $BOOTSTRAP_NETWORK_CUT"
   fm_timing_record secondmate liveness "$__fm_timing_stamp" "$label"
 }
 
 # One secondmate's liveness check. Split out of the sweep so each is individually
 # timed; every `return` here was a `continue` in the loop and means exactly the
-# same thing - move on to the next secondmate. A replacement respawn returns
-# SECONDMATE_LIVENESS_RESPAWNED so the caller records the id in
-# SECONDMATE_RESPAWNED_IDS for the following convergence sweep. Inside the
-# deferred stage a relaunch starts only with the watcher's full spawn bound
-# (bootstrap_secondmate_spawn_timeout) left and runs under that bound; with less
-# it is reported as deferred, the old endpoint is not touched and no attempt is
-# recorded, and the watcher's own liveness check relaunches it.
+# same thing - move on to the next secondmate. A replacement respawn records the
+# id in SECONDMATE_RESPAWNED_IDS for the following convergence sweep. Under a
+# stage deadline a dead mate is only reported: the old endpoint is not touched,
+# no attempt is recorded, and the watcher's own liveness check relaunches it.
 # Probe classification, kill, and spawn live in fm-secondmate-liveness-lib.sh;
 # this function keeps this sweep's exact reporting.
 # shellcheck disable=SC2329 # Invoked through bootstrap_network_bounded.
 secondmate_liveness_one() {  # <meta> <id>
-  local meta=$1 id=$2 relaunch_timeout= rc=0
+  local meta=$1 id=$2
   if ! fm_secondmate_liveness_lock "$id"; then
     echo "SECONDMATE_LIVENESS: secondmate $id: skipped: another liveness check is already in progress"
     return 0
@@ -900,12 +887,10 @@ secondmate_liveness_one() {  # <meta> <id>
       [ "${FM_BOOTSTRAP_VERBOSE_FACTS:-0}" != 1 ] || echo "BOOTSTRAP_INFO: $FM_SM_LIVE_LINE"
       ;;
     relaunchable)
-      bootstrap_network_room
-      [ -z "$BOOTSTRAP_NETWORK_ROOM" ] || relaunch_timeout=$(bootstrap_secondmate_spawn_timeout)
-      if [ -n "$relaunch_timeout" ] && [ "$BOOTSTRAP_NETWORK_ROOM" -lt "$relaunch_timeout" ]; then
-        echo "SECONDMATE_LIVENESS: secondmate $id: $FM_SM_LIVE_CAUSE; $BOOTSTRAP_NETWORK_RELAUNCH_DEFERRED"
-      elif fm_secondmate_liveness_relaunch "$meta" "$id" "$relaunch_timeout"; then
-        [ "$FM_SM_LIVE_RESUME" = 1 ] || rc=$SECONDMATE_LIVENESS_RESPAWNED
+      if [ -n "$BOOTSTRAP_NETWORK_DEADLINE" ]; then
+        echo "SECONDMATE_LIVENESS: secondmate $id: $FM_SM_LIVE_CAUSE; $BOOTSTRAP_NETWORK_RELAUNCH_LEFT"
+      elif fm_secondmate_liveness_relaunch "$meta" "$id"; then
+        [ "$FM_SM_LIVE_RESUME" = 1 ] || SECONDMATE_RESPAWNED_IDS="$SECONDMATE_RESPAWNED_IDS $id"
         report_relaunch "$id" "$FM_SM_LIVE_CAUSE" "$FM_SM_LIVE_WHERE"
       elif [ "$FM_SM_LIVE_STATUS" = skipped ]; then
         echo "SECONDMATE_LIVENESS: secondmate $id: skipped: $FM_SM_LIVE_REASON"
@@ -918,7 +903,7 @@ secondmate_liveness_one() {  # <meta> <id>
       ;;
   esac
   fm_secondmate_liveness_unlock "$id"
-  return "$rc"
+  return 0
 }
 
 # True when `fm-backlog-handoff.sh --resume-pending` has an outbox to deliver or
@@ -1890,7 +1875,7 @@ local_phase && [ -e "$CONFIG/record-hygiene" ] && record_hygiene_report
 
 if [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ]; then
   if network_phase; then
-    if network_sweep_authorized 'dead-secondmate relaunch'; then
+    if network_sweep_authorized 'dead-secondmate detection'; then
       __fm_timing_stamp=$(fm_timing_now_ms)
       secondmate_liveness_sweep
       fm_timing_record phase secondmate-liveness "$__fm_timing_stamp"

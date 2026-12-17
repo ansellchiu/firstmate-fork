@@ -442,14 +442,40 @@ test_deferred_stage_stops_a_slow_remote_probe_before_the_reserve() {
   pass "deferred stage: a slow remote probe is stopped before the clone-refresh reserve"
 }
 
-# A deferred-stage relaunch runs under the watcher's spawn bound,
-# FM_SECONDMATE_LIVENESS_TIMEOUT (docs/configuration.md), so it may start only
-# while that whole bound is left before the clone-refresh reserve. Each fixture
-# run leaves roughly 13s after a ~6s remote probe inside a 20s stage: more than
-# any SSH-connect-sized minimum (3 * FM_SSH_CONNECT_TIMEOUT + 1 = 7s), less
-# than a 30s spawn bound, more than a 5s one.
-run_relaunch_room_fixture() {  # <dir> <spawn-timeout>
-  local dir=$1 spawn_timeout=$2 home primary fakebin log
+# The deferred stage only reports a dead secondmate; the watcher's liveness
+# check owns its relaunch and retry ledger (docs/configuration.md, Liveness
+# classification). Under the default FM_STARTUP_NETWORK_TIMEOUT and
+# FM_SECONDMATE_LIVENESS_TIMEOUT, every mate whose remote endpoint is missing is
+# reported as left to the watcher, no relaunch attempt is recorded or sent, and
+# the trailing clone refresh still completes inside the stage.
+test_deferred_stage_never_relaunches_at_defaults() {
+  local id
+  run_serial_stage_fixture "$TMP_ROOT/stage-dead-defaults" 1 \
+    FM_STARTUP_NETWORK_TIMEOUT=120 FM_FAKE_SSH_SLEEP=0.4 FM_FAKE_SSH_STATE=missing \
+    FM_FAKE_SSH_UNREACHABLE_HOST=host-none
+  [ "$STAGE_STATE" = "done" ] \
+    || fail "the default-bound stage with dead mates did not finish cleanly ($STAGE_STATE): $STAGE_REPORT"$'\n'"$(cat "$STAGE_LOG")"
+  for id in alpha bravo charlie; do
+    assert_contains "$STAGE_REPORT" \
+      "SECONDMATE_LIVENESS: secondmate $id: remote endpoint missing on its configured host; not relaunched: the deferred startup stage only reports a dead secondmate" \
+      "dead mate $id was not reported as left to the watcher"
+    [ ! -e "$TMP_ROOT/stage-dead-defaults/home/state/.secondmate-relaunch-$id" ] \
+      || fail "the deferred stage recorded a relaunch attempt for $id: $(cat "$TMP_ROOT/stage-dead-defaults/home/state/.secondmate-relaunch-$id")"
+  done
+  assert_not_contains "$(cat "$STAGE_LOG")" "fm-remote-secondmate-control.sh relaunch" \
+    "the deferred stage sent a remote relaunch"
+  assert_not_contains "$STAGE_REPORT" "relaunched after" \
+    "the deferred stage reported a relaunch it must leave to the watcher"
+  grep -q '^END fleet-fetch git fetch$' "$STAGE_LOG" \
+    || fail "trailing clone refresh did not complete behind dead mates at the default bound"$'\n'"$(cat "$STAGE_LOG")"
+  pass "deferred stage: at default settings a dead mate is reported for the watcher, never relaunched, and clone refresh still runs"
+}
+
+# Even with a stage bound far above the spawn bound, the deferred stage leaves
+# relaunch to the watcher rather than starting a spawn it cannot finish safely.
+test_deferred_stage_never_relaunches_with_ample_room() {
+  local dir home primary fakebin log out
+  dir="$TMP_ROOT/relaunch-ample-room"
   home="$dir/home"
   primary="$dir/primary"
   mkdir -p "$home/state" "$home/data" "$home/config" "$primary" "$dir/remote/alpha/root" "$dir/remote/alpha/home"
@@ -469,47 +495,32 @@ run_relaunch_room_fixture() {  # <dir> <spawn-timeout>
   fm_write_secondmate_meta "$home/state/alpha.meta" "$dir/remote/alpha/home"
   printf 'remote_host=host-alpha\n' >> "$home/state/alpha.meta"
 
-  RELAUNCH_OUT=$(
+  out=$(
     PATH="$fakebin:$BASE_PATH" \
     FM_HOME="$home" \
     FM_ROOT_OVERRIDE="$primary" \
     FM_BOOTSTRAP_NETWORK=only \
-    FM_STARTUP_NETWORK_DEADLINE="$(( $(date +%s) + 20 ))" \
+    FM_STARTUP_NETWORK_DEADLINE="$(( $(date +%s) + 300 ))" \
     FM_SSH_CONNECT_TIMEOUT=2 \
-    FM_SECONDMATE_LIVENESS_TIMEOUT="$spawn_timeout" \
+    FM_SECONDMATE_LIVENESS_TIMEOUT=5 \
     FM_SSH_BIN="$fakebin/fake-ssh" \
     FM_FAKE_SSH_LOG="$log" \
-    FM_FAKE_SSH_SLEEP=3 \
+    FM_FAKE_SSH_SLEEP=0.2 \
     FM_FAKE_SSH_STATE=missing \
     FM_FAKE_SSH_UNREACHABLE_HOST=host-none \
     FM_INHERITABLE_CONFIG='' \
     "$ROOT/bin/fm-bootstrap.sh" 2>&1
   )
   grep -q '^END host-alpha fm-remote-secondmate-control.sh state$' "$log" \
-    || fail "the remote probe never ran, so the relaunch decision was not reached: $RELAUNCH_OUT"$'\n'"$(cat "$log")"
-  RELAUNCH_ATTEMPTED=0
-  if [ -e "$home/state/.secondmate-relaunch-alpha" ] \
-    && grep -q "$(printf '\tattempt$')" "$home/state/.secondmate-relaunch-alpha"; then
-    RELAUNCH_ATTEMPTED=1
-  fi
-}
-
-test_deferred_relaunch_needs_spawn_room() {
-  run_relaunch_room_fixture "$TMP_ROOT/relaunch-room-short" 30
-  assert_contains "$RELAUNCH_OUT" \
-    "SECONDMATE_LIVENESS: secondmate alpha: remote endpoint missing on its configured host; relaunch deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves less than the FM_SECONDMATE_LIVENESS_TIMEOUT spawn bound" \
-    "a relaunch with less than its spawn bound left was not deferred"
-  assert_contains "$RELAUNCH_OUT" "for the watcher's secondmate liveness check to relaunch" \
-    "a deferred relaunch did not hand the endpoint to the watcher"
-  [ "$RELAUNCH_ATTEMPTED" -eq 0 ] \
-    || fail "a relaunch started with less than its spawn bound left and counted an attempt: $RELAUNCH_OUT"
-
-  run_relaunch_room_fixture "$TMP_ROOT/relaunch-room-fits" 5
-  assert_not_contains "$RELAUNCH_OUT" "relaunch deferred" \
-    "a relaunch whose spawn bound fits the room left was deferred: $RELAUNCH_OUT"
-  [ "$RELAUNCH_ATTEMPTED" -eq 1 ] \
-    || fail "a relaunch whose spawn bound fits the room left was never attempted: $RELAUNCH_OUT"
-  pass "deferred stage: a relaunch starts only with its full spawn bound left, otherwise it is left to the watcher"
+    || fail "the remote probe never ran, so the relaunch decision was not reached: $out"$'\n'"$(cat "$log")"
+  assert_contains "$out" \
+    "SECONDMATE_LIVENESS: secondmate alpha: remote endpoint missing on its configured host; not relaunched:" \
+    "a dead mate with ample stage room was not reported as left to the watcher"
+  [ ! -e "$home/state/.secondmate-relaunch-alpha" ] \
+    || fail "the deferred stage recorded a relaunch attempt with ample room: $(cat "$home/state/.secondmate-relaunch-alpha")"
+  assert_not_contains "$(cat "$log")" "fm-remote-secondmate-control.sh relaunch" \
+    "the deferred stage sent a remote relaunch with ample room"
+  pass "deferred stage: ample room still leaves a dead mate's relaunch to the watcher"
 }
 
 # A delivered remote handoff whose receiver wake failed leaves only a
@@ -1032,7 +1043,8 @@ test_remote_probe_scheduling_keeps_per_mate_lines
 test_deferred_stage_completes_serial_mates_and_fleet_sync
 test_deferred_stage_many_clones_keep_room_for_mates
 test_deferred_stage_stops_a_slow_remote_probe_before_the_reserve
-test_deferred_relaunch_needs_spawn_room
+test_deferred_stage_never_relaunches_at_defaults
+test_deferred_stage_never_relaunches_with_ample_room
 test_deferred_handoff_reports_a_pending_receiver_wake
 test_remote_inheritance_failure_names_its_own_error_not_an_unchanged_item
 test_inherit_push_overlaps_items_and_replays_in_order

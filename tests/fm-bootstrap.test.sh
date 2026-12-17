@@ -1349,7 +1349,7 @@ SH
     FM_BOOTSTRAP_NETWORK_LOCK_PID=111111 FM_FAKE_FLEET_SYNC_STARTED_MARKER="$marker" \
     "$ROOT/bin/fm-bootstrap.sh")
   assert_absent "$marker" "a stale worker refreshed project clones after lock handoff"
-  assert_contains "$out" "changed before dead-secondmate relaunch" \
+  assert_contains "$out" "changed before dead-secondmate detection" \
     "the stale worker did not report the refused liveness sweep"
   assert_contains "$out" "changed before secondmate convergence" \
     "the stale worker did not report the refused convergence sweep"
