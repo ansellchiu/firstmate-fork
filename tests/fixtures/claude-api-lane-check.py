@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -225,6 +226,63 @@ def exhausted_and_partial():
     print("ok - credit and workspace exhaustion trip the breaker, unknown charges hold reservations")
 
 
+def inherited_pipes():
+    for case in ("descendant", "descendant-credit", "descendant-truncated"):
+        home = setup(case, case)
+        began = time.monotonic()
+        try:
+            result = subprocess.run(tool + args, input="test prompt", text=True, capture_output=True,
+                                    env=env(home), timeout=15)
+        finally:
+            pid_file = home / "descendant-pid"
+            if pid_file.exists():
+                try:
+                    os.kill(int(pid_file.read_text()), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+        assert time.monotonic() - began < 5, case
+        if case == "descendant":
+            result.check_returncode()
+            assert [json.loads(line)["type"] for line in result.stdout.splitlines()] == ["system", "result"]
+            with database(home) as db:
+                assert db.execute("SELECT reserved, actual, cycle, closed_cycle FROM invocations").fetchall() == [
+                    (3_000_000, 125_000, "2026-12", "2026-12"),
+                ]
+        elif case == "descendant-credit":
+            quota(result)
+            assert len(calls(home)) == 1
+            with database(home) as db:
+                assert db.execute("SELECT cycle FROM breakers").fetchall() == [("2026-12",)]
+        else:
+            quota(result)
+            with database(home) as db:
+                assert db.execute("SELECT actual, closed_cycle FROM invocations").fetchall() == [(None, None)]
+    print("ok - inherited pipes drain within a bounded deadline without losing accounting")
+
+
+def spawn_failure():
+    for kind in ("missing", "noexec"):
+        home = setup("spawn " + kind)
+        binary = home / ".local/bin/claude"
+        if kind == "missing":
+            binary.unlink()
+        else:
+            binary.chmod(0o600)
+        for _ in range(4):
+            quota(run(home))
+        with database(home) as db:
+            rows = db.execute("SELECT reserved, actual, closed_cycle FROM invocations").fetchall()
+        assert len(rows) == 4, rows
+        assert all(row == (3_000_000, 0, "2026-12") for row in rows), rows
+    home = setup("spawn conservative", "truncated")
+    quota(run(home))
+    with database(home) as db:
+        assert db.execute("SELECT reserved, actual, closed_cycle FROM invocations").fetchall() == [
+            (3_000_000, None, None),
+        ]
+    print("ok - failed process creation settles at zero; launched unknown spend stays held")
+
+
 def ledger_and_verification_failures():
     for case in ("corrupt", "missing", "schema"):
         home = setup(case)
@@ -325,5 +383,7 @@ concurrent("slots", 0, 3)
 concurrent("atomic cap", 87_297_270, 1)
 print("ok - three flock slots and atomic hard-cap reservations under concurrency")
 exhausted_and_partial()
+inherited_pipes()
+spawn_failure()
 ledger_and_verification_failures()
 config_and_rollback()

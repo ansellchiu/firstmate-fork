@@ -29,7 +29,11 @@ if case.startswith("hold"):
     deadline = time.monotonic() + 15
     while not (home / "release").exists() and time.monotonic() < deadline:
         time.sleep(0.02)
-if case == "credit":
+if case.startswith("descendant"):
+    descendant = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
+                                  stdin=subprocess.DEVNULL)
+    (home / "descendant-pid").write_text(str(descendant.pid))
+if case in ("credit", "descendant-credit"):
     print("Your credit balance is too low", file=sys.stderr)
     sys.exit(1)
 if case == "workspace":
@@ -39,7 +43,7 @@ if case == "workspace":
         "total_cost_usd": 0.125,
     }))
     sys.exit(0)
-if case == "truncated":
+if case in ("truncated", "descendant-truncated"):
     sys.exit(1)
 print(json.dumps({"type": "system", "subtype": "init"}))
 cost = 3.01 if case == "overrun" else 0.125
