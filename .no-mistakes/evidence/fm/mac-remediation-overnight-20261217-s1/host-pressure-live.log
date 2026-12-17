@@ -1,0 +1,31 @@
+## sample 1 2026-12-18 01:07:52 +08
+{ 13.45 14.54 15.93 }
+2
+total = 15360.00M  used = 14426.44M  free = 933.56M  (encrypted)
+     934
+--- shim output:
+rc=0
+record: v1 1797527273 1796567778 14402 954 101100 000000
+## early repeat 2026-12-18 01:07:56 +08 (<5 min after sample 1; must be silent and leave record unchanged)
+rc=0
+record: v1 1797527273 1796567778 14402 954 101100 000000
+
+## sample 2 2026-12-18 01:18:14 +08 (>=5 min after sample 1, same boot)
+{ 12.48 17.24 17.56 }
+2
+total = 17408.00M  used = 16461.12M  free = 946.88M  (encrypted)
+--- shim output:
+host-pressure: sustained load 12 (1 min, threshold 10), memory pressure level 2, swap 94% used (16457 MiB)
+rc=0
+record: v1 1797527894 1796567778 14402 948 101110 101100
+
+## sample 3 2026-12-18 01:23:19 +08 (>=5 min after sample 2; already-reported conditions must stay quiet, newly sustained ones fire)
+{ 7.93 13.23 15.77 }
+2
+total = 22528.00M  used = 21606.31M  free = 921.69M  (encrypted)
+     966
+--- shim output:
+host-pressure: sustained swap up 7307 MiB to 21709 MiB
+rc=0
+record: v1 1797528200 1796567778 14402 948 001110 001110
+# record format: v1 <epoch> <boot> <swap-low MiB> <procs-low> <hits: load,cpu,pressure,swap%,swap-growth,proc-growth> <active>

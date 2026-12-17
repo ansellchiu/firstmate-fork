@@ -1,0 +1,220 @@
+=== bootstrap network output ===
+SECONDMATE_LIVENESS: secondmate bravo: skipped: remote host unavailable or endpoint state unknown; route preserved on host-bravo
+SECONDMATE_SYNC: secondmate alpha: skipped: remote tracked-file sync failed on host-alpha: synthetic tracked-file sync refusal for host-alpha
+SECONDMATE_SYNC: secondmate bravo: skipped: remote tracked-file sync failed on host-bravo: 
+SECONDMATE_SYNC: secondmate bravo: skipped: remote inheritance failed on host-bravo: 
+SECONDMATE_SYNC: secondmate charlie: skipped: remote tracked-file sync failed on host-charlie: remote secondmate checkout is dirty; sync skipped
+=== remote operation timeline ===
+START host-alpha fm-remote-doctor.sh --backend
+END host-alpha fm-remote-doctor.sh --backend
+START host-alpha fm-remote-secondmate-control.sh state
+END host-alpha fm-remote-secondmate-control.sh state
+QUICK host-alpha fm-remote-secondmate-control.sh route
+GAP
+START host-bravo fm-remote-doctor.sh --backend
+END host-bravo fm-remote-doctor.sh --backend
+GAP
+START host-charlie fm-remote-doctor.sh --backend
+END host-charlie fm-remote-doctor.sh --backend
+START host-charlie fm-remote-secondmate-control.sh state
+END host-charlie fm-remote-secondmate-control.sh state
+QUICK host-charlie fm-remote-secondmate-control.sh route
+GAP
+START host-alpha fm-remote-secondmate-control.sh sync
+END host-alpha fm-remote-secondmate-control.sh sync
+QUICK host-alpha fm-remote-inherit.sh generation
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+GAP
+START host-bravo fm-remote-secondmate-control.sh sync
+END host-bravo fm-remote-secondmate-control.sh sync
+QUICK host-bravo fm-remote-inherit.sh generation
+GAP
+START host-charlie fm-remote-secondmate-control.sh sync
+END host-charlie fm-remote-secondmate-control.sh sync
+QUICK host-charlie fm-remote-inherit.sh generation
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+GAP
+GAP
+GAP
+GAP
+GAP
+START fleet-fetch git fetch
+GAP
+END fleet-fetch git fetch
+=== stage-serial-budget done ===
+SECONDMATE_LIVENESS: secondmate bravo: deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage
+SECONDMATE_LIVENESS: secondmate charlie: deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage
+SECONDMATE_SYNC: secondmate alpha: skipped: remote tracked-file sync failed on host-alpha: synthetic tracked-file sync refusal for host-alpha
+SECONDMATE_SYNC: secondmate alpha: stopped: it outran the room the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves before the reserved project clone refresh; it reruns at the next startup stage
+SECONDMATE_SYNC: secondmate bravo: deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage
+SECONDMATE_SYNC: secondmate charlie: deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage
+START host-alpha fm-remote-doctor.sh --backend
+END host-alpha fm-remote-doctor.sh --backend
+START host-alpha fm-remote-secondmate-control.sh state
+END host-alpha fm-remote-secondmate-control.sh state
+QUICK host-alpha fm-remote-secondmate-control.sh route
+START host-alpha fm-remote-secondmate-control.sh sync
+END host-alpha fm-remote-secondmate-control.sh sync
+QUICK host-alpha fm-remote-inherit.sh generation
+START fleet-fetch git fetch
+END fleet-fetch git fetch
+=== stage-many-clones done ===
+SECONDMATE_LIVENESS: secondmate bravo: deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage
+SECONDMATE_LIVENESS: secondmate charlie: deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage
+SECONDMATE_SYNC: secondmate alpha: deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage
+SECONDMATE_SYNC: secondmate bravo: deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage
+SECONDMATE_SYNC: secondmate charlie: deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage
+FLEET_SYNC: p1: already current
+FLEET_SYNC: p2: already current
+FLEET_SYNC: p3: already current
+FLEET_SYNC: fleet: skipped: bootstrap refresh timed out (timeout=7s elapsed=7s)
+START host-alpha fm-remote-doctor.sh --backend
+END host-alpha fm-remote-doctor.sh --backend
+START host-alpha fm-remote-secondmate-control.sh state
+END host-alpha fm-remote-secondmate-control.sh state
+QUICK host-alpha fm-remote-secondmate-control.sh route
+START fleet-fetch git fetch
+END fleet-fetch git fetch
+START fleet-fetch git fetch
+END fleet-fetch git fetch
+START fleet-fetch git fetch
+END fleet-fetch git fetch
+START fleet-fetch git fetch
+END fleet-fetch git fetch
+=== stage-slow-probe done ===
+SECONDMATE_LIVENESS: secondmate alpha: stopped: it outran the room the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves before the reserved project clone refresh; it reruns at the next startup stage
+SECONDMATE_LIVENESS: secondmate bravo: deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage
+SECONDMATE_LIVENESS: secondmate charlie: deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage
+SECONDMATE_SYNC: secondmate alpha: deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage
+SECONDMATE_SYNC: secondmate bravo: deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage
+SECONDMATE_SYNC: secondmate charlie: deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage
+START host-alpha fm-remote-doctor.sh --backend
+START fleet-fetch git fetch
+END fleet-fetch git fetch
+=== stage-dead-defaults done ===
+SECONDMATE_LIVENESS: secondmate alpha: remote endpoint missing on its configured host; not relaunched: the deferred startup stage only reports a dead secondmate and leaves the endpoint in place; the watcher's secondmate liveness check relaunches it
+SECONDMATE_LIVENESS: secondmate bravo: remote endpoint missing on its configured host; not relaunched: the watcher paused its automatic relaunch after repeated attempts and the deferred startup stage leaves the endpoint in place; relaunch it manually or retire the route
+SECONDMATE_LIVENESS: secondmate charlie: remote endpoint missing on its configured host; not relaunched: the deferred startup stage only reports a dead secondmate and leaves the endpoint in place; the watcher's secondmate liveness check relaunches it
+SECONDMATE_SYNC: secondmate alpha: skipped: remote tracked-file sync failed on host-alpha: synthetic tracked-file sync refusal for host-alpha
+SECONDMATE_SYNC: secondmate charlie: skipped: remote tracked-file sync failed on host-charlie: remote secondmate checkout is dirty; sync skipped
+START host-alpha fm-remote-doctor.sh --backend
+END host-alpha fm-remote-doctor.sh --backend
+START host-alpha fm-remote-secondmate-control.sh state
+END host-alpha fm-remote-secondmate-control.sh state
+START host-bravo fm-remote-doctor.sh --backend
+END host-bravo fm-remote-doctor.sh --backend
+START host-bravo fm-remote-secondmate-control.sh state
+END host-bravo fm-remote-secondmate-control.sh state
+START host-charlie fm-remote-doctor.sh --backend
+END host-charlie fm-remote-doctor.sh --backend
+START host-charlie fm-remote-secondmate-control.sh state
+END host-charlie fm-remote-secondmate-control.sh state
+START host-alpha fm-remote-secondmate-control.sh sync
+END host-alpha fm-remote-secondmate-control.sh sync
+QUICK host-alpha fm-remote-inherit.sh generation
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+QUICK host-alpha fm-remote-inherit.sh absent
+START host-bravo fm-remote-secondmate-control.sh sync
+END host-bravo fm-remote-secondmate-control.sh sync
+QUICK host-bravo fm-remote-inherit.sh generation
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+QUICK host-bravo fm-remote-inherit.sh absent
+START host-charlie fm-remote-secondmate-control.sh sync
+END host-charlie fm-remote-secondmate-control.sh sync
+QUICK host-charlie fm-remote-inherit.sh generation
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+QUICK host-charlie fm-remote-inherit.sh absent
+START fleet-fetch git fetch
+END fleet-fetch git fetch

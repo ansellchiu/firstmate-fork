@@ -1,0 +1,12 @@
+ok - bootstrap network: per-mate output stays intact, fail-closed, and correctly sequenced
+not ok - trailing fleet sync was cut off before completion under the configured bound
+START host-alpha fm-remote-doctor.sh --backend
+END host-alpha fm-remote-doctor.sh --backend
+START host-alpha fm-remote-secondmate-control.sh state
+END host-alpha fm-remote-secondmate-control.sh state
+QUICK host-alpha fm-remote-secondmate-control.sh route
+START host-bravo fm-remote-doctor.sh --backend
+END host-bravo fm-remote-doctor.sh --backend
+START host-alpha fm-remote-secondmate-control.sh sync
+START fleet-fetch git fetch
+bash tests/fm-bootstrap-network-parallel.test.sh  5.01s user 8.68s system 24% cpu 56.347 total

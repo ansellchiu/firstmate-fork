@@ -1,0 +1,4 @@
+host-pressure: sustained load 12 (1 min, threshold 10), CPU 245% (/lab/Core Audio, pid 123), memory pressure level 4, swap 92% used (8500 MiB), swap up 7500 MiB to 8500 MiB, process count up 140 to 640
+host-pressure: sustained memory pressure level 2
+host-pressure: sustained load 13 (1 min, threshold 10), CPU 240% (/lab/Core Audio, pid 123), memory pressure level 4, swap 92% used (8500 MiB)
+host-pressure: sustained swap up 700 MiB to 9200 MiB, process count up 230 to 940

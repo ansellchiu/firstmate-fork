@@ -1,0 +1,2 @@
+ok - host pressure warnings confirm persistence, deduplicate, and rearm per signal
+bash tests/fm-host-pressure-check.test.sh  1.41s user 2.08s system 46% cpu 7.504 total

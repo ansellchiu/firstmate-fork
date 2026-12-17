@@ -1,0 +1,60 @@
+# Live deferred startup network stage (bin/fm-bootstrap.sh, FM_BOOTSTRAP_NETWORK=only + FM_STARTUP_NETWORK_DEADLINE) in a disposable lab home
+# Fixture: 4 real git clones with local bare origins; dead local secondmate 'ghost' (window fmlab:fm-ghost absent on private lab tmux server); pending receiver-wake handoff marker; gh stubbed exit 0; git wrapped only to timestamp fetches
+
+## run 'head' (120s deadline)
+rc=0 start=1797527908.55 end=1797527917.63
+### digest lines
+SECONDMATE_LIVENESS: secondmate ghost: recorded endpoint confidently missing; not relaunched: the deferred startup stage only reports a dead secondmate and leaves the endpoint in place; the watcher's secondmate liveness check relaunches it
+SECONDMATE_SYNC: secondmate ghost: skipped: primary default-branch commit cannot be resolved
+### fetch timeline (epoch s)
+1797527915.24 START git fetch
+1797527915.33 END   git fetch
+1797527915.84 START git fetch
+1797527915.92 END   git fetch
+1797527916.42 START git fetch
+1797527916.49 END   git fetch
+1797527917.04 START git fetch
+1797527917.10 END   git fetch
+### fm-timing records (kind name offset_ms duration_ms label)
+v1	phase	gh-auth	536	166	
+v1	secondmate	liveness	1673	379	ghost
+v1	phase	secondmate-liveness	714	1350	
+v1	phase	secondmate-sync	2084	195	
+v1	phase	handoff-delivery	2294	1719	
+v1	clone	sync	6295	599	p1
+v1	clone	sync	6903	581	p2
+v1	clone	sync	7489	620	p3
+v1	clone	sync	8113	622	p4
+v1	phase	fleet-sync	5162	3647	
+
+## run 'tight' (20s deadline - adversarial tight bound)
+rc=0 start=1797527937.17 end=1797527941.36
+### digest lines
+SECONDMATE_LIVENESS: secondmate ghost: recorded endpoint confidently missing; not relaunched: the deferred startup stage only reports a dead secondmate and leaves the endpoint in place; the watcher's secondmate liveness check relaunches it
+SECONDMATE_SYNC: secondmate ghost: skipped: primary default-branch commit cannot be resolved
+SECONDMATE_HANDOFF: pending delivery deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage
+### fetch timeline (epoch s)
+1797527939.52 START git fetch
+1797527939.59 END   git fetch
+1797527939.96 START git fetch
+1797527940.02 END   git fetch
+1797527940.38 START git fetch
+1797527940.45 END   git fetch
+1797527940.95 START git fetch
+1797527941.00 END   git fetch
+### fm-timing records (kind name offset_ms duration_ms label)
+v1	phase	gh-auth	107	6	
+v1	secondmate	liveness	318	172	ghost
+v1	phase	secondmate-liveness	118	377	
+v1	phase	secondmate-sync	499	87	
+v1	phase	handoff-delivery	592	7	
+v1	clone	sync	2209	477	p1
+v1	clone	sync	2689	411	p2
+v1	clone	sync	3103	538	p3
+v1	clone	sync	3648	438	p4
+v1	phase	fleet-sync	1630	2533	
+
+## relaunch ledger / attempt files in lab state after both runs:
+(none - no relaunch attempted)
+## lab tmux windows (ghost endpoint never created):
+0: zsh* (1 panes) [80x24] [layout {"V":2,"L":{"t":"p","w":80,"h":24,"x":0,"y":0,"a":true,"i":0,"I":"%0"}}] @0 (active)

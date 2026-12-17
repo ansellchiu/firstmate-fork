@@ -1,0 +1,47 @@
+# Live Herdr wedge-alarm sound dedup: lab session fm-lab-sound-89039-4691, viewer attached, afplay stub on viewer PATH
+# afplay calls before (control request):        1
+== wedge_alarm_notify 'alarm one' at 01:09:12
+channels: herdr 
+notify rc=0
+   stamp: 01:09:13; afplay total:        2
+== wedge_alarm_notify 'alarm two' at 01:09:15
+channels: herdr 
+notify rc=0
+   stamp: 01:09:13; afplay total:        2
+== wedge_alarm_notify 'alarm three' at 01:09:18
+channels: herdr 
+notify rc=0
+   stamp: 01:09:13; afplay total:        2
+== backdate state/.herdr-alarm-sound by 3601s (simulate hour elapsed)
+== wedge_alarm_notify 'alarm four (after hour)' at 01:09:20
+channels: herdr 
+notify rc=0
+   afplay total:        3
+--- herdr argv + responses (via guarded lab helper):
+argv: <notification> <show> <firstmate: away-mode escalations WEDGED> <--body> <alarm one> <--sound> <request>
+{"id":"cli:notification:show","result":{"reason":"shown","shown":true,"type":"notification_show"}}
+argv: <notification> <show> <firstmate: away-mode escalations WEDGED> <--body> <alarm two> <--sound> <none>
+{"id":"cli:notification:show","result":{"reason":"shown","shown":true,"type":"notification_show"}}
+argv: <notification> <show> <firstmate: away-mode escalations WEDGED> <--body> <alarm three> <--sound> <none>
+{"id":"cli:notification:show","result":{"reason":"shown","shown":true,"type":"notification_show"}}
+argv: <notification> <show> <firstmate: away-mode escalations WEDGED> <--body> <alarm four> <--sound> <request>
+{"id":"cli:notification:show","result":{"reason":"shown","shown":true,"type":"notification_show"}}
+--- afplay stub log (ppid = lab viewer pid):
+01:08:55 ppid=90615 args=/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/herdr-sound-90615-0.mp3
+01:09:13 ppid=90615 args=/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/herdr-sound-90615-1.mp3
+01:09:20 ppid=90615 args=/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/herdr-sound-90615-2.mp3
+
+# Adversarial: failed Herdr notification must not consume the hour's sound
+{"session":{"default":false,"name":"fm-lab-sound-89039-4691","running":false,"session_dir":"~/.config/herdr/sessions/fm-lab-sound-89039-4691","socket_path":"~/.config/herdr/sessions/fm-lab-sound-89039-4691/herdr.sock"},"stopped":true}
+lab server stopped (rc=0)
+channels: herdr 
+notify rc=0
+herdr exchange:
+argv: <notification> <show> <firstmate: away-mode escalations WEDGED> <--body> <alarm while server down> <--sound> <request>
+stamp after failed post: absent
+afplay total:        3
+daemon log tail:
+(eval):10: no matches found: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.HygJCr/state/*.log
+
+# teardown
+teardown rc=0

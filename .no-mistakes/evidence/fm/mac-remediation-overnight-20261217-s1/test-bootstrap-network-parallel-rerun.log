@@ -1,0 +1,22 @@
+ok - bootstrap network: per-mate output stays intact, fail-closed, and correctly sequenced
+ok - deferred stage: serial mates that cannot fit are deferred so trailing fleet sync completes under the configured bound
+ok - deferred stage: many clones cannot reserve the whole bound away from per-mate work
+ok - deferred stage: a slow remote probe is stopped before the clone-refresh reserve
+ok - deferred stage: at default settings a dead mate is reported for the watcher (or as paused when parked), never relaunched, and clone refresh still runs
+ok - deferred stage: ample room still leaves a dead mate's relaunch to the watcher
+ok - deferred stage: a pending receiver wake without room is reported as deferred
+ok - deferred stage: a receiver wake resume that outruns its room is reported as stopped
+ok - deferred stage: an admitted receiver wake resume that finishes inside its room is not reported stopped
+ok - a remote inheritance failure reports its own error line, not an earlier unchanged item
+ok - remote inheritance push: items overlap up to the bound and replay in allowlist order
+ok - remote inheritance push: a failed item fails the push and no later item is started
+ok - remote inheritance push: an older receiver's refusal counts as unchanged only for an absent item
+ok - remote inheritance push: a local refusal is decided before any item is sent
+ok - per-mate convergence budget: a hung host is that mate's skip, keeps its retry marker, and does not hold the others
+ok - a push that fails after applying an item keeps the mate's re-read owed
+ok - config-push: a push that fails after applying an item keeps the mate's re-read owed
+ok - unknown-completion sync or push keeps the mate's re-read owed across an unchanged retry
+ok - parallel push preserves unknown completion status
+ok - a kill during the remote call keeps the mate's re-read owed
+# all fm-bootstrap-network-parallel tests passed
+bash tests/fm-bootstrap-network-parallel.test.sh  26.75s user 48.46s system 26% cpu 4:39.01 total

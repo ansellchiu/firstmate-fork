@@ -1,0 +1,5 @@
+ok - write inbox escalation reaches supervision in quiet mode and survives buffering failure
+ok - reset inbox escalation reaches supervision in away mode and survives buffering failure
+ok - reset inbox escalation reaches supervision in quiet mode and survives buffering failure
+ok - Herdr alarm sends its summary as one argument with an explicit viewer sound request
+ok - Herdr alarm sounds: one request per home per hour; repeats still post silently
