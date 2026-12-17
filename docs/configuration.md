@@ -1868,7 +1868,7 @@ On Zellij, cmux, Orca, Paseo, and tern a typed-plane Cursor send (a harness-nati
 
 muse is verified for crewmate and scout launches ONLY, and `fm-spawn.sh` refuses it for a secondmate, because muse ships no usable hook surface for a primary session's turn-end supervision; [`docs/verification/muse.md`](verification/muse.md) owns that evidence.
 Managed Muse workers use an unattended file-backed subscription login by default.
-[`fm-spawn.sh --help`](../bin/fm-spawn.sh) describes XDG slot selection, preflight, and the separate tmux API-key mode.
+[`fm-spawn.sh --help`](../bin/fm-spawn.sh) describes XDG slot selection, preflight, and the separate API-key mode, which accepts a proven worker `META_API_KEY` or a file-backed stored `providers.meta.api_key`.
 
 gemini is likewise refused for secondmates because it has no primary supervision protocol; [its adapter reference](../.agents/skills/harness-adapters/references/harness/gemini.md) owns the credential precondition, canonical-launch wiring, and raw-launch limitations.
 rovo is likewise verified for crewmate and scout launches ONLY, refused for a secondmate for the same reason - no turn-end hook and no primary supervision protocol; [`docs/verification/rovo.md`](verification/rovo.md) owns that evidence, including the OAuth token's silent background refresh from a stored refresh token and both tmux and herdr pane liveness (herdr placement is verified live, with a Herdr-side agent-detection gap left open for recovery classification).

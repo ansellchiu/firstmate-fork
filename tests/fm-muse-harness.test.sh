@@ -348,6 +348,8 @@ EOF
     status=$?
     expect_code 1 "$status" "subscription spawn accepted $label"
     assert_contains "$out" "($reason)" "subscription refusal did not diagnose $label"
+    assert_contains "$out" 'FM_MUSE_AUTH_MODE=api-key' "subscription refusal did not name the allowed remedy"
+    assert_contains "$out" "'muse login'" "subscription refusal did not name the file-backed login remedy"
     assert_not_contains "$out" 'synthetic-secret' "subscription refusal exposed record contents"
     assert_absent "$fakebin/.spawn-window" "refused spawn still created an endpoint"
     assert_absent "$home/state/$id.meta" "refused spawn still published task metadata"
@@ -397,6 +399,60 @@ EOF
   status=$?
   expect_code 0 "$status" "muse spawn should accept a stored credential"
   pass "muse spawn accepts a stored credential without META_API_KEY"
+}
+
+test_spawn_api_key_mode_accepts_stored_file_api_key() {
+  local rec case_dir home proj wt fakebin id out status launch
+  rec=$(make_spawn_case api-key-stored-file)
+  IFS='|' read -r case_dir home proj wt fakebin id <<EOF
+$rec
+EOF
+  printf '%s\n' '{"schema_version":1,"providers":{"meta":{"storage":"file","api_key":"synthetic-api-key"}}}' \
+    > "$home/xdgconfig/muse/auth.json"
+  printf 'META_API_KEY\nFM_FAKE_AUTH_RESULT\n' > "$home/config/launch-env-allowlist"
+  out=$(FM_TEST_MUSE_AUTH_MODE=api-key FM_TEST_MUSE_KEY='ambient-secret' FM_TEST_MUSE_WORKER_KEY='' \
+    FM_FAKE_EXECUTE_MUSE_LAUNCH=1 FM_FAKE_AUTH_RESULT="$home/auth-result" \
+    run_muse_spawn "$home" "$proj" "$wt" "$fakebin" "$id" --mode no-mistakes --yolo off)
+  status=$?
+  expect_code 0 "$status" "API-key mode refused a file-backed stored API key: $out"
+  assert_grep 'key= backend=file' "$home/auth-result" \
+    "stored API-key worker did not clear META_API_KEY and pin the file backend"
+  launch=$(cat "$home/launch.log")
+  assert_contains "$launch" '-u META_API_KEY TBH_CREDENTIAL_BACKEND=file' \
+    "stored API-key launch omitted the file credential boundary"
+  assert_not_contains "$out" 'synthetic-api-key' "API-key spawn exposed the stored key"
+  assert_not_contains "$launch" 'synthetic-api-key' "API-key launch exposed the stored key in argv"
+  assert_not_contains "$launch" 'ambient-secret' "stored API-key launch inherited an ambient key"
+  assert_grep 'harness=muse' "$home/state/$id.meta" "stored API-key spawn did not publish task metadata"
+  pass "Muse API-key mode accepts a file-backed stored API key with no worker environment key"
+}
+
+test_spawn_api_key_mode_refuses_unusable_stored_keys() {
+  local label reason contents rec case_dir home proj wt fakebin id file out status
+  while IFS='|' read -r label reason contents; do
+    rec=$(make_spawn_case "api-key-bad-$label")
+    IFS='|' read -r case_dir home proj wt fakebin id <<EOF
+$rec
+EOF
+    file="$home/xdgconfig/muse/auth.json"
+    printf '%s\n' "$contents" > "$file"
+    out=$(FM_TEST_MUSE_AUTH_MODE=api-key FM_TEST_MUSE_KEY='ambient-secret' FM_TEST_MUSE_WORKER_KEY='' \
+      run_muse_spawn "$home" "$proj" "$wt" "$fakebin" "$id" --mode no-mistakes --yolo off)
+    status=$?
+    expect_code 1 "$status" "API-key spawn accepted $label"
+    assert_contains "$out" "($reason)" "API-key refusal did not diagnose $label"
+    assert_contains "$out" 'muse auth set --provider meta --api-key-stdin' \
+      "API-key refusal did not name the stored-key remedy"
+    assert_not_contains "$out" 'synthetic-secret' "API-key refusal exposed record contents"
+    assert_absent "$fakebin/.spawn-window" "refused API-key spawn still created an endpoint"
+    assert_absent "$home/state/$id.meta" "refused API-key spawn still published task metadata"
+  done <<'EOF'
+missing-stored-key|missing stored API key|{"schema_version":1,"providers":{"meta":{"storage":"file","access_token":"synthetic-secret"}}}
+blank-key|missing or invalid API key|{"schema_version":1,"providers":{"meta":{"storage":"file","api_key":"   "}}}
+nonliteral-key|missing or invalid API key|{"schema_version":1,"providers":{"meta":{"storage":"file","api_key":"$synthetic-secret"}}}
+keychain-key|keychain-backed|{"schema_version":1,"providers":{"meta":{"storage":"keychain","api_key":"synthetic-secret"}}}
+EOF
+  pass "Muse API-key mode rejects unusable stored-file API keys before creating an endpoint"
 }
 
 test_spawn_resolves_relative_xdg_roots() {
@@ -1010,6 +1066,8 @@ test_spawn_maps_effort_and_model
 test_spawn_refuses_unusable_file_credentials
 test_spawn_refuses_caller_only_environment_credential
 test_spawn_accepts_stored_credential
+test_spawn_api_key_mode_accepts_stored_file_api_key
+test_spawn_api_key_mode_refuses_unusable_stored_keys
 test_spawn_resolves_relative_xdg_roots
 test_spawn_refuses_secondmate
 test_spawn_writes_busy_binding_and_teardown_removes_it

@@ -487,9 +487,11 @@
 #   corresponding session-log directory. The default roots are ~/.config and
 #   ~/.local/share. Spawn checks <config>/muse/auth.json before creating an
 #   endpoint, pins TBH_CREDENTIAL_BACKEND=file and clears META_API_KEY.
-#   FM_MUSE_AUTH_MODE=api-key explicitly selects the existing tmux session key
-#   path instead. It requires a nonempty META_API_KEY in that session, and the
-#   key name must be allowed if launch-env-allowlist is enabled.
+#   FM_MUSE_AUTH_MODE=api-key explicitly selects API-key mode instead. It
+#   accepts a nonempty META_API_KEY proven present in the worker environment
+#   (allowlisted when launch-env-allowlist is enabled), or a file-backed stored
+#   providers.meta.api_key in the selected auth file, clearing META_API_KEY and
+#   pinning TBH_CREDENTIAL_BACKEND=file for that stored-file path.
 # Orca environment source (config/launch-env-tmux-session):
 #   Optional local file containing one exact tmux session name (letters, digits,
 #   underscores or hyphens). Only fresh Orca spawns use it; other backends are
@@ -3835,7 +3837,7 @@ muse_worker_meta_api_key_present() {
 # A file pointer or empty login marker can otherwise start a pane that waits
 # for interactive authentication. The parser emits only fixed classifications.
 muse_file_credential_state() {
-  local auth=$1
+  local auth=$1 mode=${2:-subscription}
   if [ ! -e "$auth" ]; then
     printf '%s\n' missing
   elif [ ! -f "$auth" ] || [ ! -r "$auth" ]; then
@@ -3843,7 +3845,7 @@ muse_file_credential_state() {
   elif [ ! -s "$auth" ]; then
     printf '%s\n' empty
   else
-    jq -rs '
+    jq -rs --arg mode "$mode" '
       def literal_token:
         if type == "string" then
           test("\\S") and (test("^!|[$]") | not) and (explode | all(. > 31 and . != 127))
@@ -3852,11 +3854,16 @@ muse_file_credential_state() {
         "malformed"
       else
         .[0].providers.meta
-        | if .storage == "keychain" then "keychain-backed"
-          elif . == null then "missing Meta login"
+        | if . == null then "missing Meta login"
           elif type != "object" then "malformed"
+          elif .storage == "keychain" then "keychain-backed"
           elif .storage != null and .storage != "file" then "unsupported storage"
-          elif .api_key != null then "stored API key"
+          elif .api_key != null then
+            if $mode == "api-key" then
+              if (.api_key | literal_token) then "usable"
+              else "missing or invalid API key" end
+            else "stored API key" end
+          elif $mode == "api-key" then "missing stored API key"
           elif (.access_token | literal_token) then "usable"
           else "missing or invalid access token" end
       end
@@ -4167,28 +4174,35 @@ case "$LAUNCH" in
   MUSE_BIN=$(resolve_muse_binary) || exit 1
   MUSE_CONFIG_HOME=$(resolve_directory_input XDG_CONFIG_HOME "${XDG_CONFIG_HOME:-${HOME:-}/.config}") || exit 1
   MUSE_DATA_HOME=$(resolve_directory_input XDG_DATA_HOME "${XDG_DATA_HOME:-${HOME:-}/.local/share}") || exit 1
+  MUSE_AUTH_FILE="$MUSE_CONFIG_HOME/muse/auth.json"
+  MUSE_AUTH_ARGS=
   case "${FM_MUSE_AUTH_MODE-subscription}" in
   subscription)
     command -v jq >/dev/null 2>&1 || { echo 'error: jq is required for Muse subscription credential preflight' >&2; exit 1; }
-    MUSE_AUTH_FILE="$MUSE_CONFIG_HOME/muse/auth.json"
-    MUSE_AUTH_STATE=$(muse_file_credential_state "$MUSE_AUTH_FILE")
+    MUSE_AUTH_STATE=$(muse_file_credential_state "$MUSE_AUTH_FILE" subscription)
     if [ "$MUSE_AUTH_STATE" != usable ]; then
-      echo "error: muse subscription credential preflight refused '$MUSE_AUTH_FILE' ($MUSE_AUTH_STATE)" >&2
+      echo "error: muse subscription credential preflight refused '$MUSE_AUTH_FILE' ($MUSE_AUTH_STATE); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential" >&2
       exit 1
     fi
     MUSE_AUTH_ARGS='-u META_API_KEY TBH_CREDENTIAL_BACKEND=file '
-    # Also drop the name before the launch environment can snapshot it.
-    LAUNCH_ENV_NAMES=$(printf '%s\n' "$LAUNCH_ENV_NAMES" | grep -vx META_API_KEY || true)
     ;;
   api-key)
     if ! muse_worker_meta_api_key_present; then
-      echo "error: muse API-key mode cannot prove META_API_KEY is present in the $BACKEND worker environment" >&2
-      exit 1
+      command -v jq >/dev/null 2>&1 || { echo 'error: jq is required for Muse API-key stored credential preflight' >&2; exit 1; }
+      MUSE_AUTH_STATE=$(muse_file_credential_state "$MUSE_AUTH_FILE" api-key)
+      if [ "$MUSE_AUTH_STATE" != usable ]; then
+        echo "error: muse API-key mode cannot prove META_API_KEY is present in the $BACKEND worker environment and '$MUSE_AUTH_FILE' has no usable file-backed stored API key ($MUSE_AUTH_STATE); allow META_API_KEY in that worker environment or store a file-backed API key with 'muse auth set --provider meta --api-key-stdin'" >&2
+        exit 1
+      fi
+      MUSE_AUTH_ARGS='-u META_API_KEY TBH_CREDENTIAL_BACKEND=file '
     fi
-    MUSE_AUTH_ARGS=
     ;;
   *) echo 'error: FM_MUSE_AUTH_MODE must be subscription or api-key' >&2; exit 1 ;;
   esac
+  if [ -n "$MUSE_AUTH_ARGS" ]; then
+    # Also drop the name before the launch environment can snapshot it.
+    LAUNCH_ENV_NAMES=$(printf '%s\n' "$LAUNCH_ENV_NAMES" | grep -vx META_API_KEY || true)
+  fi
   LAUNCH=${LAUNCH//__MUSEAUTH__/$MUSE_AUTH_ARGS}
   LAUNCH=${LAUNCH//__MUSEBIN__/$(shell_quote "$MUSE_BIN")}
   LAUNCH=${LAUNCH//__MUSECONFIG__/$(shell_quote "$MUSE_CONFIG_HOME")}

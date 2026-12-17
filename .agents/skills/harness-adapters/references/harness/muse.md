@@ -23,7 +23,7 @@ The router owns Muse's task-kind boundary.
 
 ## Credential preflight
 
-[`fm-spawn.sh --help`](../../../../../bin/fm-spawn.sh) owns the managed Muse credential preflight, XDG selection, and explicit tmux API-key mode.
+[`fm-spawn.sh --help`](../../../../../bin/fm-spawn.sh) owns the managed Muse credential preflight, XDG selection, and explicit API-key mode.
 
 Unauthenticated Muse otherwise waits forever at `Sign in at this page: https://auth.meta.com/oauth/device/?code=XXXX-XXXX` and `Waiting for approval…`, which resembles a wedge.
 For an explicit API-key launch, check the [worker launch environment contract](../../../../../docs/configuration.md#worker-launch-environment-configlaunch-env-allowlist) for a withheld environment grant.
