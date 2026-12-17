@@ -126,6 +126,7 @@ SH
   cat > "$fakebin/muse" <<'SH'
 #!/usr/bin/env bash
 set -u
+[ -z "${FM_FAKE_AUTH_RESULT:-}" ] || printf 'key=%s backend=%s\n' "${META_API_KEY+set}" "${TBH_CREDENTIAL_BACKEND:-}" > "$FM_FAKE_AUTH_RESULT"
 [ -n "${FM_FAKE_HARNESS_RESULT:-}" ] || exit 0
 exec "$FM_FAKE_MUSE_VERSIONED" -c 'result=$($FM_FAKE_HARNESS_PROBE); printf "%s" "$result" > "$FM_FAKE_HARNESS_RESULT"'
 SH
@@ -143,7 +144,8 @@ make_spawn_case() {
   fakebin=$(make_spawn_fakebin "$case_dir/fake")
   id="muse-$name-x1"
   mkdir -p "$home/data/$id" "$home/projects" "$home/state" "$home/config" \
-    "$home/xdgconfig" "$home/xdgdata"
+    "$home/xdgconfig/muse" "$home/xdgdata"
+  write_muse_file_login "$home/xdgconfig/muse/auth.json"
   cat > "$home/data/$id/brief.md" <<'EOF'
 # Task
 ## Captain's intent
@@ -155,6 +157,10 @@ EOF
   fm_git_worktree "$proj" "$wt" "fm/$id"
   touch "$home/state/.last-watcher-beat"
   printf '%s\n' "$case_dir|$home|$proj|$wt|$fakebin|$id"
+}
+
+write_muse_file_login() {
+  printf '%s\n' '{"schema_version":1,"providers":{"meta":{"storage":"file","access_token":"synthetic-access-token"}}}' > "$1"
 }
 
 run_muse_spawn() {  # <home> <proj> <wt> <fakebin> <id> [extra args...]
@@ -170,8 +176,11 @@ run_muse_spawn() {  # <home> <proj> <wt> <fakebin> <id> [extra args...]
     FM_FAKE_HARNESS_PROBE="$HARNESS" \
     FM_FAKE_EXECUTE_MUSE_LAUNCH="${FM_FAKE_EXECUTE_MUSE_LAUNCH:-}" \
     FM_FAKE_HARNESS_RESULT="${FM_FAKE_HARNESS_RESULT:-}" \
+    FM_FAKE_AUTH_RESULT="${FM_FAKE_AUTH_RESULT:-}" \
     FM_FAKE_WORKER_META_KEY="${FM_TEST_MUSE_WORKER_KEY-present}" \
+    FM_MUSE_AUTH_MODE="${FM_TEST_MUSE_AUTH_MODE-subscription}" \
     META_API_KEY="${FM_TEST_MUSE_KEY-test-key}" \
+    TBH_CREDENTIAL_BACKEND=keychain \
     XDG_CONFIG_HOME="${FM_TEST_MUSE_CONFIG_HOME-$home/xdgconfig}" \
     XDG_DATA_HOME="${FM_TEST_MUSE_DATA_HOME-$home/xdgdata}" \
     PATH="$fakebin:$PATH" \
@@ -274,7 +283,8 @@ EOF
     "muse launch did not forward its non-secret config root"
   assert_contains "$launch" "XDG_DATA_HOME='$home/xdgdata'" \
     "muse launch did not forward its non-secret data root"
-  assert_not_contains "$launch" 'META_API_KEY' "muse launch exposed META_API_KEY in worker argv"
+  assert_contains "$launch" '-u META_API_KEY TBH_CREDENTIAL_BACKEND=file' \
+    "muse launch omitted the subscription authentication boundary"
   assert_not_contains "$launch" 'test-key' "muse launch exposed the credential value in worker argv"
   assert_contains "$launch" 'encode launch-brief' "muse launch did not deliver the brief positionally"
   assert_grep 'harness=muse' "$home/state/$id.meta" "muse harness was not recorded in meta"
@@ -321,20 +331,40 @@ EOF
 # An unauthenticated muse pane does not exit: it sits on an OAuth device-code
 # prompt forever, which supervision would read as a wedged worker rather than a
 # missing credential. The spawn must refuse before an endpoint exists.
-test_spawn_refuses_without_credential() {
-  local rec case_dir home proj wt fakebin id out status
-  rec=$(make_spawn_case no-cred)
-  IFS='|' read -r case_dir home proj wt fakebin id <<EOF
+test_spawn_refuses_unusable_file_credentials() {
+  local label contents reason rec case_dir home proj wt fakebin id file out status
+  while IFS='|' read -r label reason contents; do
+    rec=$(make_spawn_case "bad-auth-$label")
+    IFS='|' read -r case_dir home proj wt fakebin id <<EOF
 $rec
 EOF
-  mkdir -p "$home/xdgconfig/muse"
-  out=$(FM_TEST_MUSE_KEY='' FM_TEST_MUSE_WORKER_KEY='' run_muse_spawn "$home" "$proj" "$wt" "$fakebin" "$id" \
-    --mode no-mistakes --yolo off)
-  status=$?
-  [ "$status" -ne 0 ] || fail "muse spawn succeeded with no credential available"
-  assert_contains "$out" "no worker-reachable credential" "muse spawn did not name the missing credential"
-  assert_absent "$home/state/$id.meta" "refused muse spawn still published task metadata"
-  pass "muse spawn refuses when no credential can reach the provider"
+    file="$home/xdgconfig/muse/auth.json"
+    case "$label" in
+      missing) rm "$file" ;;
+      empty) : > "$file" ;;
+      *) printf '%s\n' "$contents" > "$file" ;;
+    esac
+    out=$(run_muse_spawn "$home" "$proj" "$wt" "$fakebin" "$id" --mode no-mistakes --yolo off)
+    status=$?
+    expect_code 1 "$status" "subscription spawn accepted $label"
+    assert_contains "$out" "($reason)" "subscription refusal did not diagnose $label"
+    assert_not_contains "$out" 'synthetic-secret' "subscription refusal exposed record contents"
+    assert_absent "$fakebin/.spawn-window" "refused spawn still created an endpoint"
+    assert_absent "$home/state/$id.meta" "refused spawn still published task metadata"
+  done <<'EOF'
+missing|missing|
+empty|empty|
+invalid-json|malformed|{"synthetic-secret"
+extra-json|malformed|{"schema_version":1,"providers":{"meta":{"access_token":"synthetic-secret"}}} {}
+marker|missing Meta login|{"schema_version":1}
+keychain|keychain-backed|{"schema_version":1,"providers":{"meta":{"storage":"keychain","access_token":"synthetic-secret"}}}
+empty-file-backend|missing or invalid access token|{"schema_version":1,"providers":{"meta":{"storage":"file"}}}
+blank-token|missing or invalid access token|{"schema_version":1,"providers":{"meta":{"storage":"file","access_token":"   "}}}
+nonliteral-token|missing or invalid access token|{"schema_version":1,"providers":{"meta":{"storage":"file","access_token":"$synthetic-secret"}}}
+invalid-token|missing or invalid access token|{"schema_version":1,"providers":{"meta":{"storage":"file","access_token":"synthetic-secret\n"}}}
+stored-key|stored API key|{"schema_version":1,"providers":{"meta":{"storage":"file","api_key":"synthetic-secret","access_token":"synthetic-secret"}}}
+EOF
+  pass "Muse subscription mode rejects unusable files before creating an endpoint even with a worker key"
 }
 
 test_spawn_refuses_caller_only_environment_credential() {
@@ -343,14 +373,12 @@ test_spawn_refuses_caller_only_environment_credential() {
   IFS='|' read -r case_dir home proj wt fakebin id <<EOF
 $rec
 EOF
-  out=$(FM_TEST_MUSE_KEY='caller-only-secret' FM_TEST_MUSE_WORKER_KEY='' \
+  out=$(FM_TEST_MUSE_AUTH_MODE=api-key FM_TEST_MUSE_KEY='caller-only-secret' FM_TEST_MUSE_WORKER_KEY='' \
     run_muse_spawn "$home" "$proj" "$wt" "$fakebin" "$id" --mode no-mistakes --yolo off)
   status=$?
   [ "$status" -ne 0 ] || fail "muse spawn accepted a caller-only META_API_KEY"
-  assert_contains "$out" "set for fm-spawn but cannot be proven present" \
+  assert_contains "$out" "API-key mode cannot prove META_API_KEY is present" \
     "muse spawn did not explain that the caller credential cannot reach the worker"
-  assert_contains "$out" "$home/xdgconfig/muse/auth.json" \
-    "muse spawn did not name the supported stored credential path"
   assert_absent "$home/launch.log" "caller-only credential refusal created an endpoint"
   pass "muse spawn refuses a META_API_KEY that cannot reach the worker"
 }
@@ -361,8 +389,8 @@ test_spawn_accepts_stored_credential() {
   IFS='|' read -r case_dir home proj wt fakebin id <<EOF
 $rec
 EOF
-  mkdir -p "$home/xdgconfig/muse"
-  printf '{"schema_version":1}\n' > "$home/xdgconfig/muse/auth.json"
+  printf '%s\n' '{"schema_version":1,"providers":{"meta":{"access_token":"synthetic-access-token"}}}' \
+    > "$home/xdgconfig/muse/auth.json"
   FM_TEST_MUSE_KEY='' FM_TEST_MUSE_WORKER_KEY='' \
     run_muse_spawn "$home" "$proj" "$wt" "$fakebin" "$id" \
     --mode no-mistakes --yolo off >/dev/null
@@ -380,7 +408,7 @@ EOF
   caller="$case_dir/caller"
   mkdir -p "$caller/cfg/muse" "$caller/data"
   resolved_caller=$(cd "$caller" && pwd -P)
-  printf '{"schema_version":1}\n' > "$caller/cfg/muse/auth.json"
+  write_muse_file_login "$caller/cfg/muse/auth.json"
   out=$(cd "$caller" && FM_TEST_MUSE_KEY='' FM_TEST_MUSE_WORKER_KEY='' \
     FM_TEST_MUSE_CONFIG_HOME=cfg FM_TEST_MUSE_DATA_HOME=data \
     run_muse_spawn "$home" "$proj" "$wt" "$fakebin" "$id" --mode no-mistakes --yolo off)
@@ -936,41 +964,50 @@ test_muse_trusts_no_record_sources() {
   pass "muse trusts no busy record source"
 }
 
-test_spawn_environment_allowlist_credential_preflight() {
-  local setting rec case_dir home proj wt fakebin id out status
-  for setting in withheld allowed stored; do
+test_spawn_environment_auth_modes() {
+  local setting rec case_dir home proj wt fakebin id out status mode
+  for setting in withheld allowed stored ambient; do
     rec=$(make_spawn_case "allowlist-$setting")
     IFS='|' read -r case_dir home proj wt fakebin id <<EOF
 $rec
 EOF
-    : > "$home/config/launch-env-allowlist"
+    mode=api-key
     case "$setting" in
-      allowed) printf 'META_API_KEY\n' > "$home/config/launch-env-allowlist" ;;
-      stored)
-        mkdir -p "$home/xdgconfig/muse"
-        printf '{"schema_version":1}\n' > "$home/xdgconfig/muse/auth.json"
-        ;;
+      withheld) : > "$home/config/launch-env-allowlist" ;;
+      allowed) printf 'META_API_KEY\nFM_FAKE_AUTH_RESULT\n' > "$home/config/launch-env-allowlist" ;;
+      stored) mode=subscription
+        printf 'META_API_KEY\nFM_FAKE_AUTH_RESULT\n' > "$home/config/launch-env-allowlist" ;;
+      ambient) mode=subscription ;;
     esac
-    out=$(run_muse_spawn "$home" "$proj" "$wt" "$fakebin" "$id" --mode no-mistakes --yolo off)
+    if [ "$setting" = allowed ]; then
+      rm "$home/xdgconfig/muse/auth.json"
+    fi
+    out=$(FM_TEST_MUSE_AUTH_MODE="$mode" FM_FAKE_EXECUTE_MUSE_LAUNCH=1 FM_FAKE_AUTH_RESULT="$home/auth-result" \
+      run_muse_spawn "$home" "$proj" "$wt" "$fakebin" "$id" --mode no-mistakes --yolo off)
     status=$?
     if [ "$setting" = withheld ]; then
       expect_code 1 "$status" "withheld Muse key must not satisfy preflight"
-      assert_contains "$out" "no worker-reachable credential" "missing credential explanation"
+      assert_contains "$out" "API-key mode cannot prove META_API_KEY is present" "missing credential explanation"
       assert_absent "$home/state/$id.meta" "withheld Muse key still launched a worker"
     else
       expect_code 0 "$status" "Muse $setting credential must remain usable: $out"
+      if [ "$mode" = subscription ]; then
+        assert_grep 'key= backend=file' "$home/auth-result" "subscription worker inherited the wrong credential environment"
+      else
+        assert_grep 'key=set backend=' "$home/auth-result" "API-key worker lost the allowlisted credential"
+      fi
     fi
   done
-  pass "Muse preflight respects the allowlist while retaining stored authentication"
+  pass "Muse separates explicit tmux API-key mode from subscription mode with either launch environment"
 }
 
-test_spawn_environment_allowlist_credential_preflight
+test_spawn_environment_auth_modes
 test_detects_versioned_process_ancestor
 test_detection_is_anchored
 test_spawn_clears_inherited_foreign_harness_markers
 test_spawn_launch_shape
 test_spawn_maps_effort_and_model
-test_spawn_refuses_without_credential
+test_spawn_refuses_unusable_file_credentials
 test_spawn_refuses_caller_only_environment_credential
 test_spawn_accepts_stored_credential
 test_spawn_resolves_relative_xdg_roots

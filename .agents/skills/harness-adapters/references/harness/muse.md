@@ -23,14 +23,10 @@ The router owns Muse's task-kind boundary.
 
 ## Credential preflight
 
-Muse reads winning `META_API_KEY` or `${XDG_CONFIG_HOME:-$HOME/.config}/muse/auth.json` written by OIDC device-code `muse login` or `muse auth set --api-key-stdin`.
-The spawn accepts the environment key only if the backend worker already has it: caller-only variables do not cross a long-lived daemon, and secrets never enter argv.
-Stored credentials are the supported fleet path.
-It resolves non-secret `XDG_CONFIG_HOME` and `XDG_DATA_HOME` absolutely before preflight and forwarding, keeping auth and logs aligned.
+[`fm-spawn.sh --help`](../../../../../bin/fm-spawn.sh) owns the managed Muse credential preflight, XDG selection, and explicit tmux API-key mode.
 
-With neither worker-reachable credential, spawn refuses.
 Unauthenticated Muse otherwise waits forever at `Sign in at this page: https://auth.meta.com/oauth/device/?code=XXXX-XXXX` and `Waiting for approval…`, which resembles a wedge.
-Before escalating the refusal as a needed credential, check the [worker launch environment contract](../../../../../docs/configuration.md#worker-launch-environment-configlaunch-env-allowlist) for a withheld environment grant.
+For an explicit API-key launch, check the [worker launch environment contract](../../../../../docs/configuration.md#worker-launch-environment-configlaunch-env-allowlist) for a withheld environment grant.
 
 ## Foreign personal context
 
