@@ -177,13 +177,13 @@ def slot(root):
     for number in range(3):
         path = root / f"slot-{number}"
         fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "rb") as lock:
+        with os.fdopen(fd, "rb"):
             private(path)
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 continue
-            yield lock.fileno()
+            yield
             return
     raise LaneUnavailable("all three credit lane slots are occupied")
 
@@ -327,7 +327,7 @@ def run(home, root, argv):
     } or k.startswith(("LC_", "GIT_"))}
     env["CLAUDE_CONFIG_DIR"] = str(profile)
     ledger_path = root / "ledger.sqlite"
-    with slot(root) as lock, tempfile.TemporaryDirectory(dir=root) as temporary:
+    with slot(root), tempfile.TemporaryDirectory(dir=root) as temporary:
         settings = Path(temporary) / "settings.json"
         settings.write_text(json.dumps({"apiKeyHelper": f"/bin/cat -- {shlex.quote(str(key))}"}))
         started = datetime.now(timezone.utc)
@@ -340,7 +340,7 @@ def run(home, root, argv):
                 str(binary), "--bare", "--settings", str(settings), "--setting-sources", "",
                 "--strict-mcp-config", "--max-budget-usd", f"{Decimal(amount) / USD:f}", *forwarded,
             ]
-            child = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, pass_fds=(lock,))
+            child = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         except OSError:
             reconcile(ledger_path, invocation, started, datetime.now(timezone.utc), amount, 0, False)
             raise

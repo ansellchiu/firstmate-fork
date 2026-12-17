@@ -226,6 +226,50 @@ def exhausted_and_partial():
     print("ok - credit and workspace exhaustion trip the breaker, unknown charges hold reservations")
 
 
+def reap(home):
+    pid_file = home / "descendant-pids"
+    for pid in pid_file.read_text().split() if pid_file.exists() else []:
+        try:
+            os.kill(int(pid), signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+def released_slots():
+    # Three finished calls leave fd-retaining descendants alive; each of the
+    # three slots must still be free for the next three calls.
+    home = setup("released slots", "descendant")
+    try:
+        for _ in range(3):
+            run(home).check_returncode()
+        assert len((home / "descendant-pids").read_text().split()) == 3
+        (home / "case").write_text("hold")
+        processes = [subprocess.Popen(tool + args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, text=True, env=env(home)) for _ in range(3)]
+        try:
+            for child in processes:
+                child.stdin.write("test prompt")
+                child.stdin.close()
+                child.stdin = None
+            deadline = time.monotonic() + 10
+            while len(calls(home)) < 6 and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert len(calls(home)) == 6, [p.poll() for p in processes]
+            (home / "release").touch()
+            for child in processes:
+                output, error = child.communicate(timeout=10)
+                assert child.returncode == 0, (output, error)
+        finally:
+            (home / "release").touch()
+            for child in processes:
+                if child.poll() is None:
+                    child.kill()
+                child.communicate(timeout=20)
+    finally:
+        reap(home)
+    print("ok - surviving descendants never retain a concurrency slot")
+
+
 def inherited_pipes():
     for case in ("descendant", "descendant-credit", "descendant-truncated"):
         home = setup(case, case)
@@ -234,12 +278,7 @@ def inherited_pipes():
             result = subprocess.run(tool + args, input="test prompt", text=True, capture_output=True,
                                     env=env(home), timeout=15)
         finally:
-            pid_file = home / "descendant-pid"
-            if pid_file.exists():
-                try:
-                    os.kill(int(pid_file.read_text()), signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+            reap(home)
         assert time.monotonic() - began < 5, case
         if case == "descendant":
             result.check_returncode()
@@ -384,6 +423,7 @@ concurrent("atomic cap", 87_297_270, 1)
 print("ok - three flock slots and atomic hard-cap reservations under concurrency")
 exhausted_and_partial()
 inherited_pipes()
+released_slots()
 spawn_failure()
 ledger_and_verification_failures()
 config_and_rollback()

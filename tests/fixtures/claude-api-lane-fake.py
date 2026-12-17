@@ -30,9 +30,11 @@ if case.startswith("hold"):
     while not (home / "release").exists() and time.monotonic() < deadline:
         time.sleep(0.02)
 if case.startswith("descendant"):
+    # Model a backgrounded Bash-tool process that keeps every inherited fd.
     descendant = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
-                                  stdin=subprocess.DEVNULL)
-    (home / "descendant-pid").write_text(str(descendant.pid))
+                                  stdin=subprocess.DEVNULL, close_fds=False)
+    with (home / "descendant-pids").open("a") as pids:
+        print(descendant.pid, file=pids)
 if case in ("credit", "descendant-credit"):
     print("Your credit balance is too low", file=sys.stderr)
     sys.exit(1)
