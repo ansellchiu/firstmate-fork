@@ -38,9 +38,10 @@
 # reconcile builds the merge in a fresh worktree on a NEW branch based on
 # origin/<default>, so every private commit is preserved by construction and the
 # running main branch is never moved by unmerged work. A conflict is a stop:
-# the merge is aborted, the conflicting paths are reported for a captain
-# decision, and the scratch branch and worktree are discarded - or, when that
-# teardown cannot complete, reported as kept with the recovery it needs.
+# the merge is aborted, the conflicting paths are reported for a semantic
+# reconciliation (the /updatefirstmate skill owns who performs it), and the
+# scratch branch and worktree are discarded - or, when that teardown cannot
+# complete, reported as kept with the recovery it needs.
 # A merge git refuses outright never started, so no semantic judgement is owed
 # for it: it is reported as `reconcile: failed:` carrying git's own reason,
 # under the same teardown rules. Nothing is ever forced, stashed, reset, or
@@ -120,7 +121,8 @@
 #       1 usage;
 #       2 wrong remote topology or a refusal, or `carried` was given a revision
 #         that does not resolve to a commit;
-#       4 reconciliation needs a semantic judgement (conflict) - stop and escalate;
+#       4 reconciliation needs a semantic judgement (conflict) - stop and hand the
+#         reported paths to the /updatefirstmate conflict path;
 #       5 the private-divergence inventory is missing or schema-invalid, so the
 #         classification that separates intentional divergence from drift is
 #         unavailable - a hard refusal;
