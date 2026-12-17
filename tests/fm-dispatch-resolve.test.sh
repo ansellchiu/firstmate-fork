@@ -24,16 +24,20 @@ FAKEBIN=$(fm_fakebin "$TMP_ROOT")
 NO_CURL_BIN="$TMP_ROOT/no-curl-bin"
 NO_SECURITY_BIN="$TMP_ROOT/no-security-bin"
 NO_JQ_BIN="$TMP_ROOT/no-jq-bin"
+NO_QUOTA_BIN="$TMP_ROOT/no-quota-bin"
 LOG="$TMP_ROOT/log"
 BRIEF="$TMP_ROOT/brief.md"
 BASE_RULES="$TMP_ROOT/rules.json"
 RULES="$HOME_DIR/config/crew-dispatch.json"
 QUOTA="$TMP_ROOT/quota.json"
 BASE_PATH=$PATH
-mkdir -p "$HOME_DIR/config" "$LOG" "$NO_CURL_BIN" "$NO_SECURITY_BIN" "$NO_JQ_BIN"
+mkdir -p "$HOME_DIR/config" "$LOG" "$NO_CURL_BIN" "$NO_SECURITY_BIN" "$NO_JQ_BIN" "$NO_QUOTA_BIN"
 for command_name in bash chmod cp dirname jq mktemp rm; do
   ln -s "$(command -v "$command_name")" "$NO_CURL_BIN/$command_name"
   ln -s "$(command -v "$command_name")" "$NO_SECURITY_BIN/$command_name"
+done
+for command_name in awk basename bash cat chmod cp date dirname env grep head jq mktemp mv perl pwd rm sed tr wc; do
+  ln -s "$(command -v "$command_name")" "$NO_QUOTA_BIN/$command_name"
 done
 # The minimal PATHs that simulate one missing command: no security, or no jq.
 # Both keep the fake macOS uname, and the no-jq one keeps the fake security.
@@ -303,6 +307,9 @@ cat > "$FAKEBIN/uname" <<'SH'
 printf '%s\n' "${FAKE_UNAME:-Darwin}"
 SH
 chmod +x "$FAKEBIN/uname"
+ln -s "$FAKEBIN/curl" "$NO_QUOTA_BIN/curl"
+ln -s "$FAKEBIN/security" "$NO_QUOTA_BIN/security"
+ln -s "$FAKEBIN/uname" "$NO_QUOTA_BIN/uname"
 
 RESPONSE="$TMP_ROOT/response.json"
 export FAKE_CURL_LOG="$LOG" FAKE_CURL_RESPONSE="$RESPONSE" QUOTA_AXI_CALLS="$LOG/quota-axi.calls" QUOTA_AXI_ROOT_CALLS="$LOG/quota-axi.roots" QUOTA_AXI_FIXTURE="$QUOTA" CHILD_ENV_LOG="$LOG/child-env" FAKE_SECURITY_LOG="$LOG/security.argv"
@@ -2527,6 +2534,41 @@ assert_equals "0" "$(grep -c . "$LOG/quota-axi.roots" 2>/dev/null || echo 0)" "n
 assert_equals "  candidate: claude:sonnet  provider=claude  scope=all_models  remaining=3%  spendPriority=-  runway=projected_exhaustion  -> not eligible: profile floor all_models below 25%" \
   "$(printf '%s\n' "$out" | grep '^  candidate: claude:')" "the Claude candidate line is the ambient-row line, unchanged"
 pass "without an account list the resolver uses one scoped ambient read and preserves the candidate output"
+
+# Missing quota-axi is a quota failure, never a configuration refusal: an
+# ambient read and a declared-account read both stay error outcomes exiting 0.
+cp "$ACCT_RULES" "$RULES"
+rm -f "$HOME_DIR/config/claude-accounts" "$HOME_DIR/config/codex-accounts"
+reset_log
+write_response "$RESPONSE" rule_4 0.9
+TYPESAFE_API_KEY=$KEY run_on_path "$NO_QUOTA_BIN" code out err "$BRIEF" --project pager
+expect_code 0 "$code" "missing quota-axi for an ambient read exits 0"
+assert_contains "$out" '  status: error' "missing quota-axi is an error outcome"
+assert_contains "$out" '  reason: quota-axi not installed' "missing quota-axi is named"
+[ ! -s "$LOG/quota-axi.calls" ] || fail "missing quota-axi recorded a call"
+
+printf 'ordinary\n' > "$HOME_DIR/config/claude-accounts"
+jq '.rules[3].use = {harness:"claude",model:"sonnet",effort:"high"} | .default = {harness:"claude",model:"sonnet",effort:"high"}' "$ACCT_RULES" > "$RULES"
+reset_log
+write_response "$RESPONSE" rule_4 0.9
+TYPESAFE_API_KEY=$KEY run_on_path "$NO_QUOTA_BIN" code out err "$BRIEF" --project pager
+expect_code 0 "$code" "missing quota-axi for declared accounts only exits 0"
+assert_contains "$out" '  status: error' "missing quota-axi with declared accounts is an error outcome"
+assert_contains "$out" '  reason: quota-axi not installed' "missing quota-axi with declared accounts is named"
+[ ! -s "$LOG/quota-axi.calls" ] || fail "missing quota-axi with declared accounts recorded a call"
+rm -f "$HOME_DIR/config/claude-accounts"
+
+# A plan that needs no quota read never checks for quota-axi.
+printf '%s\n' '{"rules":[{"when":"Gemini work.","use":{"harness":"gemini","model":"gemini-3.8-flash-high","provider":"google"}}]}' > "$RULES"
+reset_log
+cat > "$RESPONSE" <<'JSON'
+{"model":"jev-1.13.0","answers":{"rule":{"type":"choice","choice":"rule_1","confidence":0.9,"probabilities":{"rule_1":0.99,"default":0.01}}},"usage":{"input_tokens":812,"output_tokens":60}}
+JSON
+TYPESAFE_API_KEY=$KEY run_on_path "$NO_QUOTA_BIN" code out err "$BRIEF" --project pager
+expect_code 0 "$code" "a no-read plan without quota-axi exits 0"
+assert_contains "$out" '  status: escalate' "a no-read plan resolves without quota-axi"
+assert_not_contains "$out" 'quota-axi not installed' "a no-read plan does not require quota-axi"
+
 cp "$BASE_RULES" "$RULES"
 cp "$QUOTA" "$ACCT_QUOTA"
 

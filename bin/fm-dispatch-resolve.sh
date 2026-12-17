@@ -740,10 +740,12 @@ else
     }') || emit_error "resolution failed"
   NEEDED_PROVIDERS=$(jq -r '.ambient' <<< "$QUOTA_PLAN") || emit_error "resolution failed"
   ACCOUNT_RUNNERS=$(jq -r '.accounts[]' <<< "$QUOTA_PLAN") || emit_error "resolution failed"
+  if [ -n "$NEEDED_PROVIDERS" ] || [ -n "$ACCOUNT_RUNNERS" ]; then
+    command -v quota-axi >/dev/null 2>&1 || emit_error "quota-axi not installed"
+  fi
   if [ -z "$NEEDED_PROVIDERS" ]; then
     printf '{"providers":[]}\n' > "$QUOTA"
   else
-    command -v quota-axi >/dev/null 2>&1 || emit_error "quota-axi not installed"
     # quota-axi exits 1 when every requested provider is unavailable but still
     # prints a valid snapshot; that snapshot is evidence of unmeasured providers.
     QUOTA_RC=0
