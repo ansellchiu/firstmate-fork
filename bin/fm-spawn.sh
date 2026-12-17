@@ -481,6 +481,18 @@
 #   On backend=orca the destination is an Orca terminal whose environment comes
 #   from the Orca app and shell startup, not this home, so a nonempty allowlist
 #   without the source below prints a stderr warning and launches unchanged.
+# Muse authentication:
+#   Managed Muse launches default to subscription mode. Set XDG_CONFIG_HOME
+#   and XDG_DATA_HOME on fm-spawn to select the approved file-login slot and
+#   corresponding session-log directory. The default roots are ~/.config and
+#   ~/.local/share. Spawn checks <config>/muse/auth.json before creating an
+#   endpoint, pins TBH_CREDENTIAL_BACKEND=file and clears META_API_KEY.
+#   FM_MUSE_AUTH_MODE=api-key explicitly selects API-key mode instead. It
+#   accepts a nonempty META_API_KEY proven present in the tmux worker session
+#   (backend=tmux only; allowlisted when launch-env-allowlist is enabled), or a
+#   file-backed stored providers.meta.api_key in the selected auth file,
+#   clearing META_API_KEY and pinning TBH_CREDENTIAL_BACKEND=file for that
+#   stored-file path.
 # Orca environment source (config/launch-env-tmux-session):
 #   Optional local file containing one exact tmux session name (letters, digits,
 #   underscores or hyphens). Only fresh Orca spawns use it; other backends are
@@ -2532,8 +2544,6 @@ if [ "$RELAUNCH" -eq 0 ]; then
           exit 1
           ;;
       esac
-      ORCA_LAUNCH_ENV_ARGS=$(fm_backend_orca_launch_env_args \
-        "$ORCA_LAUNCH_ENV_SESSION" "$LAUNCH_ENV_NAMES") || exit 1
     elif [ -n "$LAUNCH_ENV_NAMES" ]; then
       echo "warning: backend=orca resolves config/launch-env-allowlist names from the Orca terminal's own environment, not this home's; set config/launch-env-tmux-session to take them from a scoped tmux session" >&2
     fi
@@ -3296,7 +3306,7 @@ launch_template() {
   # inherited marker. The clearing stays on the cursor and muse templates as the
   # verified launch behavior their evidence records, not as the only thing
   # standing between a retained marker and a misidentified worker.
-  muse) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS XDG_CONFIG_HOME=__MUSECONFIG__ XDG_DATA_HOME=__MUSEDATA__ MUSE_EXPERIMENTAL_FOREIGN_PERSONAL_CONTEXT_KILL=on __EXTWRAP____MUSEBIN__ --yolo __MODELFLAG____EFFORTFLAG__"$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
+  muse) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS __MUSEAUTH__XDG_CONFIG_HOME=__MUSECONFIG__ XDG_DATA_HOME=__MUSEDATA__ MUSE_EXPERIMENTAL_FOREIGN_PERSONAL_CONTEXT_KILL=on __EXTWRAP____MUSEBIN__ --yolo __MODELFLAG____EFFORTFLAG__"$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
   # rovo (Atlassian Rovo CLI): a positional brief is dead-on-arrival - rovo
   # loads, never enters a working state, and drops back to an idle shell within
   # about 10-15 seconds (confirmed live four times over a raw PTY and once under
@@ -3806,17 +3816,8 @@ resolve_rovo_binary() {
   return 1
 }
 
-# muse_credential_present: 0 when a launched muse pane can reach its provider
-# without an interactive login. muse offers exactly two credential paths
-# (verified, muse 0.1.0-R708.1): the META_API_KEY environment variable, which
-# always takes priority, and a stored credential written by `muse auth set` or
-# `muse login` into <config>/muse/auth.json. This is a PREFLIGHT rather than a
-# rendered-screen check because an unauthenticated pane does not exit - it sits
-# on an OAuth device-code prompt ("Sign in at this page ... Waiting for
-# approval...") waiting for a human who is not there, which would look to
-# supervision like a wedged worker rather than a missing credential.
 muse_worker_meta_api_key_present() {
-  local session worker_env
+  local session
   if [ "$LAUNCH_ENV_ENABLED" = 1 ]; then
     case $'\n'"$LAUNCH_ENV_NAMES"$'\n' in
     *$'\nMETA_API_KEY\n'*) ;;
@@ -3831,16 +3832,50 @@ muse_worker_meta_api_key_present() {
     tmux has-session -t firstmate 2>/dev/null || return 1
     session=firstmate
   fi
-  worker_env=$(tmux show-environment -t "$session" META_API_KEY 2>/dev/null) || return 1
-  case "$worker_env" in
-  META_API_KEY=?*) return 0 ;;
-  esac
-  return 1
+  tmux show-environment -t "$session" META_API_KEY 2>/dev/null | grep -q '^META_API_KEY=.'
 }
 
-muse_credential_present() {
-  local auth=$1
-  [ -s "$auth" ] || muse_worker_meta_api_key_present
+# A file pointer or empty login marker can otherwise start a pane that waits
+# for interactive authentication. The parser emits only fixed classifications.
+muse_file_credential_state() {
+  local auth=$1 mode=${2:-subscription}
+  if [ ! -e "$auth" ]; then
+    printf '%s\n' missing
+  elif [ ! -f "$auth" ] || [ ! -r "$auth" ]; then
+    printf '%s\n' unreadable
+  elif [ ! -s "$auth" ]; then
+    printf '%s\n' empty
+  else
+    jq -rs --arg mode "$mode" '
+      def literal_token:
+        if type == "string" then
+          test("\\S") and (test("^!|[$]") | not) and (explode | all(. > 31 and . != 127))
+        else false end;
+      if length != 1 or (.[0] | type) != "object" then
+        "malformed"
+      # A Keychain-backed login writes a pointer, whatever its schema version.
+      elif (.[0].providers | type) == "object" and (.[0].providers.meta | type) == "object"
+        and .[0].providers.meta.storage == "keychain" then
+        "keychain-backed"
+      elif .[0].schema_version != 1 then
+        "malformed"
+      else
+        .[0].providers.meta
+        | if . == null then "missing Meta login"
+          elif type != "object" then "malformed"
+          elif .storage != null and .storage != "file" then "unsupported storage"
+          elif $mode == "api-key" then
+            if .api_key == null then "missing stored API key"
+            elif (.api_key | literal_token) then "usable"
+            else "missing or invalid API key" end
+          # A device-code login stores the API key Muse mints from it; only a
+          # key outside an OAuth login is a stored API-key credential.
+          elif .api_key != null and .mechanism != "oauth" then "stored API key"
+          elif (.access_token | literal_token) then "usable"
+          else "missing or invalid access token" end
+      end
+    ' "$auth" 2>/dev/null || printf '%s\n' malformed
+  fi
 }
 
 # relaunch_resume_args: the launch arguments that keep a RELAUNCH bound to the
@@ -4147,19 +4182,45 @@ case "$LAUNCH" in
   MUSE_CONFIG_HOME=$(resolve_directory_input XDG_CONFIG_HOME "${XDG_CONFIG_HOME:-${HOME:-}/.config}") || exit 1
   MUSE_DATA_HOME=$(resolve_directory_input XDG_DATA_HOME "${XDG_DATA_HOME:-${HOME:-}/.local/share}") || exit 1
   MUSE_AUTH_FILE="$MUSE_CONFIG_HOME/muse/auth.json"
-  if ! muse_credential_present "$MUSE_AUTH_FILE"; then
-    if [ -n "${META_API_KEY:-}" ]; then
-      echo "error: muse has no worker-reachable credential; META_API_KEY is set for fm-spawn but cannot be proven present in the $BACKEND worker environment. Store the fleet credential at '$MUSE_AUTH_FILE' with 'muse login' or 'muse auth set --api-key-stdin'. The secret will not be copied into the launch command." >&2
-    else
-      echo "error: muse has no worker-reachable credential; META_API_KEY cannot be proven present in the $BACKEND worker environment and '$MUSE_AUTH_FILE' is absent or empty. Store the fleet credential with 'muse login' or 'muse auth set --api-key-stdin'." >&2
+  MUSE_AUTH_ARGS=
+  case "${FM_MUSE_AUTH_MODE-subscription}" in
+  subscription)
+    command -v jq >/dev/null 2>&1 || { echo 'error: jq is required for Muse subscription credential preflight' >&2; exit 1; }
+    MUSE_AUTH_STATE=$(muse_file_credential_state "$MUSE_AUTH_FILE" subscription)
+    if [ "$MUSE_AUTH_STATE" != usable ]; then
+      echo "error: muse subscription credential preflight refused '$MUSE_AUTH_FILE' ($MUSE_AUTH_STATE); store a file-backed subscription login in that slot with 'TBH_CREDENTIAL_BACKEND=file muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential" >&2
+      exit 1
     fi
-    exit 1
+    MUSE_AUTH_ARGS='-u META_API_KEY TBH_CREDENTIAL_BACKEND=file '
+    ;;
+  api-key)
+    if ! muse_worker_meta_api_key_present; then
+      command -v jq >/dev/null 2>&1 || { echo 'error: jq is required for Muse API-key stored credential preflight' >&2; exit 1; }
+      MUSE_AUTH_STATE=$(muse_file_credential_state "$MUSE_AUTH_FILE" api-key)
+      if [ "$MUSE_AUTH_STATE" != usable ]; then
+        echo "error: muse API-key mode cannot prove META_API_KEY is present in the $BACKEND worker environment and '$MUSE_AUTH_FILE' has no usable file-backed stored API key ($MUSE_AUTH_STATE); allow META_API_KEY in that worker environment or store a file-backed API key with 'muse auth set --provider meta --api-key-stdin'" >&2
+        exit 1
+      fi
+      MUSE_AUTH_ARGS='-u META_API_KEY TBH_CREDENTIAL_BACKEND=file '
+    fi
+    ;;
+  *) echo 'error: FM_MUSE_AUTH_MODE must be subscription or api-key' >&2; exit 1 ;;
+  esac
+  if [ -n "$MUSE_AUTH_ARGS" ]; then
+    # Also drop the name before the launch environment can snapshot it.
+    LAUNCH_ENV_NAMES=$(printf '%s\n' "$LAUNCH_ENV_NAMES" | grep -vx META_API_KEY || true)
   fi
+  LAUNCH=${LAUNCH//__MUSEAUTH__/$MUSE_AUTH_ARGS}
   LAUNCH=${LAUNCH//__MUSEBIN__/$(shell_quote "$MUSE_BIN")}
   LAUNCH=${LAUNCH//__MUSECONFIG__/$(shell_quote "$MUSE_CONFIG_HOME")}
   LAUNCH=${LAUNCH//__MUSEDATA__/$(shell_quote "$MUSE_DATA_HOME")}
   ;;
 esac
+
+if [ "$ORCA_LAUNCH_ENV_ENABLED" = 1 ]; then
+  ORCA_LAUNCH_ENV_ARGS=$(fm_backend_orca_launch_env_args \
+    "$ORCA_LAUNCH_ENV_SESSION" "$LAUNCH_ENV_NAMES") || exit 1
+fi
 
 case "$LAUNCH" in
 *__KIMIBIN__*)

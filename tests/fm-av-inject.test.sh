@@ -689,7 +689,9 @@ make_spawn_case() {
   fakebin=$(make_spawn_fakebin "$case_dir/fake")
   mkdir -p "$home/data" "$home/projects" "$home/state" "$home/config" "$home/.kimi-code" "$home/.config/muse"
   printf '# Kimi test config\ndefault_model = "test"\n' > "$home/.kimi-code/config.toml"
-  printf '{"schema_version":1}\n' > "$home/.config/muse/auth.json"
+  # The Muse subscription preflight refuses a bare marker; seed a usable
+  # file-backed login so the muse spawn case reaches the launch path.
+  printf '%s\n' '{"schema_version":1,"providers":{"meta":{"storage":"file","access_token":"synthetic-access-token"}}}' > "$home/.config/muse/auth.json"
   printf '%s\n' "$harness" > "$home/config/crew-harness"
   printf '%s\n' "$$" > "$home/state/.lock"
   touch "$home/state/.last-watcher-beat"
