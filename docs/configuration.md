@@ -668,8 +668,8 @@ Any value other than `tmux`, `herdr`, `zellij`, `orca`, `cmux`, `paseo`, `rex`, 
 ### Liveness classification
 
 The session-start secondmate liveness sweep and the watcher's secondmate liveness tick use the recovery-grade `fm_backend_agent_state` classifier where verified.
-The deferred session-start network stage only reports a dead secondmate and leaves its endpoint in place; the watcher's secondmate liveness tick owns the relaunch and its retry ledger.
 The comment above that function in `bin/fm-backend.sh` is the single owner of its detailed state contract and recovery authorization.
+See **Secondmate sync at startup** below for when the watcher handles recovery and how bootstrap reports a paused relaunch.
 
 The compatibility helper `fm_backend_agent_alive` continues to collapse those detailed results to `alive`, `dead`, or `unknown` for older callers.
 
@@ -2828,7 +2828,8 @@ With the opt-in [Treehouse pool report](#treehouse-pool-report-configtreehouse-p
 
 **Project refresh at startup**
 
-The locked session-start deferred network stage runs bootstrap's best-effort project clone refresh through `fm-fleet-sync.sh`; [`fm-bootstrap.sh`'s header](../bin/fm-bootstrap.sh) owns the ordering, spacing, and in-deadline scheduling of deferred startup work, which reserves the clone refresh's timeout, capped at half of the stage time left when the sweep starts.
+The locked session-start deferred network stage runs bootstrap's best-effort project clone refresh through `fm-fleet-sync.sh`.
+The [bootstrap header](../bin/fm-bootstrap.sh) owns the ordering, spacing, and in-deadline scheduling of deferred startup work.
 
 - It emits `FLEET_SYNC:` for skipped refreshes that may matter, recovered self-heals, and `STUCK:` alarms.
 - Normal completed runs keep local-only and no-origin skips silent.
@@ -2846,13 +2847,15 @@ It never removes a live lock, leaves any other failure shape untouched, and prin
 The same deferred network stage performs guarded tracked-file sync and propagates declared inherited local material into each validated live home under that sequencing contract.
 Local routes use direct guarded filesystem operations, while remote routes delegate sync and allowlisted transfer through their configured SSH host without probing any unconfigured fleet.
 
-- It emits `SECONDMATE_SYNC:` only when a home was skipped for an actionable sync reason, inheritance failed, or a divergent shared captain-preference copy was quarantined.
+- It emits `SECONDMATE_SYNC:` when a home was skipped for an actionable sync reason, inheritance failed, or a divergent shared captain-preference copy was quarantined.
 - When a running home advances and its loaded instruction surface (`AGENTS.md`, `bin/`, or `.agents/skills/`) changed, bootstrap sends the re-read nudge itself through the stable `fm-<id>` selector and reports the exact completed send as `BOOTSTRAP_INFO:`.
 - If that send fails, bootstrap keeps an idempotent retry marker and emits `NUDGE_SECONDMATES:` with the failure reason.
 - The same deferred stage probes each registered secondmate before convergence but never relaunches one: a dead or missing endpoint is left in place and reported as `SECONDMATE_LIVENESS: secondmate <id>: <cause>; not relaunched: ...`, which names the watcher's secondmate liveness check as the owner of its relaunch, retry ledger, and park bound.
   When the watcher has already parked that mate behind `state/.secondmate-relaunch-bound-<id>`, the line says automatic relaunch is paused and asks for a manual relaunch or route retirement instead.
-- It also emits `SECONDMATE_LIVENESS:` when a probe is skipped, and a direct `bin/fm-bootstrap.sh` run with no stage deadline still relaunches a dead mate and reports only a failed relaunch; already-live secondmates are handled silently.
-- A per-mate liveness or sync step, or the pending handoff resume, that does not fit before the reserved clone refresh is reported as `deferred:` (`SECONDMATE_HANDOFF: pending delivery deferred: ...` for the handoff resume), and one that outruns its room is cut off and reported as `stopped:` (`SECONDMATE_HANDOFF: pending delivery stopped: ...` for the handoff resume); both rerun at the next startup stage.
+- Skipped probes also produce `SECONDMATE_LIVENESS:` lines.
+  A direct bootstrap run without a stage deadline still attempts recovery and reports failures under that prefix.
+- For liveness probes, remote sync and pending handoff delivery, `deferred:` means the step could not start before the reserved clone refresh and `stopped:` means it ran out of time.
+  The next startup stage retries outstanding work.
 
 **Push inherited configuration during a session**
 
@@ -3983,7 +3986,7 @@ FM_SESSION_START_ENDPOINT_TIMEOUT=10   # seconds bounding each per-task endpoint
 FM_BACKLOG_ROW_TIMEOUT_SECS=10   # seconds bounding each backlog row read (bin/fm-backlog-transition-lib.sh) and the tasks-axi replay of each captain-hold Done-archive row (bin/fm-captain-hold.sh, which stops with 124 on a replay timeout); the archive scan itself is not bounded; nonpositive or invalid values fall back to 10; the first backlog read bound hit latches the sweep so later reads return immediately, each still naming its own item
 FM_BOOTSTRAP_DETECT_ONLY=0   # internal/read-only session-start mode: skip bootstrap's mutating sweeps and print advisory TANGLE wording
 FM_BOOTSTRAP_NETWORK=all   # internal session-start phase split: all, skip (local steps only), or only (network steps only); see bin/fm-bootstrap.sh
-FM_STARTUP_NETWORK_TIMEOUT=120   # seconds bounding the deferred inactive-outcome scan plus network checks, including the lock waits the worker makes before them; the serialized sweeps reserve the clone refresh's timeout inside it, capped at half of the stage time left when they start, report a per-mate step or pending handoff delivery that cannot fit as deferred to the next stage, and stop an admitted per-mate step or pending handoff delivery that outruns the room left before that reserve, reporting it as stopped; hitting it prints an actionable NETWORK_CHECKS line, and a lock a live process still holds at the deadline ends the worker with a failed-rerun record (publication and delivery are bounded by FM_SESSION_START_TIMEOUT the same way)
+FM_STARTUP_NETWORK_TIMEOUT=120   # seconds bounding the deferred inactive-outcome scan plus network checks, including the lock waits the worker makes before them (see the bin/fm-bootstrap.sh header for scheduling); hitting it prints an actionable NETWORK_CHECKS line, and a lock a live process still holds at the deadline ends the worker with a failed-rerun record (publication and delivery are bounded by FM_SESSION_START_TIMEOUT the same way)
 FM_SECONDMATE_CONVERGENCE_TIMEOUT=75   # shared per-mate deadline in seconds for remote startup tracked-file sync and inheritance push; bin/fm-bootstrap.sh owns its scope and timeout handling
 FM_REMOTE_INHERIT_PUSH_JOBS=4   # inherited items one remote inheritance push sends at a time, 1 for strictly one after another; capped at 16 (bin/fm-remote-inherit-push.sh)
 FM_TASKS_AXI_COMPATIBLE=   # internal one-hop handoff of an already-computed tasks-axi compatibility verdict (0 or 1); consumed when bin/fm-tasks-axi-lib.sh is sourced

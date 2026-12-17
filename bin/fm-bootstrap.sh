@@ -58,7 +58,7 @@
 #          stage deadline a dead mate is never relaunched: "not relaunched"
 #          names its cause and either leaves it to the watcher or, when the
 #          watcher has parked it, asks for a manual relaunch or retirement.
-#          Already-live and successfully relaunched secondmates are silent
+#          In the default mode, live mates and successful relaunches are silent
 #          unless FM_BOOTSTRAP_VERBOSE_FACTS=1 requests BOOTSTRAP_INFO facts.
 #          A TANGLE line means the firstmate primary checkout (FM_ROOT) is stranded
 #          on a feature branch instead of its default branch - a crewmate's work
@@ -814,11 +814,8 @@ secondmate_sync() {
   return 0
 }
 
-# A relaunch replaces the endpoint record a digest may already have printed. On
-# the local pass that digest has not been composed yet, so the fact stays behind
-# FM_BOOTSTRAP_VERBOSE_FACTS as before; on the deferred network pass the digest
-# is already out, so reporting it is what keeps the superseded record from being
-# acted on.
+# A deadline-free network-only run may replace an endpoint already printed
+# in a digest. Always report that replacement even when verbose facts are off.
 # shellcheck disable=SC2329 # Reached only through bootstrap_network_bounded.
 report_relaunch() {  # <id> <cause> <where>
   [ "${FM_BOOTSTRAP_VERBOSE_FACTS:-0}" = 1 ] || ! local_phase || return 0

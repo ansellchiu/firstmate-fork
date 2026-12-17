@@ -18,8 +18,9 @@ It lists channel directives, one per non-empty, non-comment line, and every list
 - `sound:off` silences the built-in macOS banner, including `auto`; without it the banner keeps `Basso`, the unchanged default.
   A `config/wedge-alarm` or `FM_WEDGE_ALARM_CHANNEL` holding only `sound:off` retains `auto`; `sound:off` does not affect custom commands or other channels.
 - `herdr` calls `herdr notification show` outside the supervised pane.
-  It asks the attached viewer for a sound at most once per hour for each home, recorded by the mtime of `state/.herdr-alarm-sound`.
-  A repeat within that hour still posts the notification with `--sound none`; each viewer still applies its own sound preferences.
+  After a successful sound request, the daemon records the time in the mtime of `state/.herdr-alarm-sound` for that home.
+  For the next hour, repeat alarms still post with `--sound none`.
+  Each viewer applies its own sound preferences.
 - `rex` writes a blocked `id=fm-wedge` program-status record plus a desktop notification on Firstmate's own Rex pane, and removes the record after the next delivered digest; it needs a Rex supervisor pane, and `auto` never selects it.
 - `command:<cmd>` runs `<cmd>` through `sh -c` with the alarm summary as `$1` and on stdin, allowing delivery to a phone or pager service.
 
