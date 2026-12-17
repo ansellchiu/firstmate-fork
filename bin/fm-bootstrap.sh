@@ -25,7 +25,8 @@
 #                 "NUDGE_SECONDMATES: secondmate <id>: send failed: <reason>",
 #                 "BOOTSTRAP_INFO: nudged fm-<id> with '<message>'",
 #                 "SECONDMATE_LIVENESS: secondmate <id>: skipped: <reason>|respawn failed after <cause>: <reason>|<cause>; not relaunched: <reason>|deferred: <reason>|stopped: <reason>",
-#                 "SECONDMATE_HANDOFF: secondmate <id>: pending delivery: <n> item(s)",
+#                 "SECONDMATE_HANDOFF: secondmate <id>: pending delivery: <n> item(s)|unsafe outbox",
+#                 "SECONDMATE_HANDOFF: pending delivery deferred: <reason>",
 #                 "FMX: X mode on ..." or "FMX: X mode off ...",
 #                 "TREEHOUSE_POOL_REPORT: <pool finding or scan summary>" (only when
 #                 the config/treehouse-pool-report presence flag exists).
@@ -53,7 +54,10 @@
 #          recovery-grade state owned by bin/fm-backend.sh's
 #          fm_backend_agent_state: skipped distinguishes an existing ambiguous
 #          process, an unreadable target, and an unverified backend; respawn
-#          failed names whether the endpoint was missing or agent-less.
+#          failed names whether the endpoint was missing or agent-less. Under a
+#          stage deadline a dead mate is never relaunched: "not relaunched"
+#          names its cause and either leaves it to the watcher or, when the
+#          watcher has parked it, asks for a manual relaunch or retirement.
 #          Already-live and successfully relaunched secondmates are silent
 #          unless FM_BOOTSTRAP_VERBOSE_FACTS=1 requests BOOTSTRAP_INFO facts.
 #          A TANGLE line means the firstmate primary checkout (FM_ROOT) is stranded
@@ -304,6 +308,7 @@ BOOTSTRAP_NETWORK_RESERVE=
 BOOTSTRAP_NETWORK_ROOM=
 BOOTSTRAP_NETWORK_DEFERRED="deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage"
 BOOTSTRAP_NETWORK_RELAUNCH_LEFT="not relaunched: the deferred startup stage only reports a dead secondmate and leaves the endpoint in place; the watcher's secondmate liveness check relaunches it"
+BOOTSTRAP_NETWORK_RELAUNCH_PAUSED="not relaunched: the watcher paused its automatic relaunch after repeated attempts and the deferred startup stage leaves the endpoint in place; relaunch it manually or retire the route"
 BOOTSTRAP_NETWORK_CUT="stopped: it outran the room the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves before the reserved project clone refresh; it reruns at the next startup stage"
 
 bootstrap_ssh_connect_timeout() {
@@ -821,8 +826,10 @@ report_relaunch() {  # <id> <cause> <where>
 }
 
 secondmate_liveness_sweep() {
-  # Idempotent secondmate liveness guarantee at session start; the watcher's
-  # secondmate_liveness_tick owns the same guarantee mid-session. The detailed
+  # Idempotent secondmate liveness check. Inside the deferred startup stage it
+  # only reports a dead mate; the watcher's secondmate_liveness_tick owns its
+  # relaunch, retry ledger and park bound. A run with no stage deadline still
+  # relaunches through the same library. The detailed
   # state machine and its only recovery-authorizing states are owned by
   # fm_backend_agent_state. A missing tmux pane is not enough: tmux must prove
   # the window or session absent. This preserves duplicate prevention for
@@ -869,7 +876,8 @@ secondmate_liveness_one_timed() {  # <meta> <id> <label>
 # same thing - move on to the next secondmate. A replacement respawn records the
 # id in SECONDMATE_RESPAWNED_IDS for the following convergence sweep. Under a
 # stage deadline a dead mate is only reported: the old endpoint is not touched,
-# no attempt is recorded, and the watcher's own liveness check relaunches it.
+# no attempt is recorded, and the watcher's own liveness check relaunches it
+# unless it has parked that mate.
 # Probe classification, kill, and spawn live in fm-secondmate-liveness-lib.sh;
 # this function keeps this sweep's exact reporting.
 # shellcheck disable=SC2329 # Invoked through bootstrap_network_bounded.
@@ -888,7 +896,11 @@ secondmate_liveness_one() {  # <meta> <id>
       ;;
     relaunchable)
       if [ -n "$BOOTSTRAP_NETWORK_DEADLINE" ]; then
-        echo "SECONDMATE_LIVENESS: secondmate $id: $FM_SM_LIVE_CAUSE; $BOOTSTRAP_NETWORK_RELAUNCH_LEFT"
+        if [ -e "$STATE/.secondmate-relaunch-bound-$id" ] || [ -L "$STATE/.secondmate-relaunch-bound-$id" ]; then
+          echo "SECONDMATE_LIVENESS: secondmate $id: $FM_SM_LIVE_CAUSE; $BOOTSTRAP_NETWORK_RELAUNCH_PAUSED"
+        else
+          echo "SECONDMATE_LIVENESS: secondmate $id: $FM_SM_LIVE_CAUSE; $BOOTSTRAP_NETWORK_RELAUNCH_LEFT"
+        fi
       elif fm_secondmate_liveness_relaunch "$meta" "$id"; then
         [ "$FM_SM_LIVE_RESUME" = 1 ] || SECONDMATE_RESPAWNED_IDS="$SECONDMATE_RESPAWNED_IDS $id"
         report_relaunch "$id" "$FM_SM_LIVE_CAUSE" "$FM_SM_LIVE_WHERE"

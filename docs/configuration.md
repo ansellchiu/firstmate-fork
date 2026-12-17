@@ -2849,7 +2849,10 @@ Local routes use direct guarded filesystem operations, while remote routes deleg
 - It emits `SECONDMATE_SYNC:` only when a home was skipped for an actionable sync reason, inheritance failed, or a divergent shared captain-preference copy was quarantined.
 - When a running home advances and its loaded instruction surface (`AGENTS.md`, `bin/`, or `.agents/skills/`) changed, bootstrap sends the re-read nudge itself through the stable `fm-<id>` selector and reports the exact completed send as `BOOTSTRAP_INFO:`.
 - If that send fails, bootstrap keeps an idempotent retry marker and emits `NUDGE_SECONDMATES:` with the failure reason.
-- The same bootstrap run emits `SECONDMATE_LIVENESS:` only when a registered secondmate is skipped or its relaunch fails; already-live and successfully relaunched secondmates are handled silently.
+- The same deferred stage probes each registered secondmate before convergence but never relaunches one: a dead or missing endpoint is left in place and reported as `SECONDMATE_LIVENESS: secondmate <id>: <cause>; not relaunched: ...`, which names the watcher's secondmate liveness check as the owner of its relaunch, retry ledger, and park bound.
+  When the watcher has already parked that mate behind `state/.secondmate-relaunch-bound-<id>`, the line says automatic relaunch is paused and asks for a manual relaunch or route retirement instead.
+- It also emits `SECONDMATE_LIVENESS:` when a probe is skipped, and a direct `bin/fm-bootstrap.sh` run with no stage deadline still relaunches a dead mate and reports only a failed relaunch; already-live secondmates are handled silently.
+- A per-mate liveness or sync step, or the pending handoff resume, that does not fit before the reserved clone refresh is reported as `deferred:` (`SECONDMATE_HANDOFF: pending delivery deferred: ...` for the handoff resume), and one that outruns its room is cut off and reported as `stopped:`; both rerun at the next startup stage.
 
 **Push inherited configuration during a session**
 

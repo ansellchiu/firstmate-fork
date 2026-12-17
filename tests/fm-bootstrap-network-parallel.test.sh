@@ -340,6 +340,9 @@ SH
     fm_write_secondmate_meta "$home/state/$id.meta" "$dir/remote/$id/home"
     printf 'remote_host=%s\n' "$host" >> "$home/state/$id.meta"
   done
+  for id in ${SERIAL_STAGE_PARKED_IDS:-}; do
+    printf '%s\tmissing\n' "$(date +%s)" > "$home/state/.secondmate-relaunch-bound-$id"
+  done
   n=1
   while [ "$n" -le "$clones" ]; do
     fm_git_init_commit "$home/projects/p$n"
@@ -450,15 +453,27 @@ test_deferred_stage_stops_a_slow_remote_probe_before_the_reserve() {
 # the trailing clone refresh still completes inside the stage.
 test_deferred_stage_never_relaunches_at_defaults() {
   local id
-  run_serial_stage_fixture "$TMP_ROOT/stage-dead-defaults" 1 \
+  SERIAL_STAGE_PARKED_IDS=bravo run_serial_stage_fixture "$TMP_ROOT/stage-dead-defaults" 1 \
     FM_STARTUP_NETWORK_TIMEOUT=120 FM_FAKE_SSH_SLEEP=0.4 FM_FAKE_SSH_STATE=missing \
     FM_FAKE_SSH_UNREACHABLE_HOST=host-none
   [ "$STAGE_STATE" = "done" ] \
     || fail "the default-bound stage with dead mates did not finish cleanly ($STAGE_STATE): $STAGE_REPORT"$'\n'"$(cat "$STAGE_LOG")"
-  for id in alpha bravo charlie; do
+  for id in alpha charlie; do
     assert_contains "$STAGE_REPORT" \
       "SECONDMATE_LIVENESS: secondmate $id: remote endpoint missing on its configured host; not relaunched: the deferred startup stage only reports a dead secondmate" \
       "dead mate $id was not reported as left to the watcher"
+  done
+  assert_contains "$STAGE_REPORT" \
+    "SECONDMATE_LIVENESS: secondmate bravo: remote endpoint missing on its configured host; not relaunched: the watcher paused its automatic relaunch" \
+    "a watcher-parked dead mate was not reported as paused"
+  assert_contains "$STAGE_REPORT" "relaunch it manually or retire the route" \
+    "a watcher-parked dead mate did not ask for a manual relaunch or retirement"
+  assert_not_contains "$(printf '%s\n' "$STAGE_REPORT" | grep '^SECONDMATE_LIVENESS: secondmate bravo: ')" \
+    "the watcher's secondmate liveness check relaunches it" \
+    "a watcher-parked dead mate was promised an automatic relaunch"
+  [ -e "$TMP_ROOT/stage-dead-defaults/home/state/.secondmate-relaunch-bound-bravo" ] \
+    || fail "the deferred stage cleared the watcher's park marker for bravo"
+  for id in alpha bravo charlie; do
     [ ! -e "$TMP_ROOT/stage-dead-defaults/home/state/.secondmate-relaunch-$id" ] \
       || fail "the deferred stage recorded a relaunch attempt for $id: $(cat "$TMP_ROOT/stage-dead-defaults/home/state/.secondmate-relaunch-$id")"
   done
@@ -468,7 +483,7 @@ test_deferred_stage_never_relaunches_at_defaults() {
     "the deferred stage reported a relaunch it must leave to the watcher"
   grep -q '^END fleet-fetch git fetch$' "$STAGE_LOG" \
     || fail "trailing clone refresh did not complete behind dead mates at the default bound"$'\n'"$(cat "$STAGE_LOG")"
-  pass "deferred stage: at default settings a dead mate is reported for the watcher, never relaunched, and clone refresh still runs"
+  pass "deferred stage: at default settings a dead mate is reported for the watcher (or as paused when parked), never relaunched, and clone refresh still runs"
 }
 
 # Even with a stage bound far above the spawn bound, the deferred stage leaves
