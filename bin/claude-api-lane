@@ -1,0 +1,342 @@
+#!/usr/bin/env python3
+"""Run a no-mistakes Claude print step against the verified credit-only workspace."""
+
+from contextlib import closing, contextmanager
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, ROUND_CEILING
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import signal
+import sqlite3
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+
+USD = 1_000_000  # Use integer microdollars throughout the ledger.
+SOFT, HARD, INVOCATION = 80 * USD, 95 * USD, 3 * USD
+FIRST_CYCLE, FIRST_SPEND = "2026-12", 2_702_730
+SGT = timezone(timedelta(hours=8))
+APPLICATION_ID = 0x43414C31
+QUOTA_ERRORS = (
+    b"your credit balance is too low",
+    b"credit balance too low",
+    b"specified workspace api usage limits",
+    b"specified api usage limits",
+)
+SCHEMA = f"""
+CREATE TABLE invocations (
+    id INTEGER PRIMARY KEY,
+    started_utc TEXT NOT NULL,
+    cycle TEXT NOT NULL,
+    closed_cycle TEXT,
+    reserved INTEGER NOT NULL CHECK (reserved > 0 AND reserved <= {INVOCATION}),
+    actual INTEGER CHECK (actual >= 0),
+    CHECK ((actual IS NULL) = (closed_cycle IS NULL))
+) STRICT;
+CREATE TABLE breakers (cycle TEXT PRIMARY KEY) STRICT;
+CREATE TABLE soft_warnings (cycle TEXT PRIMARY KEY) STRICT;
+PRAGMA application_id = {APPLICATION_ID};
+PRAGMA user_version = 1;
+"""
+
+
+class LaneUnavailable(Exception):
+    """A safe, fixed diagnostic that can be returned to no-mistakes."""
+
+
+def cycle_start(now):
+    local = now.astimezone(SGT)
+    start = local.replace(day=10, hour=11, minute=26, second=0, microsecond=0)
+    if local < start:
+        start = (start.replace(day=1) - timedelta(days=1)).replace(day=10)
+    return start
+
+
+def cycle_at(now):
+    return cycle_start(now).strftime("%Y-%m")
+
+
+def private(path, *, directory=False):
+    info = path.lstat()
+    kind = stat.S_ISDIR if directory else stat.S_ISREG
+    mode = 0o700 if directory else 0o600
+    if info.st_uid != os.getuid() or not kind(info.st_mode) or stat.S_IMODE(info.st_mode) != mode:
+        raise LaneUnavailable("lane files must be private, owned and free of symlinks")
+
+
+def verification(path, now):
+    private(path)
+    check = json.loads(path.read_text())
+    start = cycle_start(now)
+    expiry = (start + timedelta(days=32)).replace(day=10)
+    verified = datetime.fromisoformat(check["verified_at"])
+    valid_until = datetime.fromisoformat(check["valid_until"])
+    if (
+        check["cycle"] != cycle_at(now)
+        or type(check["purchased_usd"]) not in (int, float)
+        or check["purchased_usd"] != 0
+        or check["auto_reload"] is not False
+        or check["invoiced"] is not False
+        or check["workspace"] != "fleet-credits"
+        or check["workspace_limit_usd"] not in (100, 120)
+        or not 0 < money(check["promotional_remaining_usd"]) <= 100 * USD
+        or not start <= verified <= now < valid_until <= expiry
+    ):
+        raise LaneUnavailable("current credit-only workspace verification is required")
+
+
+def init_ledger(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    private(path.parent, directory=True)
+    # A missing or partially initialized ledger must never reset prior spend.
+    # Initialization is explicit, and refuses to replace an existing file.
+    os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA + "COMMIT;")
+
+
+@contextmanager
+def ledger(path):
+    private(path)
+    with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True, timeout=5)) as db:
+        if (
+            db.execute("PRAGMA application_id").fetchone() != (APPLICATION_ID,)
+            or db.execute("PRAGMA user_version").fetchone() != (1,)
+            or db.execute("PRAGMA quick_check").fetchall() != [("ok",)]
+        ):
+            raise LaneUnavailable("ledger integrity or schema verification failed")
+        db.execute("BEGIN IMMEDIATE")
+        with db:
+            yield db
+
+
+def reserve(path, now, amount):
+    cycle = cycle_at(now)
+    with ledger(path) as db:
+        if db.execute("SELECT 1 FROM breakers WHERE cycle = ?", (cycle,)).fetchone():
+            raise LaneUnavailable("credit cycle circuit breaker is open")
+        if db.execute(
+            "SELECT 1 FROM invocations WHERE cycle > ? OR closed_cycle > ?", (cycle, cycle)
+        ).fetchone():
+            raise LaneUnavailable("clock is behind the ledger")
+        # Pending reservations count across rollover. A completed run that
+        # crossed the boundary is charged in both cycles, conservatively.
+        booked, settled = db.execute(
+            """SELECT coalesce(sum(coalesce(actual, reserved)), 0),
+                      coalesce(sum(actual), 0)
+                 FROM invocations
+                WHERE cycle <= ? AND (closed_cycle IS NULL OR closed_cycle >= ?)""",
+            (cycle, cycle),
+        ).fetchone()
+        if cycle == FIRST_CYCLE:
+            booked += FIRST_SPEND
+            settled += FIRST_SPEND
+        if settled >= HARD:
+            db.execute("INSERT OR IGNORE INTO breakers VALUES (?)", (cycle,))
+        elif booked + amount <= HARD:
+            invocation = db.execute(
+                "INSERT INTO invocations(started_utc, cycle, reserved) VALUES (?, ?, ?)",
+                (now.isoformat(), cycle, amount),
+            ).lastrowid
+            if booked + amount >= SOFT:
+                db.execute("INSERT OR IGNORE INTO soft_warnings VALUES (?)", (cycle,))
+            return invocation, booked + amount
+    raise LaneUnavailable("cycle hard cap leaves insufficient room for the reservation")
+
+
+def reconcile(path, invocation, start, finish, amount, actual, exhausted):
+    cycle = cycle_at(finish)
+    with ledger(path) as db:
+        if cycle < cycle_at(start):
+            raise LaneUnavailable("clock moved behind the reservation")
+        if actual is not None:
+            updated = db.execute(
+                "UPDATE invocations SET actual = ?, closed_cycle = ? WHERE id = ? AND actual IS NULL",
+                (actual, cycle, invocation),
+            )
+            if updated.rowcount != 1:
+                raise LaneUnavailable("reservation is missing or already reconciled")
+        if exhausted or (actual is not None and actual > amount):
+            db.executemany(
+                "INSERT OR IGNORE INTO breakers VALUES (?)",
+                ((key,) for key in {cycle_at(start), cycle}),
+            )
+
+
+@contextmanager
+def slot(root):
+    for number in range(3):
+        path = root / f"slot-{number}"
+        fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "rb") as lock:
+            private(path)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                continue
+            yield lock.fileno()
+            return
+    raise LaneUnavailable("all three credit lane slots are occupied")
+
+
+def money(value):
+    number = Decimal(str(value))
+    if not number.is_finite() or not 0 <= number <= 100_000:
+        raise ValueError
+    return int((number * USD).to_integral_value(rounding=ROUND_CEILING))
+
+
+def arguments(argv):
+    # v1.106.1's Claude adapter sends prompts on stdin and adds these flags.
+    # Validate before appending wrapper-owned auth and budget settings.
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False, exit_on_error=False)
+    parser.add_argument("-p", "--print", action="store_true")
+    for flag in ("verbose", "dangerously-skip-permissions"):
+        parser.add_argument(f"--{flag}", action="store_true")
+    for flag in ("model", "effort", "resume", "json-schema", "permission-mode"):
+        parser.add_argument(f"--{flag}")
+    parser.add_argument("--setting-sources", choices=["user", ""])
+    parser.add_argument("--output-format", choices=["stream-json"])
+    parser.add_argument("--max-budget-usd", default="3")
+    parsed, extra = parser.parse_known_args(argv)
+    requested = money(parsed.max_budget_usd)
+    if extra or not parsed.print or not parsed.verbose or not parsed.output_format or not 0 < requested <= INVOCATION:
+        raise LaneUnavailable("unsupported no-mistakes Claude arguments")
+    forwarded = ["-p", "--verbose", "--output-format", "stream-json"]
+    if parsed.dangerously_skip_permissions:
+        forwarded.append("--dangerously-skip-permissions")
+    for name in ("model", "effort", "resume", "json_schema", "permission_mode"):
+        value = getattr(parsed, name)
+        if value is not None:
+            forwarded.append(f"--{name.replace('_', '-')}={value}")
+    return forwarded, requested
+
+
+def is_quota_error(message):
+    return any(needle in message.lower() for needle in QUOTA_ERRORS)
+
+
+def collect(child):
+    stderr_exhausted = False
+
+    def read_stderr():
+        nonlocal stderr_exhausted
+        for line in child.stderr:
+            stderr_exhausted |= is_quota_error(line)
+
+    reader = threading.Thread(target=read_stderr, daemon=True)
+    reader.start()
+    exhausted, final, actual = False, None, None
+    for line in child.stdout:
+        try:
+            event = json.loads(line, parse_float=Decimal)
+        except (ValueError, UnicodeError):
+            exhausted |= is_quota_error(line)
+            continue
+        if not isinstance(event, dict):
+            continue
+        if event.get("type") == "result":
+            # The adapter can accept a success event even on non-zero exit.
+            # Release it only after reconciliation succeeds.
+            final, actual = line, None
+            if event.get("is_error") or event.get("subtype") != "success":
+                exhausted |= is_quota_error(line)
+            value = event.get("total_cost_usd")
+            if isinstance(value, (int, Decimal)) and not isinstance(value, bool):
+                try:
+                    actual = money(value)
+                except ValueError:
+                    pass
+        else:
+            if event.get("type") == "error" or (event.get("type") == "assistant" and event.get("error")):
+                exhausted |= is_quota_error(line)
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
+    status = child.wait()
+    reader.join()
+    return status, final, actual, exhausted or stderr_exhausted
+
+
+def run(home, root, argv):
+    forwarded, amount = arguments(argv)
+    private(root, directory=True)
+    key = home / ".config/no-mistakes/claude-api-key"
+    private(key.parent, directory=True)
+    private(key)
+    binary = home / ".local/bin/claude"
+    profile = root / "profile"
+    profile.mkdir(exist_ok=True)
+    private(profile, directory=True)
+    # Do not inherit any auth, provider, proxy, settings or preload variables.
+    # Keep the Git and fleet lifecycle guards no-mistakes supplies to agents.
+    env = {k: v for k, v in os.environ.items() if k in {
+        "HOME", "PATH", "PWD", "USER", "LOGNAME", "SHELL", "TMPDIR", "TERM", "LANG",
+        "NO_MISTAKES_GATE", "COMPACT_ADVISER_DISABLE",
+    } or k.startswith(("LC_", "GIT_"))}
+    env["CLAUDE_CONFIG_DIR"] = str(profile)
+    ledger_path = root / "ledger.sqlite"
+    with slot(root) as lock, tempfile.TemporaryDirectory(dir=root) as temporary:
+        settings = Path(temporary) / "settings.json"
+        settings.write_text(json.dumps({"apiKeyHelper": f"/bin/cat -- {shlex.quote(str(key))}"}))
+        started = datetime.now(timezone.utc)
+        verification(root / "credit-only.json", started)
+        invocation, booked = reserve(ledger_path, started, amount)
+        if booked >= SOFT:
+            print("claude-api-lane: $80 cycle soft warning (spend plus reservations)", file=sys.stderr)
+        command = [
+            str(binary), "--bare", "--settings", str(settings), "--setting-sources", "",
+            "--strict-mcp-config", "--max-budget-usd", f"{Decimal(amount) / USD:f}", *forwarded,
+        ]
+        child = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, pass_fds=(lock,))
+        try:
+            status, final, actual, exhausted = collect(child)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+            child.stdout.close()
+            child.stderr.close()
+        reconcile(ledger_path, invocation, started, datetime.now(timezone.utc), amount, actual, exhausted)
+        if exhausted:
+            raise LaneUnavailable("API credits or workspace limit exhausted")
+        if actual is None or actual > amount:
+            raise LaneUnavailable("Claude did not report reliable spend within its reservation")
+        if final is not None:
+            sys.stdout.buffer.write(final)
+            sys.stdout.buffer.flush()
+        return status if status >= 0 else 1
+
+
+def main():
+    os.umask(0o077)
+    try:
+        home = Path(os.environ["HOME"]).absolute()
+        root = home / ".local/state/claude-api-lane"
+        argv = sys.argv[1:]
+        if argv == ["--help"]:
+            print("Usage: claude-api-lane {-p --verbose --output-format stream-json … | init-ledger | cycle}")
+            return 0
+        if argv == ["cycle"]:
+            print(cycle_at(datetime.now(timezone.utc)))
+            return 0
+        if argv == ["init-ledger"]:
+            init_ledger(root / "ledger.sqlite")
+            return 0
+        return run(home, root, argv)
+    except LaneUnavailable as exc:
+        print(f"claude-api-lane: insufficient quota ({exc})", file=sys.stderr)
+    except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, ArithmeticError, argparse.ArgumentError):
+        print("claude-api-lane: insufficient quota (lane configuration, ledger or subprocess unavailable)", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda _signum, _frame: sys.exit(143))
+    sys.exit(main())
