@@ -444,53 +444,60 @@ EOF
   pass "fm-startup-network: manual callers cannot forge mutation authority"
 }
 
-# The default aggregate bound must cover the serialized deferred sweeps: each
-# remote secondmate costs liveness plus its convergence budget, and fleet sync
-# runs last. An explicit override remains authoritative.
-test_derived_default_stage_bound_scales_with_serial_mates() {
-  local rec home root log report one three explicit
-  rec=$(new_world derived-serial-budget)
+# The stage bound is configuration (docs/configuration.md: default 120s), never
+# derived from the fleet's metas or pending handoff routes, which the run itself
+# consumes. Every reader therefore judges a running record by the same bound no
+# matter what the stage has delivered since it started.
+test_the_stage_bound_is_configured_not_derived_from_live_state() {
+  local rec home root log report id
+  rec=$(new_world configured-bound)
   IFS='|' read -r home root log <<EOF
 $rec
 EOF
-  cat > "$home/state/.startup-network.status" <<EOF
+  write_running() {  # <age-seconds>
+    cat > "$home/state/.startup-network.status" <<EOF
 state=running
 pid=$$
-started=$(date +%s)
+started=$(( $(date +%s) - $1 ))
 locked=1
 phases=probe,sweeps
-generation=manual
+generation=configured
 lock_pid=
 EOF
-  printf 'kind=secondmate\nhome=%s/sm-alpha\nwindow=sm-alpha\nremote_host=host-alpha\n' "$home" \
-    > "$home/state/alpha.meta"
-  report=$(FM_STARTUP_NETWORK_TIMEOUT='' FM_SSH_CONNECT_TIMEOUT=15 \
-    FM_SECONDMATE_CONVERGENCE_TIMEOUT=75 FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT=20 \
-    FM_INACTIVE_RECONCILE_BUDGET_SECS=10 \
-    run_stage "$home" "$root" report)
-  one=$(printf '%s\n' "$report" | sed -n 's/^Started [0-9]*s ago, bounded at \([0-9][0-9]*\)s\.$/\1/p')
-  [ -n "$one" ] || fail "report did not print the derived stage bound: $report"
-  [ "$one" -ge 120 ] || fail "a home with one mate got a bound below the 120s floor: $one"
+  }
+  for id in alpha bravo charlie; do
+    printf 'kind=secondmate\nhome=%s/sm-%s\nwindow=sm-%s\nremote_host=host-%s\n' "$home" "$id" "$id" "$id" \
+      > "$home/state/$id.meta"
+  done
+  mkdir -p "$home/data/handoff"
+  printf 'handoff\n' > "$home/data/handoff/route-one.outbox.md"
+  printf 'handoff\n' > "$home/data/handoff/route-two.outbox.md"
 
-  printf 'kind=secondmate\nhome=%s/sm-bravo\nwindow=sm-bravo\nremote_host=host-bravo\n' "$home" \
-    > "$home/state/bravo.meta"
-  printf 'kind=secondmate\nhome=%s/sm-charlie\nwindow=sm-charlie\nremote_host=host-charlie\n' "$home" \
-    > "$home/state/charlie.meta"
-  report=$(FM_STARTUP_NETWORK_TIMEOUT='' FM_SSH_CONNECT_TIMEOUT=15 \
-    FM_SECONDMATE_CONVERGENCE_TIMEOUT=75 FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT=20 \
-    FM_INACTIVE_RECONCILE_BUDGET_SECS=10 \
-    run_stage "$home" "$root" report)
-  three=$(printf '%s\n' "$report" | sed -n 's/^Started [0-9]*s ago, bounded at \([0-9][0-9]*\)s\.$/\1/p')
-  [ -n "$three" ] || fail "report did not print the derived stage bound: $report"
-  [ "$three" -ge $((one + 2 * 75)) ] \
-    || fail "three serial mates were not given room for two more convergence budgets: one=$one three=$three"
-  [ "$three" -ge 300 ] \
-    || fail "three serial mates plus fleet sync did not fit under the default $three s bound"
+  write_running 0
+  report=$(FM_STARTUP_NETWORK_TIMEOUT='' run_stage "$home" "$root" report)
+  assert_contains "$report" "bounded at 120s." \
+    "remote mates and pending handoffs changed the configured default bound: $report"
 
+  write_running 140
+  rm -f "$home/data/handoff"/*.outbox.md
+  report=$(FM_STARTUP_NETWORK_TIMEOUT='' run_stage "$home" "$root" report)
+  assert_contains "$report" "IN PROGRESS" \
+    "a live worker inside the configured bound read as abandoned once its handoffs were delivered: $report"
+  assert_contains "$report" "bounded at 120s." \
+    "delivered handoffs changed the bound a running record is judged by: $report"
+
+  printf 'handoff\n' > "$home/data/handoff/route-three.outbox.md"
+  write_running 160
+  report=$(FM_STARTUP_NETWORK_TIMEOUT='' run_stage "$home" "$root" report)
+  assert_contains "$report" "NETWORK_CHECKS: the deferred check worker stopped before publishing" \
+    "remote mates and a handoff added mid-run kept a record past the configured bound in progress: $report"
+
+  write_running 0
   report=$(FM_STARTUP_NETWORK_TIMEOUT=45 run_stage "$home" "$root" report)
-  explicit=$(printf '%s\n' "$report" | sed -n 's/^Started [0-9]*s ago, bounded at \([0-9][0-9]*\)s\.$/\1/p')
-  [ "$explicit" = 45 ] || fail "an explicit FM_STARTUP_NETWORK_TIMEOUT override was ignored: $report"
-  pass "fm-startup-network: the default stage bound covers serialized remote mates while an explicit override still wins"
+  assert_contains "$report" "bounded at 45s." \
+    "an explicit FM_STARTUP_NETWORK_TIMEOUT was not the bound: $report"
+  unset -f write_running
+  pass "fm-startup-network: the stage bound is the configured value, stable across what the run delivers"
 }
 
 # The unbounded per-call network work is exactly what could wedge a startup. The
@@ -554,72 +561,6 @@ EOF
     "NETWORK_CHECKS: the deferred check worker stopped before publishing" \
     "a record that outlived the stage bound still read as in progress"
   pass "fm-startup-network: an abandoned run reports as needing a rerun, never as in progress forever"
-}
-
-# The worker runs under the bound chosen when its stage starts, but the default
-# bound is derived from handoff routes the stage itself consumes. Every reader
-# must judge a running record by the bound the record carries, or a delivered
-# handoff makes a live in-budget worker read as abandoned (and a route added
-# mid-run keeps a genuinely abandoned one "in progress").
-test_a_running_record_keeps_the_bound_it_started_with() {
-  local rec home root log report recorded age status
-  rec=$(new_world recorded-budget)
-  IFS='|' read -r home root log <<EOF
-$rec
-EOF
-  mkdir -p "$home/data/handoff"
-  printf 'handoff\n' > "$home/data/handoff/route-one.outbox.md"
-  printf 'handoff\n' > "$home/data/handoff/route-two.outbox.md"
-  export FM_STARTUP_NETWORK_TIMEOUT='' FM_SSH_CONNECT_TIMEOUT=15 \
-    FM_SECONDMATE_CONVERGENCE_TIMEOUT=75 FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT=20 \
-    FM_INACTIVE_RECONCILE_BUDGET_SECS=10
-
-  FM_FAKE_BOOTSTRAP_LOG="$log" FM_FAKE_BOOTSTRAP_SLEEP=5 \
-    run_stage "$home" "$root" start --locked 0 --harvest-pid $$
-  await_worker_record "$home"
-  recorded=$(sed -n 's/^budget=//p' "$home/state/.startup-network.status")
-  case "$recorded" in ''|*[!0-9]*) fail "start did not persist the stage bound it chose: $(cat "$home/state/.startup-network.status")" ;; esac
-  [ "$recorded" -gt 120 ] \
-    || fail "two pending handoff routes did not raise the started stage's bound above the floor: $recorded"
-
-  rm -f "$home/data/handoff"/*.outbox.md
-  report=$(run_stage "$home" "$root" report)
-  assert_contains "$report" "bounded at ${recorded}s." \
-    "the in-flight report re-derived its bound after the handoffs were delivered: $report"
-  run_stage "$home" "$root" wait 30 >/dev/null || fail "the recorded-budget worker never published"
-  [ "$(sed -n 's/^budget=//p' "$home/state/.startup-network.status")" = "$recorded" ] \
-    || fail "the finished record lost the bound its run was given"
-
-  # Handoffs delivered mid-run shrink the live default to the 120s floor; a
-  # worker 160s into a stage that started with the larger bound is still alive.
-  age=160
-  status="state=running
-pid=$$
-started=$(( $(date +%s) - age ))
-budget=$recorded
-locked=1
-phases=probe,sweeps
-generation=recorded
-lock_pid="
-  printf '%s\n' "$status" > "$home/state/.startup-network.status"
-  report=$(run_stage "$home" "$root" report)
-  assert_contains "$report" "IN PROGRESS" \
-    "a live worker inside the bound it started with read as abandoned once its handoffs were delivered: $report"
-  run_stage "$home" "$root" wait 1 >/dev/null 2>&1 && fail "wait reported a still-running stage as finished"
-  [ -n "$(sed -n 's/^state=running$/x/p' "$home/state/.startup-network.status")" ] \
-    || fail "a reader rewrote a live worker's record"
-
-  # A route added mid-run raises the live default, but a record past the bound
-  # it started with is abandoned all the same.
-  printf 'handoff\n' > "$home/data/handoff/route-three.outbox.md"
-  printf 'handoff\n' > "$home/data/handoff/route-four.outbox.md"
-  printf '%s\n' "${status/budget=$recorded/budget=120}" > "$home/state/.startup-network.status"
-  report=$(run_stage "$home" "$root" report)
-  assert_contains "$report" "NETWORK_CHECKS: the deferred check worker stopped before publishing" \
-    "handoff routes added after the stage started kept an abandoned record in progress: $report"
-  unset FM_STARTUP_NETWORK_TIMEOUT FM_SSH_CONNECT_TIMEOUT FM_SECONDMATE_CONVERGENCE_TIMEOUT \
-    FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT FM_INACTIVE_RECONCILE_BUDGET_SECS
-  pass "fm-startup-network: a running record is judged by the bound it started with, not one re-derived from consumed routes"
 }
 
 test_locked_start_is_not_satisfied_by_an_inflight_probe() {
@@ -984,9 +925,8 @@ test_an_actionable_successful_result_still_queues_a_wake
 test_deferred_invalid_secondmate_markers_queue_durable_findings
 test_mutating_sweeps_are_refused_when_the_lock_changed_hands
 test_the_stage_bound_is_reported_not_swallowed
-test_derived_default_stage_bound_scales_with_serial_mates
+test_the_stage_bound_is_configured_not_derived_from_live_state
 test_an_abandoned_run_reads_as_needing_a_rerun
-test_a_running_record_keeps_the_bound_it_started_with
 test_locked_start_is_not_satisfied_by_an_inflight_probe
 test_start_is_single_flight
 test_start_reserves_its_generation_before_returning

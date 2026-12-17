@@ -20,11 +20,11 @@
 # owner of every network sweep and still runs all of them, unchanged, via its
 # FM_BOOTSTRAP_NETWORK=only phase. bin/fm-inactive-reconcile.sh remains the
 # owner of the startup scan and its separate watcher cadence. Deferral changes
-# WHEN they run, not WHETHER: the split runs the same sweep set, and the
-# stage's default aggregate bound covers its serial work. A run cut off by
-# that bound reports the remainder as an actionable NETWORK_CHECKS line and
-# the idempotent work reruns on the next stage. Three properties make the later
-# run safe:
+# WHEN they run, not WHETHER: the split runs the same sweep set inside the
+# stage's aggregate bound. Per-mate work that does not fit before the reserved
+# clone refresh is reported as deferred, and a run cut off by the bound reports
+# the remainder as an actionable NETWORK_CHECKS line; the idempotent work reruns
+# on the next stage. Three properties make the later run safe:
 #   - The work is idempotent detection. A run whose report is lost (killed
 #     worker, truncated digest, crashed session) loses no finding: the next run
 #     re-derives the same inactive terminal child, dead secondmate, stuck clone,
@@ -82,13 +82,9 @@
 #
 # STATE, all under this home's state/ and gitignored with it:
 #   .startup-network.status   key=value record - generation, lock_pid, state,
-#                             pid, started, budget, finished, rc, locked,
-#                             phases, and whether the report was published. The
-#                             single source of truth for what ran and how it
-#                             ended. budget is the stage bound the run was given
-#                             at start; every reader judges a running record
-#                             against it rather than re-deriving a bound from
-#                             state the run itself consumes.
+#                             pid, started, finished, rc, locked, phases, and
+#                             whether the report was published. The single
+#                             source of truth for what ran and how it ended.
 #   .startup-network.report   the sweep output, byte for byte as
 #                             bin/fm-bootstrap.sh produced it, plus a
 #                             NETWORK_CHECKS: line whenever the stage itself
@@ -113,13 +109,13 @@
 #   .startup-network.lock     serializes publication, harvest acknowledgement,
 #                             and the wake decision; every wait on it is bounded.
 #
-# The whole stage is bounded by one aggregate deadline: FM_STARTUP_NETWORK_TIMEOUT
-# when set to a positive integer, otherwise the default derived in
-# bin/fm-startup-budget-lib.sh from the serialized work (inactive scan, gh auth,
-# each remote secondmate's liveness and convergence with stagger gaps, pending
-# handoff routes, and the fleet-sync timeout), never below 120s. It covers the
-# inactive-outcome scan and network sweeps plus every lock the worker waits on
-# before them.
+# The whole stage is bounded by FM_STARTUP_NETWORK_TIMEOUT (default 120s), one
+# aggregate deadline covering both the inactive-outcome scan and network sweeps
+# plus every lock the worker waits on before them. The bound is configuration,
+# never derived from state a run consumes, so every process judges a running
+# record by the same deadline. The sweeps receive that deadline as
+# FM_STARTUP_NETWORK_DEADLINE, and bin/fm-bootstrap.sh schedules its serial
+# per-mate work inside it so the trailing clone refresh always keeps its time.
 # Publication and delivery are bounded the same way by FM_SESSION_START_TIMEOUT.
 # A lock that a live process still holds at either deadline ends the worker with
 # a failed record naming that holder and the rerun command, never a wait that
@@ -132,8 +128,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
-DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
-PROJECTS="${FM_PROJECTS_OVERRIDE:-$FM_HOME/projects}"
 
 STATUS_FILE="$STATE/.startup-network.status"
 REPORT_FILE="$STATE/.startup-network.report"
@@ -144,8 +138,6 @@ PUBLISH_LOCK="$STATE/.startup-network.lock"
 
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$SCRIPT_DIR/fm-timeout-lib.sh"
-# shellcheck source=bin/fm-startup-budget-lib.sh
-. "$SCRIPT_DIR/fm-startup-budget-lib.sh"
 # fm-timing-lib.sh owns the per-step elapsed record this stage publishes beside
 # its report. Recording is opt-in per run: it stays inert until cmd_run points
 # FM_TIMING_LOG at a file, so nothing else that sources these scripts pays for it.
@@ -185,21 +177,10 @@ age_of() {  # <epoch> - seconds since, or empty when unreadable
   printf '%s' "$(( $(now) - then ))"
 }
 
-_FM_STAGE_BUDGET=
 stage_budget() {
-  local budget
-  if [ -n "$_FM_STAGE_BUDGET" ]; then
-    printf '%s' "$_FM_STAGE_BUDGET"
-    return 0
-  fi
-  budget=${FM_STARTUP_NETWORK_TIMEOUT:-}
-  case "$budget" in
-    ''|*[!0-9]*|0)
-      budget=$(fm_startup_stage_budget "$STATE" "$DATA" "$PROJECTS")
-      ;;
-  esac
-  _FM_STAGE_BUDGET=$budget
-  printf '%s' "$_FM_STAGE_BUDGET"
+  local budget=${FM_STARTUP_NETWORK_TIMEOUT:-120}
+  case "$budget" in ''|*[!0-9]*|0) budget=120 ;; esac
+  printf '%s' "$budget"
 }
 
 delivery_budget() {
@@ -235,18 +216,6 @@ held_by() {  # human-readable holder of the lock the last take_lock refused
 # untouched. A record that outlives the stage's own aggregate bound is therefore
 # treated as abandoned no matter what its pid says, which keeps "in progress"
 # from becoming a permanent state.
-# The bound is the one persisted in the record, so every process judges a run by
-# the deadline it actually runs under even after the run consumes the handoff
-# routes the default bound was derived from.
-recorded_budget() {
-  local budget
-  budget=$(status_get budget)
-  case "$budget" in
-    ''|*[!0-9]*|0) stage_budget ;;
-    *) printf '%s' "$budget" ;;
-  esac
-}
-
 worker_alive() {
   local pid started age
   pid=$(status_get pid)
@@ -255,7 +224,7 @@ worker_alive() {
   started=$(status_get started)
   age=$(age_of "$started")
   case "$age" in ''|*[!0-9]*) return 0 ;; esac
-  [ "$age" -le "$(( $(recorded_budget) + 30 ))" ]
+  [ "$age" -le "$(( $(stage_budget) + 30 ))" ]
 }
 
 # The exact phase names the digest and the report use, so "what has not been
@@ -278,7 +247,7 @@ worker_covers_request() {  # <locked> <lock-pid>
 }
 
 cmd_start() {  # <locked> <harvest-pid>
-  local locked=$1 harvest_pid=$2 lock_pid generation worker_pid phases started budget
+  local locked=$1 harvest_pid=$2 lock_pid generation worker_pid phases started
   mkdir -p "$STATE" 2>/dev/null || return 1
   # Captured HERE, at the moment the caller still holds the lock, and carried to
   # the worker: re-reading the lock later would only prove that SOME session
@@ -302,14 +271,12 @@ cmd_start() {  # <locked> <harvest-pid>
 
   generation="$(now).$$.$harvest_pid"
   started=$(now)
-  budget=$(stage_budget)
   phases=probe
   [ "$locked" != 1 ] || phases=probe,sweeps
   if ! write_atomic "$STATUS_FILE" <<EOF
 state=running
 pid=0
 started=$started
-budget=$budget
 locked=$locked
 phases=$phases
 generation=$generation
@@ -344,7 +311,6 @@ EOF
 state=running
 pid=$worker_pid
 started=$started
-budget=$budget
 locked=$locked
 phases=$phases
 generation=$generation
@@ -473,7 +439,6 @@ record_result() {  # <generation> <state> <phases> <locked> <started> <rc> <outp
 state=$state
 pid=$$
 started=$started
-budget=$(status_get budget)
 finished=$(now)
 rc=$rc
 locked=$locked
@@ -548,8 +513,6 @@ cmd_run() {  # <locked> <lock-pid> <generation>
     if [ "$(status_get generation)" = "$generation" ] && [ "$(status_get pid)" = "$$" ]; then
       internal=1
       started=$(status_get started)
-      _FM_STAGE_BUDGET=$(recorded_budget)
-      stage_deadline=$(( started + _FM_STAGE_BUDGET ))
     fi
     fm_lock_release "$PUBLISH_LOCK"
     [ "$internal" -eq 1 ] || { run_cleanup "$out" "$timings"; return 1; }
@@ -583,7 +546,6 @@ cmd_run() {  # <locked> <lock-pid> <generation>
 state=running
 pid=$$
 started=$started
-budget=$(stage_budget)
 locked=$sweep_locked
 phases=$phases
 generation=$generation
@@ -623,6 +585,7 @@ EOF
     # shellcheck disable=SC2016  # Child-shell variables expand inside the bound.
     fm_run_timed "$budget" env FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
       FM_BOOTSTRAP_NETWORK=only FM_BOOTSTRAP_NETWORK_LOCK_PID="$lock_pid" \
+      FM_STARTUP_NETWORK_DEADLINE="$stage_deadline" \
       bash -c '
         script_dir=$1
         "$script_dir/fm-inactive-reconcile.sh" scan --startup >/dev/null 2>&1 || true
@@ -704,7 +667,7 @@ print_pending() {
   age=$(age_of "$started")
   printf 'IN PROGRESS - the deferred network checks have not finished yet.\n'
   printf 'NOT yet confirmed: %s.\n' "$(phase_label "$phases")"
-  [ -z "$age" ] || printf 'Started %ss ago, bounded at %ss.\n' "$age" "$(recorded_budget)"
+  [ -z "$age" ] || printf 'Started %ss ago, bounded at %ss.\n' "$age" "$(stage_budget)"
   # shellcheck disable=SC2016  # The backticked wake name is literal digest text.
   printf 'Only a FAILED or otherwise actionable result arrives as a `check: startup-network` wake; a clean success stays silent.\n'
   printf 'The durable result is readable on demand with %s/bin/fm-startup-network.sh report; until it finishes, treat none of it as confirmed.\n' "$FM_ROOT"

@@ -3254,11 +3254,55 @@ test_wedge_alarm_herdr_channel_selected() {
 } > "$FM_WEDGE_ALARM_REAL_LOG"
 SH
   PATH="$dir/fakebin:$PATH" FM_WEDGE_ALARM_EXEC='' FM_WEDGE_ALARM_REAL_LOG="$dir/real.log" \
-    wedge_alarm_via_herdr 'summary "with quotes"'
+    FM_STATE_OVERRIDE="$dir/state" wedge_alarm_via_herdr 'summary "with quotes"'
   grep -Fxq 'sound suppression=1' "$dir/real.log" || fail "Herdr notifier must suppress sound in its own CLI process"
   grep -Fxq '<request>' "$dir/real.log" || fail "the attached viewer must still receive a request sound"
   grep -Fxq '<summary "with quotes">' "$dir/real.log" || fail "the Herdr notifier must receive the summary as one argument"
   pass "Herdr alarm retains its explicit viewer sound request through a quiet sender"
+}
+
+# A repeated alarm from the same home inside the hour still posts the
+# notification, but must not ask the viewer for another sound; once the hour
+# has passed the next alarm requests one again.
+test_wedge_alarm_herdr_sound_is_deduplicated_per_home() {
+  local dir
+  dir=$(make_wedge_case wedge-herdr-sound-dedup)
+  cat > "$dir/fakebin/herdr" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$FM_WEDGE_ALARM_REAL_LOG"
+SH
+  herdr_alarm() {
+    PATH="$dir/fakebin:$PATH" FM_WEDGE_ALARM_EXEC='' FM_WEDGE_ALARM_REAL_LOG="$dir/real.log" \
+      FM_STATE_OVERRIDE="$dir/state" wedge_alarm_via_herdr "$1" \
+      || fail "the Herdr notifier failed for $1"
+  }
+  herdr_alarm first
+  herdr_alarm second
+  herdr_alarm third
+  [ "$(grep -c 'notification show' "$dir/real.log")" -eq 3 ] \
+    || fail "every repeated alarm must still post its notification: $(cat "$dir/real.log")"
+  grep -q -- '--body first --sound request$' "$dir/real.log" \
+    || fail "the first alarm must request a sound: $(cat "$dir/real.log")"
+  grep -q -- '--body second --sound none$' "$dir/real.log" \
+    || fail "a repeat inside the hour asked the viewer for another sound: $(cat "$dir/real.log")"
+  grep -q -- '--body third --sound none$' "$dir/real.log" \
+    || fail "a later repeat inside the hour asked the viewer for another sound: $(cat "$dir/real.log")"
+
+  fm_touch_epoch "$(( $(date +%s) - 3601 ))" "$dir/state/.herdr-alarm-sound"
+  herdr_alarm fourth
+  grep -q -- '--body fourth --sound request$' "$dir/real.log" \
+    || fail "an alarm after the hour did not request a sound again: $(cat "$dir/real.log")"
+
+  : > "$dir/real.log"
+  rm -f "$dir/state/.herdr-alarm-sound"
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$FM_WEDGE_ALARM_REAL_LOG"\nexit 1\n' > "$dir/fakebin/herdr"
+  PATH="$dir/fakebin:$PATH" FM_WEDGE_ALARM_EXEC='' FM_WEDGE_ALARM_REAL_LOG="$dir/real.log" \
+    FM_STATE_OVERRIDE="$dir/state" wedge_alarm_via_herdr failed \
+    && fail "a failed Herdr notification reported success"
+  [ ! -e "$dir/state/.herdr-alarm-sound" ] \
+    || fail "a failed notification consumed the hour's sound"
+  unset -f herdr_alarm
+  pass "Herdr alarm sounds: one request per home per hour; repeats still post silently"
 }
 
 test_wedge_alarm_rex_channel_selected() {
@@ -4074,6 +4118,7 @@ test_wedge_alarm_banner_sound_preference
 test_wedge_alarm_env_sound_off_keeps_banner
 test_wedge_alarm_osascript_channel_selected
 test_wedge_alarm_herdr_channel_selected
+test_wedge_alarm_herdr_sound_is_deduplicated_per_home
 test_wedge_alarm_rex_channel_selected
 test_wedge_alarm_auto_never_selects_rex
 test_wedge_alarm_command_channel_receives_summary

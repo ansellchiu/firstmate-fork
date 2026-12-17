@@ -291,7 +291,7 @@ EOF
 }
 
 test_deferred_stage_completes_serial_mates_and_fleet_sync() {
-  local dir home primary fakebin log state report
+  local dir home primary fakebin log state report started finished
   dir="$TMP_ROOT/stage-serial-budget"
   home="$dir/home"
   primary="$dir/primary"
@@ -346,14 +346,13 @@ SH
     FM_FAKE_HARNESS_PID=$$ \
     FM_HOME="$home" \
     FM_ROOT_OVERRIDE="$primary" \
-    FM_STARTUP_NETWORK_TIMEOUT='' \
-    FM_SSH_CONNECT_TIMEOUT=1 \
-    FM_SECONDMATE_CONVERGENCE_TIMEOUT=2 \
+    FM_STARTUP_NETWORK_TIMEOUT=22 \
+    FM_SSH_CONNECT_TIMEOUT=2 \
     FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT=5 \
     FM_INACTIVE_RECONCILE_BUDGET_SECS=1 \
     FM_SSH_BIN="$fakebin/fake-ssh" \
     FM_FAKE_SSH_LOG="$log" \
-    FM_FAKE_SSH_SLEEP=0.4 \
+    FM_FAKE_SSH_SLEEP=2 \
     FM_FAKE_SSH_UNREACHABLE_HOST=host-bravo \
     FM_FAKE_SSH_FAIL_HOST=host-alpha \
     FM_FAKE_SSH_DIRTY_HOST=host-charlie \
@@ -365,24 +364,30 @@ SH
 
   FM_HOME="$home" FM_ROOT_OVERRIDE="$primary" \
     "$ROOT/bin/fm-startup-network.sh" wait 60 >/dev/null \
-    || fail "serial remote-mate stage did not publish inside its bound: status=$(cat "$home/state/.startup-network.status" 2>/dev/null); report=$(cat "$home/state/.startup-network.report" 2>/dev/null)"
+    || fail "serial remote-mate stage did not publish: status=$(cat "$home/state/.startup-network.status" 2>/dev/null); report=$(cat "$home/state/.startup-network.report" 2>/dev/null)"
   FM_HOME="$home" FM_ROOT_OVERRIDE="$primary" \
     "$ROOT/bin/fm-startup-network.sh" harvest --pid $$ >/dev/null 2>&1 || true
   state=$(sed -n 's/^state=//p' "$home/state/.startup-network.status")
-  [ "$state" = "done" ] \
-    || fail "deferred stage ended $state instead of completing later mates and fleet sync: $(cat "$home/state/.startup-network.report" 2>/dev/null)"
   report=$(cat "$home/state/.startup-network.report" 2>/dev/null || true)
-  assert_contains "$report" "SECONDMATE_LIVENESS: secondmate bravo:" \
-    "the unreachable mate's diagnostic was lost in the deferred stage"
-  assert_contains "$report" "SECONDMATE_SYNC: secondmate charlie:" \
-    "a later mate's convergence diagnostic was lost in the deferred stage"
-  grep -q '^START host-charlie fm-remote-secondmate-control.sh sync$' "$log" \
-    || fail "the last remote mate's convergence never ran under the stage bound"$'\n'"$(cat "$log")"
+  [ "$state" = "done" ] \
+    || fail "the configured 22s bound cut the stage off ($state) instead of deferring work that could not fit: $report"$'\n'"$(cat "$log")"
+  started=$(sed -n 's/^started=//p' "$home/state/.startup-network.status")
+  finished=$(sed -n 's/^finished=//p' "$home/state/.startup-network.status")
+  [ $((finished - started)) -le 22 ] \
+    || fail "the stage ran $((finished - started))s past its configured 22s bound"
+  assert_contains "$report" "deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh" \
+    "per-mate work that could not fit under the configured bound was not reported as deferred"
+  for id in alpha bravo charlie; do
+    printf '%s\n' "$report" | grep -q "^SECONDMATE_SYNC: secondmate $id: " \
+      || fail "mate $id neither converged nor was reported as deferred: $report"
+  done
   grep -q '^START fleet-fetch git fetch$' "$log" \
-    || fail "fleet sync never started under the stage bound"$'\n'"$(cat "$log")"
+    || fail "trailing fleet sync never started under the configured bound"$'\n'"$(cat "$log")"
   grep -q '^END fleet-fetch git fetch$' "$log" \
-    || fail "fleet sync was cut off before completion under the stage bound"$'\n'"$(cat "$log")"
-  pass "deferred stage: serial remote mates and trailing fleet sync complete under the derived bound"
+    || fail "trailing fleet sync was cut off before completion under the configured bound"$'\n'"$(cat "$log")"
+  assert_not_contains "$report" "FLEET_SYNC: fleet: skipped: bootstrap refresh timed out" \
+    "trailing fleet sync ran out of its reserved time"
+  pass "deferred stage: serial mates that cannot fit are deferred so trailing fleet sync completes under the configured bound"
 }
 
 test_remote_inheritance_failure_names_its_own_error_not_an_unchanged_item() {
