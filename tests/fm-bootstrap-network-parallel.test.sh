@@ -442,12 +442,14 @@ test_deferred_stage_stops_a_slow_remote_probe_before_the_reserve() {
   pass "deferred stage: a slow remote probe is stopped before the clone-refresh reserve"
 }
 
-# A remote probe that proves the endpoint dead but leaves less than the remote
-# slot's own worst case (3 * FM_SSH_CONNECT_TIMEOUT + 1 = 7s) must defer the
-# relaunch, not start a spawn the bound would cut off and count as a failure.
-test_deferred_relaunch_needs_spawn_room() {
-  local dir home primary fakebin log out ledger
-  dir="$TMP_ROOT/relaunch-room"
+# A deferred-stage relaunch runs under the watcher's spawn bound,
+# FM_SECONDMATE_LIVENESS_TIMEOUT (docs/configuration.md), so it may start only
+# while that whole bound is left before the clone-refresh reserve. Each fixture
+# run leaves roughly 13s after a ~6s remote probe inside a 20s stage: more than
+# any SSH-connect-sized minimum (3 * FM_SSH_CONNECT_TIMEOUT + 1 = 7s), less
+# than a 30s spawn bound, more than a 5s one.
+run_relaunch_room_fixture() {  # <dir> <spawn-timeout>
+  local dir=$1 spawn_timeout=$2 home primary fakebin log
   home="$dir/home"
   primary="$dir/primary"
   mkdir -p "$home/state" "$home/data" "$home/config" "$primary" "$dir/remote/alpha/root" "$dir/remote/alpha/home"
@@ -467,13 +469,14 @@ test_deferred_relaunch_needs_spawn_room() {
   fm_write_secondmate_meta "$home/state/alpha.meta" "$dir/remote/alpha/home"
   printf 'remote_host=host-alpha\n' >> "$home/state/alpha.meta"
 
-  out=$(
+  RELAUNCH_OUT=$(
     PATH="$fakebin:$BASE_PATH" \
     FM_HOME="$home" \
     FM_ROOT_OVERRIDE="$primary" \
     FM_BOOTSTRAP_NETWORK=only \
-    FM_STARTUP_NETWORK_DEADLINE="$(( $(date +%s) + 14 ))" \
+    FM_STARTUP_NETWORK_DEADLINE="$(( $(date +%s) + 20 ))" \
     FM_SSH_CONNECT_TIMEOUT=2 \
+    FM_SECONDMATE_LIVENESS_TIMEOUT="$spawn_timeout" \
     FM_SSH_BIN="$fakebin/fake-ssh" \
     FM_FAKE_SSH_LOG="$log" \
     FM_FAKE_SSH_SLEEP=3 \
@@ -483,15 +486,30 @@ test_deferred_relaunch_needs_spawn_room() {
     "$ROOT/bin/fm-bootstrap.sh" 2>&1
   )
   grep -q '^END host-alpha fm-remote-secondmate-control.sh state$' "$log" \
-    || fail "the remote probe never ran, so the relaunch decision was not reached: $out"$'\n'"$(cat "$log")"
-  assert_contains "$out" \
-    "SECONDMATE_LIVENESS: secondmate alpha: remote endpoint missing on its configured host; relaunch deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it" \
-    "a relaunch with less than its slot's worst case left was not deferred"
-  ledger="$home/state/.secondmate-relaunch-alpha"
-  if [ -e "$ledger" ] && grep -q "$(printf '\tattempt$')" "$ledger"; then
-    fail "a relaunch started with too little room and counted an attempt: $(cat "$ledger")"
+    || fail "the remote probe never ran, so the relaunch decision was not reached: $RELAUNCH_OUT"$'\n'"$(cat "$log")"
+  RELAUNCH_ATTEMPTED=0
+  if [ -e "$home/state/.secondmate-relaunch-alpha" ] \
+    && grep -q "$(printf '\tattempt$')" "$home/state/.secondmate-relaunch-alpha"; then
+    RELAUNCH_ATTEMPTED=1
   fi
-  pass "deferred stage: a relaunch is deferred unless its minimum spawn room is left"
+}
+
+test_deferred_relaunch_needs_spawn_room() {
+  run_relaunch_room_fixture "$TMP_ROOT/relaunch-room-short" 30
+  assert_contains "$RELAUNCH_OUT" \
+    "SECONDMATE_LIVENESS: secondmate alpha: remote endpoint missing on its configured host; relaunch deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves less than the FM_SECONDMATE_LIVENESS_TIMEOUT spawn bound" \
+    "a relaunch with less than its spawn bound left was not deferred"
+  assert_contains "$RELAUNCH_OUT" "for the watcher's secondmate liveness check to relaunch" \
+    "a deferred relaunch did not hand the endpoint to the watcher"
+  [ "$RELAUNCH_ATTEMPTED" -eq 0 ] \
+    || fail "a relaunch started with less than its spawn bound left and counted an attempt: $RELAUNCH_OUT"
+
+  run_relaunch_room_fixture "$TMP_ROOT/relaunch-room-fits" 5
+  assert_not_contains "$RELAUNCH_OUT" "relaunch deferred" \
+    "a relaunch whose spawn bound fits the room left was deferred: $RELAUNCH_OUT"
+  [ "$RELAUNCH_ATTEMPTED" -eq 1 ] \
+    || fail "a relaunch whose spawn bound fits the room left was never attempted: $RELAUNCH_OUT"
+  pass "deferred stage: a relaunch starts only with its full spawn bound left, otherwise it is left to the watcher"
 }
 
 # A delivered remote handoff whose receiver wake failed leaves only a

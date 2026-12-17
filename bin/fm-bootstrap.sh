@@ -300,6 +300,7 @@ fi
 BOOTSTRAP_NETWORK_RESERVE=
 BOOTSTRAP_NETWORK_ROOM=
 BOOTSTRAP_NETWORK_DEFERRED="deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage"
+BOOTSTRAP_NETWORK_RELAUNCH_DEFERRED="relaunch deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves less than the FM_SECONDMATE_LIVENESS_TIMEOUT spawn bound before the reserved project clone refresh; the endpoint is left in place for the watcher's secondmate liveness check to relaunch"
 BOOTSTRAP_NETWORK_CUT="stopped: it outran the room the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves before the reserved project clone refresh; it reruns at the next startup stage"
 
 bootstrap_ssh_connect_timeout() {
@@ -345,8 +346,15 @@ bootstrap_network_bounded() {  # <function> [args...]
   fm_run_bash_timeout "$BOOTSTRAP_NETWORK_ROOM" "$@"
 }
 
-# Worst case of one remote liveness probe's own SSH round trips; also the least
-# room a relaunch through the remote launch gate is started with.
+# The watcher's spawn bound for one relaunch (FM_SECONDMATE_LIVENESS_TIMEOUT);
+# a deferred-stage relaunch starts only with this much room left and runs under it.
+bootstrap_secondmate_spawn_timeout() {
+  local timeout=${FM_SECONDMATE_LIVENESS_TIMEOUT:-120}
+  case "$timeout" in ''|*[!0-9]*|0) timeout=120 ;; esac
+  printf '%s' "$timeout"
+}
+
+# Worst case of one remote liveness probe's own SSH round trips.
 bootstrap_remote_liveness_need() {
   printf '%s' "$(( 3 * $(bootstrap_ssh_connect_timeout) + 1 ))"
 }
@@ -870,15 +878,16 @@ secondmate_liveness_one_timed() {  # <meta> <id> <label>
 # timed; every `return` here was a `continue` in the loop and means exactly the
 # same thing - move on to the next secondmate. A replacement respawn returns
 # SECONDMATE_LIVENESS_RESPAWNED so the caller records the id in
-# SECONDMATE_RESPAWNED_IDS for the following convergence sweep. A relaunch
-# starts only with at least the slot's own worst case left (one SSH connect
-# bound for a local mate, bootstrap_remote_liveness_need for a remote one);
-# with less it is reported as deferred.
+# SECONDMATE_RESPAWNED_IDS for the following convergence sweep. Inside the
+# deferred stage a relaunch starts only with the watcher's full spawn bound
+# (bootstrap_secondmate_spawn_timeout) left and runs under that bound; with less
+# it is reported as deferred, the old endpoint is not touched and no attempt is
+# recorded, and the watcher's own liveness check relaunches it.
 # Probe classification, kill, and spawn live in fm-secondmate-liveness-lib.sh;
 # this function keeps this sweep's exact reporting.
 # shellcheck disable=SC2329 # Invoked through bootstrap_network_bounded.
 secondmate_liveness_one() {  # <meta> <id>
-  local meta=$1 id=$2 relaunch_need rc=0
+  local meta=$1 id=$2 relaunch_timeout= rc=0
   if ! fm_secondmate_liveness_lock "$id"; then
     echo "SECONDMATE_LIVENESS: secondmate $id: skipped: another liveness check is already in progress"
     return 0
@@ -891,12 +900,11 @@ secondmate_liveness_one() {  # <meta> <id>
       [ "${FM_BOOTSTRAP_VERBOSE_FACTS:-0}" != 1 ] || echo "BOOTSTRAP_INFO: $FM_SM_LIVE_LINE"
       ;;
     relaunchable)
-      relaunch_need=$(bootstrap_ssh_connect_timeout)
-      [ -z "$(fm_meta_get "$meta" remote_host)" ] || relaunch_need=$(bootstrap_remote_liveness_need)
       bootstrap_network_room
-      if [ -n "$BOOTSTRAP_NETWORK_ROOM" ] && [ "$BOOTSTRAP_NETWORK_ROOM" -lt "$relaunch_need" ]; then
-        echo "SECONDMATE_LIVENESS: secondmate $id: $FM_SM_LIVE_CAUSE; relaunch $BOOTSTRAP_NETWORK_DEFERRED"
-      elif fm_secondmate_liveness_relaunch "$meta" "$id" "$BOOTSTRAP_NETWORK_ROOM"; then
+      [ -z "$BOOTSTRAP_NETWORK_ROOM" ] || relaunch_timeout=$(bootstrap_secondmate_spawn_timeout)
+      if [ -n "$relaunch_timeout" ] && [ "$BOOTSTRAP_NETWORK_ROOM" -lt "$relaunch_timeout" ]; then
+        echo "SECONDMATE_LIVENESS: secondmate $id: $FM_SM_LIVE_CAUSE; $BOOTSTRAP_NETWORK_RELAUNCH_DEFERRED"
+      elif fm_secondmate_liveness_relaunch "$meta" "$id" "$relaunch_timeout"; then
         [ "$FM_SM_LIVE_RESUME" = 1 ] || rc=$SECONDMATE_LIVENESS_RESPAWNED
         report_relaunch "$id" "$FM_SM_LIVE_CAUSE" "$FM_SM_LIVE_WHERE"
       elif [ "$FM_SM_LIVE_STATUS" = skipped ]; then
