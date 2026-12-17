@@ -74,8 +74,6 @@ Real harness credential tests remain opt-in rather than part of default CI.
 ## Client selection
 
 Each operation routed through the adapter's session-scoped CLI helper starts with the first `herdr` on `PATH`, unless that session has already selected another client.
-Firstmate sets `HERDR_DISABLE_SOUND=1` on routine CLI calls, including compatibility probes and retries.
-Each interactive viewer controls its own sound preferences.
 
 A host can carry more than one client, such as a self-updated copy in `~/.local/bin` beside a package-managed one.
 A client older than the running server can receive error code `protocol_mismatch` on operational commands.

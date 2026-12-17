@@ -115,7 +115,7 @@
 # never derived from state a run consumes, so every process judges a running
 # record by the same deadline. The sweeps receive that deadline as
 # FM_STARTUP_NETWORK_DEADLINE, and bin/fm-bootstrap.sh schedules its serial
-# per-mate work inside it so the trailing clone refresh always keeps its time.
+# per-mate work inside it so the trailing clone refresh always keeps bounded time.
 # Publication and delivery are bounded the same way by FM_SESSION_START_TIMEOUT.
 # A lock that a live process still holds at either deadline ends the worker with
 # a failed record naming that holder and the rerun command, never a wait that

@@ -290,9 +290,13 @@ EOF
   pass "bootstrap network: per-mate output stays intact, fail-closed, and correctly sequenced"
 }
 
-test_deferred_stage_completes_serial_mates_and_fleet_sync() {
-  local dir home primary fakebin log state report started finished
-  dir="$TMP_ROOT/stage-serial-budget"
+# Sets up three remote mates plus <clone-count> origin-backed project clones
+# under <dir>, starts a locked deferred stage with a 22s bound and any extra
+# <env> assignments, waits for it to publish, and leaves the result in
+# STAGE_STATE, STAGE_REPORT, STAGE_ELAPSED, and STAGE_LOG.
+run_serial_stage_fixture() {  # <dir> <clone-count> [env...]
+  local dir=$1 clones=$2 home primary fakebin log spec id host n
+  shift 2
   home="$dir/home"
   primary="$dir/primary"
   mkdir -p "$home/state" "$home/data" "$home/config" "$home/projects" "$primary"
@@ -327,7 +331,6 @@ SH
   chmod +x "$fakebin/ps"
 
   : > "$home/data/secondmates.md"
-  local spec id host
   for spec in alpha:host-alpha bravo:host-bravo charlie:host-charlie; do
     id=${spec%%:*}
     host=${spec#*:}
@@ -337,18 +340,21 @@ SH
     fm_write_secondmate_meta "$home/state/$id.meta" "$dir/remote/$id/home"
     printf 'remote_host=%s\n' "$host" >> "$home/state/$id.meta"
   done
-  fm_git_init_commit "$home/projects/alpha"
-  fm_git_add_origin "$home/projects/alpha" "$dir/alpha.origin.git"
+  n=1
+  while [ "$n" -le "$clones" ]; do
+    fm_git_init_commit "$home/projects/p$n"
+    fm_git_add_origin "$home/projects/p$n" "$dir/p$n.origin.git"
+    n=$((n + 1))
+  done
 
   printf '%s\n' $$ > "$home/state/.lock"
   (
-    PATH="$fakebin:$BASE_PATH" \
+    env PATH="$fakebin:$BASE_PATH" \
     FM_FAKE_HARNESS_PID=$$ \
     FM_HOME="$home" \
     FM_ROOT_OVERRIDE="$primary" \
     FM_STARTUP_NETWORK_TIMEOUT=22 \
     FM_SSH_CONNECT_TIMEOUT=2 \
-    FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT=5 \
     FM_INACTIVE_RECONCILE_BUDGET_SECS=1 \
     FM_SSH_BIN="$fakebin/fake-ssh" \
     FM_FAKE_SSH_LOG="$log" \
@@ -359,35 +365,96 @@ SH
     FM_FAKE_GIT_FETCH_SLEEP=0.4 \
     FM_INHERITABLE_CONFIG='' \
     FM_FAKE_TREEHOUSE_LEASE_HELP=1 \
+    "$@" \
     "$ROOT/bin/fm-startup-network.sh" start --locked 1 --harvest-pid $$ >/dev/null 2>&1
-  ) || fail "deferred stage start failed for the serial remote-mate fixture"
+  ) || fail "deferred stage start failed for the serial remote-mate fixture in $dir"
 
   FM_HOME="$home" FM_ROOT_OVERRIDE="$primary" \
     "$ROOT/bin/fm-startup-network.sh" wait 60 >/dev/null \
     || fail "serial remote-mate stage did not publish: status=$(cat "$home/state/.startup-network.status" 2>/dev/null); report=$(cat "$home/state/.startup-network.report" 2>/dev/null)"
   FM_HOME="$home" FM_ROOT_OVERRIDE="$primary" \
     "$ROOT/bin/fm-startup-network.sh" harvest --pid $$ >/dev/null 2>&1 || true
-  state=$(sed -n 's/^state=//p' "$home/state/.startup-network.status")
-  report=$(cat "$home/state/.startup-network.report" 2>/dev/null || true)
-  [ "$state" = "done" ] \
-    || fail "the configured 22s bound cut the stage off ($state) instead of deferring work that could not fit: $report"$'\n'"$(cat "$log")"
-  started=$(sed -n 's/^started=//p' "$home/state/.startup-network.status")
-  finished=$(sed -n 's/^finished=//p' "$home/state/.startup-network.status")
-  [ $((finished - started)) -le 22 ] \
-    || fail "the stage ran $((finished - started))s past its configured 22s bound"
-  assert_contains "$report" "deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh" \
+  STAGE_STATE=$(sed -n 's/^state=//p' "$home/state/.startup-network.status")
+  STAGE_REPORT=$(cat "$home/state/.startup-network.report" 2>/dev/null || true)
+  STAGE_ELAPSED=$(( $(sed -n 's/^finished=//p' "$home/state/.startup-network.status") \
+    - $(sed -n 's/^started=//p' "$home/state/.startup-network.status") ))
+  STAGE_LOG=$log
+}
+
+test_deferred_stage_completes_serial_mates_and_fleet_sync() {
+  local id
+  run_serial_stage_fixture "$TMP_ROOT/stage-serial-budget" 1 FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT=5
+  [ "$STAGE_STATE" = "done" ] \
+    || fail "the configured 22s bound cut the stage off ($STAGE_STATE) instead of deferring work that could not fit: $STAGE_REPORT"$'\n'"$(cat "$STAGE_LOG")"
+  [ "$STAGE_ELAPSED" -le 22 ] \
+    || fail "the stage ran ${STAGE_ELAPSED}s past its configured 22s bound"
+  assert_contains "$STAGE_REPORT" "deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh" \
     "per-mate work that could not fit under the configured bound was not reported as deferred"
   for id in alpha bravo charlie; do
-    printf '%s\n' "$report" | grep -q "^SECONDMATE_SYNC: secondmate $id: " \
-      || fail "mate $id neither converged nor was reported as deferred: $report"
+    printf '%s\n' "$STAGE_REPORT" | grep -q "^SECONDMATE_SYNC: secondmate $id: " \
+      || fail "mate $id neither converged nor was reported as deferred: $STAGE_REPORT"
   done
-  grep -q '^START fleet-fetch git fetch$' "$log" \
-    || fail "trailing fleet sync never started under the configured bound"$'\n'"$(cat "$log")"
-  grep -q '^END fleet-fetch git fetch$' "$log" \
-    || fail "trailing fleet sync was cut off before completion under the configured bound"$'\n'"$(cat "$log")"
-  assert_not_contains "$report" "FLEET_SYNC: fleet: skipped: bootstrap refresh timed out" \
+  grep -q '^START fleet-fetch git fetch$' "$STAGE_LOG" \
+    || fail "trailing fleet sync never started under the configured bound"$'\n'"$(cat "$STAGE_LOG")"
+  grep -q '^END fleet-fetch git fetch$' "$STAGE_LOG" \
+    || fail "trailing fleet sync was cut off before completion under the configured bound"$'\n'"$(cat "$STAGE_LOG")"
+  assert_not_contains "$STAGE_REPORT" "FLEET_SYNC: fleet: skipped: bootstrap refresh timed out" \
     "trailing fleet sync ran out of its reserved time"
   pass "deferred stage: serial mates that cannot fit are deferred so trailing fleet sync completes under the configured bound"
+}
+
+# Eight origin-backed clones give clone refresh a 5+3*8=29s timeout
+# (docs/configuration.md), more than the whole 22s stage. Holding all of it back
+# would defer every mate on every startup; the stage must still probe a mate
+# and finish its clone refresh inside the bound.
+test_deferred_stage_many_clones_keep_room_for_mates() {
+  run_serial_stage_fixture "$TMP_ROOT/stage-many-clones" 8
+  [ "$STAGE_STATE" = "done" ] \
+    || fail "the 22s bound cut off the many-clone stage ($STAGE_STATE): $STAGE_REPORT"$'\n'"$(cat "$STAGE_LOG")"
+  [ "$STAGE_ELAPSED" -le 22 ] \
+    || fail "the many-clone stage ran ${STAGE_ELAPSED}s past its configured 22s bound"
+  grep -q '^START host-alpha ' "$STAGE_LOG" \
+    || fail "a clone-refresh reserve sized by the clone count starved every mate probe: $STAGE_REPORT"$'\n'"$(cat "$STAGE_LOG")"
+  assert_not_contains "$STAGE_REPORT" "SECONDMATE_LIVENESS: secondmate alpha: deferred" \
+    "the first mate's liveness was deferred although half the stage was free for it"
+  [ "$(grep -c '^END fleet-fetch git fetch$' "$STAGE_LOG")" -ge 1 ] \
+    || fail "trailing clone refresh never fetched in the many-clone stage"$'\n'"$(cat "$STAGE_LOG")"
+  pass "deferred stage: many clones cannot reserve the whole bound away from per-mate work"
+}
+
+# A delivered remote handoff whose receiver wake failed leaves only a
+# wake-pending marker for `fm-backlog-handoff.sh --resume-pending` to retry. A
+# stage with no room left must still report that owed resume as deferred.
+test_deferred_handoff_reports_a_pending_receiver_wake() {
+  local dir home primary fakebin out
+  dir="$TMP_ROOT/handoff-wake-deferred"
+  home="$dir/home"
+  primary="$dir/primary"
+  mkdir -p "$home/state" "$home/data/handoff" "$home/config" "$primary"
+  git init -q -b main "$primary"
+  cp -R "$ROOT/bin" "$primary/bin"
+  printf 'test primary\n' > "$primary/AGENTS.md"
+  git -C "$primary" add AGENTS.md bin
+  git -C "$primary" commit -qm 'seed primary default branch'
+  fakebin=$(fm_fakebin "$dir")
+  fm_fake_exit0 "$fakebin" gh treehouse tmux node
+  : > "$home/data/secondmates.md"
+  printf 'pending:corr-1\n' > "$home/state/.backlog-handoff-ios.wake-pending"
+
+  out=$(
+    PATH="$fakebin:$BASE_PATH" \
+    FM_HOME="$home" \
+    FM_ROOT_OVERRIDE="$primary" \
+    FM_BOOTSTRAP_NETWORK=only \
+    FM_STARTUP_NETWORK_DEADLINE="$(date +%s)" \
+    "$ROOT/bin/fm-bootstrap.sh" 2>&1
+  )
+  assert_contains "$out" \
+    "SECONDMATE_HANDOFF: pending delivery deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it" \
+    "an owed receiver wake with no room left vanished from the digest"
+  [ -e "$home/state/.backlog-handoff-ios.wake-pending" ] \
+    || fail "a deferred resume consumed the owed receiver wake"
+  pass "deferred stage: a pending receiver wake without room is reported as deferred"
 }
 
 test_remote_inheritance_failure_names_its_own_error_not_an_unchanged_item() {
@@ -873,6 +940,8 @@ test_kill_during_remote_call_keeps_the_reread_owed() {
 
 test_remote_probe_scheduling_keeps_per_mate_lines
 test_deferred_stage_completes_serial_mates_and_fleet_sync
+test_deferred_stage_many_clones_keep_room_for_mates
+test_deferred_handoff_reports_a_pending_receiver_wake
 test_remote_inheritance_failure_names_its_own_error_not_an_unchanged_item
 test_inherit_push_overlaps_items_and_replays_in_order
 test_inherit_push_failure_stops_new_sends

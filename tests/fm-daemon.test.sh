@@ -3248,17 +3248,13 @@ test_wedge_alarm_herdr_channel_selected() {
   # The notifier discards stdout, so record its own execution from the stub.
   cat > "$dir/fakebin/herdr" <<'SH'
 #!/usr/bin/env bash
-{
-  printf 'sound suppression=%s\n' "${HERDR_DISABLE_SOUND-unset}"
-  printf '<%s>\n' "$@"
-} > "$FM_WEDGE_ALARM_REAL_LOG"
+printf '<%s>\n' "$@" > "$FM_WEDGE_ALARM_REAL_LOG"
 SH
   PATH="$dir/fakebin:$PATH" FM_WEDGE_ALARM_EXEC='' FM_WEDGE_ALARM_REAL_LOG="$dir/real.log" \
     FM_STATE_OVERRIDE="$dir/state" wedge_alarm_via_herdr 'summary "with quotes"'
-  grep -Fxq 'sound suppression=1' "$dir/real.log" || fail "Herdr notifier must suppress sound in its own CLI process"
   grep -Fxq '<request>' "$dir/real.log" || fail "the attached viewer must still receive a request sound"
   grep -Fxq '<summary "with quotes">' "$dir/real.log" || fail "the Herdr notifier must receive the summary as one argument"
-  pass "Herdr alarm retains its explicit viewer sound request through a quiet sender"
+  pass "Herdr alarm sends its summary as one argument with an explicit viewer sound request"
 }
 
 # A repeated alarm from the same home inside the hour still posts the

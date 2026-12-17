@@ -1547,7 +1547,7 @@ The explicit request recorded one player call with the viewer PID as the parent,
 After restarting only the lab viewer with `HERDR_DISABLE_SOUND=1 "$LAB_HELPER" viewer start "$LAB_SESSION"`, an unmuted sender ran `"$LAB_HELPER" run "$LAB_SESSION" notification show 'Isolated request to quiet viewer' --sound request`.
 It returned the same shown result with zero additional player calls.
 The guarded teardown passed the fleet-state tripwire.
-The adapter environment and compatible-client retry are pinned by `tests/fm-backend-herdr.test.sh`.
+Because the viewer owns playback, the wedge alarm deduplicates its sound requests per home; `tests/fm-daemon.test.sh` pins that gate.
 
 Core read-only probes:
 

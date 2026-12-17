@@ -146,11 +146,12 @@
 #          changes WHEN each runs; the deferred phase serializes them with a
 #          one-second gap between potentially heavy operations inside the
 #          configured stage deadline (FM_STARTUP_NETWORK_DEADLINE). Clone
-#          refresh keeps its timeout reserved; a per-mate step or handoff
-#          delivery that cannot fit before that reserve is reported as
-#          deferred, and a run cut off by the bound reports the remainder as an
-#          actionable NETWORK_CHECKS line. The idempotent sweeps rerun on the
-#          next stage. It checks liveness
+#          refresh keeps its timeout reserved, capped at half of the stage time
+#          left when the sweep starts, and is cut to the room left before the
+#          deadline; a per-mate step or handoff delivery that cannot fit before
+#          that reserve is reported as deferred, and a run cut off by the bound
+#          reports the remainder as an actionable NETWORK_CHECKS line. The
+#          idempotent sweeps rerun on the next stage. It checks liveness
 #          before convergence (which consumes respawned ids), resumes handoffs,
 #          and refreshes clones last. Remote tracked-file sync and inheritance
 #          share a per-mate FM_SECONDMATE_CONVERGENCE_TIMEOUT budget
@@ -279,15 +280,22 @@ bootstrap_network_stagger() {
 
 # bin/fm-startup-network.sh hands the stage's hard stop to its sweeps as
 # FM_STARTUP_NETWORK_DEADLINE. Clone refresh runs last, so its timeout plus its
-# gap and polling slack is held back from every earlier operation: per-mate
-# liveness, convergence, and handoff delivery start only while their worst case
-# still fits before that reserve, and each bounded step is given no more than
-# the room left. A step that does not fit is reported as deferred and reruns on
-# the next stage. Kept out of the environment so nothing this sweep spawns
-# inherits the deadline.
+# gap and polling slack is held back from every earlier operation, capped at
+# half of the stage time left when this sweep starts so many clones cannot
+# starve the per-mate work: per-mate liveness, convergence, and handoff
+# delivery start only while their worst case still fits before that reserve,
+# and each bounded step is given no more than the room left. A step that does
+# not fit is reported as deferred and reruns on the next stage; clone refresh
+# in turn is cut to the room left before the deadline. Kept out of the
+# environment so nothing this sweep spawns inherits the deadline.
 BOOTSTRAP_NETWORK_DEADLINE=${FM_STARTUP_NETWORK_DEADLINE:-}
 unset FM_STARTUP_NETWORK_DEADLINE
 case "$BOOTSTRAP_NETWORK_DEADLINE" in *[!0-9]*) BOOTSTRAP_NETWORK_DEADLINE= ;; esac
+BOOTSTRAP_NETWORK_RESERVE_CAP=
+if [ -n "$BOOTSTRAP_NETWORK_DEADLINE" ]; then
+  BOOTSTRAP_NETWORK_RESERVE_CAP=$(( (BOOTSTRAP_NETWORK_DEADLINE - $(date +%s)) / 2 ))
+  [ "$BOOTSTRAP_NETWORK_RESERVE_CAP" -ge 1 ] || BOOTSTRAP_NETWORK_RESERVE_CAP=1
+fi
 BOOTSTRAP_NETWORK_RESERVE=
 BOOTSTRAP_NETWORK_ROOM=
 BOOTSTRAP_NETWORK_DEFERRED="deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage"
@@ -306,14 +314,19 @@ bootstrap_network_room() {
   if [ -z "$BOOTSTRAP_NETWORK_RESERVE" ]; then
     BOOTSTRAP_NETWORK_RESERVE=1
     [ ! -d "$PROJECTS" ] || BOOTSTRAP_NETWORK_RESERVE=$(( $(fleet_sync_bootstrap_timeout) + 3 ))
+    [ "$BOOTSTRAP_NETWORK_RESERVE" -le "$BOOTSTRAP_NETWORK_RESERVE_CAP" ] \
+      || BOOTSTRAP_NETWORK_RESERVE=$BOOTSTRAP_NETWORK_RESERVE_CAP
   fi
   BOOTSTRAP_NETWORK_ROOM=$(( BOOTSTRAP_NETWORK_DEADLINE - $(date +%s) - BOOTSTRAP_NETWORK_RESERVE ))
 }
 
 bootstrap_network_slot() {  # <worst-case-seconds>
+  bootstrap_network_room
+  [ -z "$BOOTSTRAP_NETWORK_ROOM" ] \
+    || [ "$BOOTSTRAP_NETWORK_ROOM" -ge $(( $1 + BOOTSTRAP_NETWORK_STARTED )) ] \
+    || return 1
   bootstrap_network_stagger
   bootstrap_network_room
-  [ -z "$BOOTSTRAP_NETWORK_ROOM" ] || [ "$BOOTSTRAP_NETWORK_ROOM" -ge "$1" ]
 }
 
 fleet_sync_origin_backed_project_count() {
@@ -367,11 +380,17 @@ fleet_sync_relay_all_output() {
 }
 
 fleet_sync() {
+  local fleet_room
   [ -x "$FM_ROOT/bin/fm-fleet-sync.sh" ] || return 0
   [ -d "$PROJECTS" ] || return 0
 
   tmp=$(mktemp "${TMPDIR:-/tmp}/fm-fleet-sync.XXXXXX" 2>/dev/null) || return 0
   timeout=$(fleet_sync_bootstrap_timeout)
+  if [ -n "$BOOTSTRAP_NETWORK_DEADLINE" ]; then
+    fleet_room=$(( BOOTSTRAP_NETWORK_DEADLINE - $(date +%s) - 2 ))
+    [ "$fleet_room" -ge 1 ] || fleet_room=1
+    [ "$timeout" -le "$fleet_room" ] || timeout=$fleet_room
+  fi
   monitor_was_on=0
   case $- in *m*) monitor_was_on=1 ;; esac
   set -m 2>/dev/null || true
@@ -853,15 +872,21 @@ secondmate_liveness_one() {  # <meta> <id>
   return 0
 }
 
+# True when `fm-backlog-handoff.sh --resume-pending` has an outbox to deliver or
+# a remote receiver wake to retry.
+secondmate_handoff_pending() {
+  local pending
+  for pending in "$DATA/handoff"/*.outbox.md "$STATE"/.backlog-handoff-*.wake-pending; do
+    [ -e "$pending" ] || [ -L "$pending" ] || continue
+    return 0
+  done
+  return 1
+}
+
 secondmate_handoff_resume() {
-  local outbox
-  [ -d "$DATA/handoff" ] || return 0
+  secondmate_handoff_pending || return 0
   if ! bootstrap_network_slot "$(bootstrap_ssh_connect_timeout)"; then
-    for outbox in "$DATA/handoff"/*.outbox.md; do
-      [ -e "$outbox" ] || continue
-      echo "SECONDMATE_HANDOFF: pending delivery $BOOTSTRAP_NETWORK_DEFERRED"
-      break
-    done
+    echo "SECONDMATE_HANDOFF: pending delivery $BOOTSTRAP_NETWORK_DEFERRED"
     return 0
   fi
   if [ -n "$BOOTSTRAP_NETWORK_ROOM" ]; then

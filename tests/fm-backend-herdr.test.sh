@@ -1107,7 +1107,6 @@ test_cli_scopes_the_selected_client_to_its_session() {
 #!/usr/bin/env bash
 session=${!#}
 printf '%s\n' "$*" >> "${FM_HERDR_PAIR_DIR:?}/stale.log"
-printf '%s|%s|%s\n' "${HERDR_DISABLE_SOUND-unset}" "${1:-}" "$session" >> "$FM_HERDR_PAIR_DIR/stale-sound.log"
 if [ "${1:-} ${2:-}" = "status --json" ]; then
   if [ "$session" = fresh ]; then
     printf '{"client":{"version":"0.8.2","protocol":20},"server":{"running":false}}\n'
@@ -1129,7 +1128,6 @@ SH
 #!/usr/bin/env bash
 session=${!#}
 printf '%s\n' "$*" >> "${FM_HERDR_PAIR_DIR:?}/current.log"
-printf '%s|%s|%s\n' "${HERDR_DISABLE_SOUND-unset}" "${1:-}" "$session" >> "$FM_HERDR_PAIR_DIR/current-sound.log"
 if [ "${1:-} ${2:-}" = "status --json" ]; then
   if [ "$session" = fresh ]; then
     printf '{"client":{"version":"0.9.0","protocol":22},"server":{"running":false}}\n'
@@ -1149,9 +1147,7 @@ fi
 SH
   chmod +x "$dir/stale/herdr" "$dir/current/herdr"
   out=$(run_with_clients "$dir" "$dir/stale:$dir/current" \
-    'unset HERDR_DISABLE_SOUND
-     fm_backend_herdr_version_check || exit 1
-     fm_backend_herdr_cli modern pane get w1:p1 > "$FM_HERDR_PAIR_DIR/modern.out" || exit 1
+    'fm_backend_herdr_cli modern pane get w1:p1 > "$FM_HERDR_PAIR_DIR/modern.out" || exit 1
      fm_backend_herdr_cli fresh status --json > "$FM_HERDR_PAIR_DIR/fresh-status.out" || exit 1
      fm_backend_herdr_cli fresh server > "$FM_HERDR_PAIR_DIR/server.out" || exit 1
      touch "$FM_HERDR_PAIR_DIR/switched"
@@ -1164,13 +1160,7 @@ SH
   [ "$(grep -c 'pane get w1:p1' "$dir/current.log")" -eq 2 ] \
     || fail "the selected client should be retried after its own server compatibility changes: $(cat "$dir/current.log")"
   assert_contains "$(cat "$dir/stale.log")" 'pane get w1:p1' "the changed session call should retry on the newly compatible PATH-default client"
-  assert_contains "$(cat "$dir/stale-sound.log")" '1|status|--json' "unscoped version check should suppress client sound"
-  assert_contains "$(cat "$dir/stale-sound.log")" 'unset|server|fresh' "suppression must not leak into a later server launch"
-  assert_contains "$(cat "$dir/stale-sound.log")" '1|status|fresh' "named status check should suppress client sound"
-  assert_contains "$(cat "$dir/current-sound.log")" '1|status|modern' "the compatibility probe must suppress client sound"
-  assert_contains "$(cat "$dir/current-sound.log")" '1|pane|modern' "the compatible retry must suppress client sound"
-  assert_not_contains "$(cat "$dir/stale-sound.log")" 'unset|pane|' "normal and retried commands must suppress client sound"
-  pass "herdr client selection: session-scoped probes and retries are quiet without muting server launches"
+  pass "herdr client selection: selected clients remain scoped to their session"
 }
 
 # shellcheck disable=SC2016

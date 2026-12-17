@@ -67,7 +67,7 @@ STOP_WAIT_TENTHS=${FM_REMOTE_HERDR_GUARD_STOP_WAIT_TENTHS:-50}
 log() { printf 'fm-remote-herdr-guard: %s\n' "$*"; }
 
 herdr_status() { # prints the session's status JSON, empty when herdr fails
-  HERDR_DISABLE_SOUND=1 HERDR_SESSION="$SESSION" "$HERDR_BIN" status --json --session "$SESSION" 2>/dev/null || true
+  HERDR_SESSION="$SESSION" "$HERDR_BIN" status --json --session "$SESSION" 2>/dev/null || true
 }
 
 status_running() { # <status-json>
@@ -120,7 +120,7 @@ if ! takeover_authorized; then
 fi
 
 log "session $SESSION is served by ${OWNER:+pid }${OWNER:-an unproven process} born outside the Aqua login session ($BIRTH); its panes cannot reach the login keychain, taking the session over"
-HERDR_DISABLE_SOUND=1 HERDR_SESSION="$SESSION" "$HERDR_BIN" server stop --session "$SESSION" >/dev/null 2>&1 \
+HERDR_SESSION="$SESSION" "$HERDR_BIN" server stop --session "$SESSION" >/dev/null 2>&1 \
   || log "herdr server stop for session $SESSION did not succeed; waiting for the socket anyway"
 i=0
 while [ "$i" -lt "$STOP_WAIT_TENTHS" ]; do

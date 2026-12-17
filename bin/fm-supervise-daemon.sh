@@ -1191,13 +1191,13 @@ wedge_alarm_via_herdr() {  # <summary>
   esac
   command -v herdr >/dev/null 2>&1 || {
     log "wedge alarm: herdr not found; cannot post a herdr notification"; return 1; }
-  # The one-shot CLI stays quiet locally. The attached viewer controls its own
-  # audio, so this home asks it for at most one sound per interval; repeats in
-  # that interval still post the notification without a sound request.
+  # The attached viewer plays the sound, so this home asks it for at most one
+  # sound per interval; repeats in that interval still post the notification
+  # without a sound request.
   stamp="$(_state_root)/.herdr-alarm-sound"
   sound=request
   [ "$(_file_age "$stamp")" -ge "$WEDGE_ALARM_HERDR_SOUND_INTERVAL_SECS" ] || sound=none
-  if wedge_alarm_run_bounded herdr env HERDR_DISABLE_SOUND=1 herdr notification show "firstmate: away-mode escalations WEDGED" \
+  if wedge_alarm_run_bounded herdr herdr notification show "firstmate: away-mode escalations WEDGED" \
     --body "$summary" --sound "$sound" >/dev/null 2>&1; then
     [ "$sound" = none ] || touch "$stamp" 2>/dev/null || true
     return 0
