@@ -19,10 +19,13 @@ import os
 import runpy
 import sys
 
+times = os.environ["TEST_NOW"].split(",")
+
 class Frozen(datetime.datetime):
     @classmethod
     def now(cls, tz=None):
-        return cls.fromisoformat(os.environ["TEST_NOW"]).astimezone(tz)
+        value = times.pop(0) if len(times) > 1 else times[0]
+        return cls.fromisoformat(value).astimezone(tz)
 
 datetime.datetime = Frozen
 sys.argv = sys.argv[1:]
@@ -30,15 +33,20 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 """)
 tool = [sys.executable, str(runner), str(repo / "bin/claude-api-lane")]
 args = ["--model", "claude-opus-5-5", "--effort", "high", "-p", "--verbose",
-        "--output-format", "stream-json", "--setting-sources", "user", "--resume", "a-session",
+        "--output-format", "stream-json", "--setting-sources", "user",
         "--json-schema", '{"description":"literal --settings and fake-diff", "type":"object"}',
         "--dangerously-skip-permissions"]
 initial = "2026-12-17T00:00:00+08:00"
 
 
 def env(home, now=initial):
-    return dict(os.environ, HOME=str(home), TEST_NOW=now, ANTHROPIC_API_KEY="dummy",
-                ANTHROPIC_BASE_URL="http://invalid", CLAUDE_CODE_OAUTH_TOKEN="dummy",
+    return dict(os.environ, HOME=str(home), TEST_NOW=now, ANTHROPIC_API_KEY="fake-secret",
+                ANTHROPIC_AUTH_TOKEN="fake-secret", ANTHROPIC_BASE_URL="http://invalid",
+                CLAUDE_CODE_OAUTH_TOKEN="fake-secret", ANTHROPIC_CUSTOM_HEADERS="fake-secret",
+                CLAUDE_CONFIG_DIR="/inherited/oauth/profile", HTTP_PROXY="http://invalid",
+                AWS_SESSION_TOKEN="fake-secret", GOOGLE_APPLICATION_CREDENTIALS="/inherited/key",
+                NODE_EXTRA_CA_CERTS="/inherited/ca", SSL_CERT_FILE="/inherited/ca",
+                GIT_UNEXPECTED_TOKEN="fake-secret", LC_UNEXPECTED_TOKEN="fake-secret",
                 CLAUDE_CODE_USE_BEDROCK="1", HTTPS_PROXY="http://invalid", GIT_TERMINAL_PROMPT="0",
                 NO_MISTAKES_GATE="1", COMPACT_ADVISER_DISABLE="1")
 
@@ -55,7 +63,9 @@ def root(home):
 def attest(home, cycle="2026-12", now=initial, **overrides):
     expiry = "2027-01-10T11:26:00+08:00" if cycle == "2026-12" else "2027-02-10T11:26:00+08:00"
     metadata = dict(cycle=cycle, workspace="fleet-credits", workspace_limit_usd=100,
-                    purchased_usd=0, auto_reload=False, invoiced=False, promotional_remaining_usd=97.29,
+                    purchased_usd=0, auto_reload=False, invoiced=False, managed_settings_verified=True,
+                    fixer_exhaustion_verified=True,
+                    promotional_remaining_usd=97.29,
                     verified_at=now, valid_until=expiry)
     (root(home) / "credit-only.json").write_text(json.dumps(metadata | overrides))
 
@@ -108,10 +118,10 @@ def passthrough_and_ledger():
     for _ in range(2):
         result = run(home)
         result.check_returncode()
+        assert "fake-secret" not in result.stdout + result.stderr
         assert [json.loads(line)["type"] for line in result.stdout.splitlines()] == ["system", "result"]
     assert len(calls(home)) == 2
     argv = calls(home)[0]
-    assert "--resume=a-session" in argv
     assert "--model=claude-opus-5-5" in argv and "--effort=high" in argv
     assert f"--json-schema={args[-2]}" in argv
     assert argv[argv.index("--max-budget-usd") + 1] == "3"
@@ -122,7 +132,8 @@ def passthrough_and_ledger():
             (3_000_000, 125_000, "2026-12", "2026-12"),
         ] * 2
     ledger = root(home) / "ledger.sqlite"
-    assert "diff-marker" not in ledger.read_bytes().decode(errors="ignore")
+    for content in (ledger.read_bytes(), (home / "calls").read_bytes()):
+        assert b"fake-secret" not in content and b"diff-marker" not in content
     assert ledger.stat().st_mode & 0o777 == 0o600
     for forbidden in (["--settings=untrusted"], ["--max-budget-usd", "3.01"], ["--", "prompt"]):
         quota(run(home, args + forbidden))
@@ -152,6 +163,22 @@ def caps_and_rollover():
     result.check_returncode()
     assert "soft warning" not in result.stderr
     assert len(calls(home)) == 2
+    home = setup("rollover before launch")
+    quota(run(home, now=f"{old},{new}"))
+    assert not calls(home)
+    with database(home) as db:
+        assert db.execute("SELECT cycle, closed_cycle, actual FROM invocations").fetchall() == [
+            ("2026-12", "2027-01", 0),
+        ]
+    home = setup("rollover while running")
+    run(home, now=f"{old},{old},{new}").check_returncode()
+    attest(home, cycle="2027-01", now=new, promotional_remaining_usd=3)
+    quota(run(home, now=new))
+    assert len(calls(home)) == 1
+    with database(home) as db:
+        assert db.execute("SELECT cycle, closed_cycle, actual FROM invocations").fetchall() == [
+            ("2026-12", "2027-01", 125_000),
+        ]
     print("ok - seeded spend counts toward both thresholds and a verified cycle resets them")
 
 
@@ -230,21 +257,83 @@ def resumed_sessions():
     # Claude reports cumulative session cost on --resume, so each call must be
     # booked once: two ~$1.60 calls in one session spend ~$3.20, not $4.80.
     home = setup("resumed", "resume")
-    fresh = [arg for arg in args if arg not in ("--resume", "a-session")]
+    fresh = args
     run(home, fresh).check_returncode()
     for _ in range(2):
         run(home, fresh[:-1] + ["--resume", "session-0", fresh[-1]]).check_returncode()
+    assert "--resume=session-0" in calls(home)[1]
     with database(home) as db:
         assert db.execute("SELECT actual FROM invocations").fetchall() == [(1_600_800,)] * 3
         assert not db.execute("SELECT * FROM breakers").fetchall()
     # Spend from a session the ledger never saw is unknown, so it is booked in full.
     home = setup("resumed unknown", "resume")
     (home / "sessions.json").write_text(json.dumps({"a-session": 1.6008}))
-    quota(run(home))
+    quota(run(home, args + ["--resume", "a-session"]))
     with database(home) as db:
         assert db.execute("SELECT actual FROM invocations").fetchall() == [(3_201_600,)]
         assert db.execute("SELECT cycle FROM breakers").fetchall() == [("2026-12",)]
+    resume = args + ["--resume", "session-0"]
+    for case in ("resume-regression", "resume-mismatch"):
+        home = setup(case, "resume")
+        run(home).check_returncode()
+        (home / "case").write_text(case)
+        quota(run(home, resume))
+        with database(home) as db:
+            assert db.execute("SELECT actual FROM invocations").fetchall() == [(1_600_800,), (None,)]
+            assert not db.execute("SELECT * FROM sessions").fetchall()
+            assert db.execute("SELECT cycle FROM breakers").fetchall() == [("2026-12",)]
     print("ok - resumed sessions book each call's increment once; unknown prior spend is booked in full")
+
+
+def simultaneous_resume():
+    home = setup("concurrent resume", "resume")
+    run(home).check_returncode()
+    (home / "case").write_text("hold-resume")
+    resume = args + ["--resume", "session-0"]
+    with subprocess.Popen(tool + resume, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True, env=env(home)) as child:
+        child.stdin.write("test prompt")
+        child.stdin.close()
+        child.stdin = None
+        try:
+            deadline = time.monotonic() + 10
+            while len(calls(home)) < 2 and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert len(calls(home)) == 2 and child.poll() is None
+            result = run(home, resume)
+            quota(result)
+            assert "another resume is active" in result.stderr and len(calls(home)) == 2
+        finally:
+            (home / "release").touch()
+            output, error = child.communicate(timeout=20)
+        assert child.returncode == 0, (output, error)
+    with database(home) as db:
+        assert db.execute("SELECT actual FROM invocations").fetchall() == [(1_600_800,), (1_600_800,)]
+    print("ok - simultaneous resumes cannot reuse a baseline")
+
+
+def unsafe_accounting():
+    home = setup("verified balance")
+    attest(home, promotional_remaining_usd=3)
+    run(home).check_returncode()
+    assert "verified promotional balance" in run(home).stderr
+    assert len(calls(home)) == 1
+    for case in ("duplicate-result", "zero-error", "bad-cost"):
+        home = setup(case, case)
+        quota(run(home))
+        (home / "case").write_text("success")
+        quota(run(home))
+        assert len(calls(home)) == 1
+        with database(home) as db:
+            assert db.execute("SELECT actual FROM invocations").fetchall() == [(None,)]
+            assert db.execute("SELECT cycle FROM breakers").fetchall() == [("2026-12",)]
+    home = setup("clock rollback")
+    later = "2026-12-18T00:00:00+08:00"
+    run(home, now=later).check_returncode()
+    result = run(home)
+    quota(result)
+    assert "clock is behind" in result.stderr and len(calls(home)) == 1
+    print("ok - low promotional balance, ambiguous results and a backward clock fail closed")
 
 
 def reap(home):
@@ -356,15 +445,54 @@ def ledger_and_verification_failures():
                 db.execute("PRAGMA user_version = 42")
         quota(run(home))
         assert not calls(home)
-        if case != "missing":
-            quota(run(home, ["init-ledger"]))
+        quota(run(home, ["init-ledger"]))
     home = setup("unverified")
     for invalid in ({"purchased_usd": 1}, {"auto_reload": True}, {"invoiced": True},
-                    {"workspace": "default"}, {"valid_until": initial}):
+                    {"workspace": "default"}, {"valid_until": initial},
+                    {"managed_settings_verified": False}, {"fixer_exhaustion_verified": False},
+                    {"promotional_remaining_usd": "97.29"},
+                    {"promotional_remaining_usd": 2.9999999}):
         attest(home, **invalid)
         quota(run(home))
+    attest(home)
+    attestation = root(home) / "credit-only.json"
+    attestation.write_text('{"auto_reload": true,' + attestation.read_text()[1:])
+    quota(run(home))
     assert not calls(home)
     print("ok - corrupt, missing and incompatible ledgers and unverified credit stop before Claude")
+
+
+def credentials():
+    for kind in ("key mode", "directory mode", "key symlink", "key hardlink", "key empty",
+                 "profile mode", "profile OAuth"):
+        home = setup(kind)
+        key = home / ".config/no-mistakes/claude-api-key"
+        profile = root(home) / "profile"
+        profile.mkdir(mode=0o700)
+        if kind == "key mode":
+            key.chmod(0o640)
+        elif kind == "directory mode":
+            key.parent.chmod(0o750)
+        elif kind == "key symlink":
+            original = key.rename(key.with_suffix(".original"))
+            key.symlink_to(original)
+        elif kind == "key hardlink":
+            os.link(key, key.with_suffix(".copy"))
+        elif kind == "key empty":
+            key.write_text("")
+        elif kind == "profile mode":
+            profile.chmod(0o755)
+        else:
+            (profile / ".credentials.json").write_text('{"accessToken":"fake-secret"}')
+        quota(run(home))
+        assert not calls(home)
+    if os.getuid() == 0:
+        for target in (".config/no-mistakes", ".config/no-mistakes/claude-api-key"):
+            home = setup(target.replace("/", "-") + " owner")
+            os.chown(home / target, 65534, -1)
+            quota(run(home))
+            assert not calls(home)
+    print("ok - insecure key and profile metadata or an OAuth profile refuse before Claude")
 
 
 def config_and_rollback():
@@ -434,7 +562,12 @@ agent_config:
     shutil.copyfile(backup, restore)
     restore.replace(config)
     assert config.read_bytes() == original.encode()
-    print("ok - generated reviewer, fallback and fixer config, byte-exact reversal")
+    home = setup("pending pinned fixer")
+    attest(home, fixer_exhaustion_verified=False)
+    result = run(home)
+    quota(result)
+    assert "fixer exhaustion configuration" in result.stderr and not calls(home)
+    print("ok - generated routing keeps the pinned fixer, pending activation refuses, and rollback is byte-exact")
 
 
 passthrough_and_ledger()
@@ -444,8 +577,11 @@ concurrent("atomic cap", 87_297_270, 1)
 print("ok - three flock slots and atomic hard-cap reservations under concurrency")
 exhausted_and_partial()
 resumed_sessions()
+simultaneous_resume()
+unsafe_accounting()
 inherited_pipes()
 released_slots()
 spawn_failure()
 ledger_and_verification_failures()
+credentials()
 config_and_rollback()

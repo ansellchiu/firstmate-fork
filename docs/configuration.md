@@ -1560,35 +1560,52 @@ Portable shard evidence and coverage rules are in [fm-test-portable-shards.md](f
 
 `bin/claude-api-lane` is an opt-in executable override for Claude print steps in no-mistakes v1.106.1.
 It uses Claude Code `--bare` and an isolated profile and settings file with an `apiKeyHelper` for the existing `~/.config/no-mistakes/claude-api-key`.
-Keep the key in its existing private directory, with directory mode `0700` and file mode `0600`.
+Keep the key in its existing owner-only directory, with directory mode `0700` and a nonempty, single-link key file with mode `0600`.
 Keep the wrapper and the real `~/.local/bin/claude` at distinct paths.
-Claude Code managed settings can still apply, so verify that they cannot change the helper, provider or endpoint before enabling the wrapper. [Claude Code settings precedence](https://code.claude.com/docs/en/settings#settings-precedence)
+The child opens the helper through a temporary `0600` settings file in a private directory and receives an allowlisted environment that excludes inherited API credentials, OAuth tokens, provider flags and proxy or CA overrides.
+The wrapper refuses a lane profile containing a Claude OAuth credential file and invokes Claude Code in bare mode.
+Before enabling the wrapper, verify that effective managed settings preserve the helper as the sole authentication source and the approved Anthropic transport, including any host or network-level overrides. [Claude Code settings precedence](https://code.claude.com/docs/en/settings#settings-precedence)
+Tools running as the same Unix user can read the key file, so activation requires trusted repositories and tools or a separately validated OS boundary for key access.
 
 The ledger admits up to three simultaneous calls and books a maximum of $3 per call, including every resume.
 It warns when spend plus reservations reaches $80 and refuses reservations that would exceed $95 in the cycle that starts on the 10th at 11:26 Singapore time.
 The wrapper writes the warning to stderr and records the cycle in the ledger's `soft_warnings` table so the warning stays available when no-mistakes suppresses stderr on success.
 The December 2026 cycle includes $2.70273 of pre-lane spend.
-Keep `~/.local/state/claude-api-lane/ledger.sqlite` across upgrades and rollbacks, and recover a missing or invalid ledger from verified records before resuming the lane.
-A failed invocation with unknown spend retains its reservation, and an invocation that spans a cycle boundary counts against both cycles.
-Claude Code reports a resumed session's cumulative cost, so the ledger records each session's last reported cost (the session ID and amount only) and books only the increment of each resume.
-A resume of a session the ledger has not recorded is booked at the full reported cost, because its earlier spend is unknown.
-The $95 limit is a hard admission limit on local reservations.
-Claude Code's budget is an estimate and provider charges can overrun one invocation, so the wrapper records an observed overrun and stops admitting Claude calls for the affected cycle.
+Keep `ledger.sqlite` and `ledger.initialized` in the lane state directory across upgrades and rollbacks, and recover a missing or invalid ledger from verified records before resuming the lane.
+The initialization marker prevents a repeat initializer from resetting spend after loss of the database alone.
+Loss or restoration of the whole state directory requires independent reconciliation before any further admissions.
+A failed invocation with unknown spend retains its reservation across cycles and opens the affected cycle breaker when the wrapper observes the failure.
+A call that crosses a cycle boundary counts against every cycle it spans.
+Claude Code reports cumulative resume cost, so the wrapper serializes resumes of the same session and consumes the recorded baseline before launching.
+The ledger stores a hashed session ID and amount for a completed invocation whose cost stayed within its reservation.
+The wrapper subtracts the baseline only for a successful, matching-session result whose cumulative cost increased.
+Without a baseline, including when first resuming a session recorded by the older wrapper, it books the full reported cost.
+An ambiguous result holds the reservation, and an observed overrun is booked in full and opens the affected cycle breaker.
+The local admission checks apply both the $95 cycle limit and the verified promotional balance to spend and outstanding reservations.
+The promotional balance check conservatively counts overlapping spend that the Console snapshot may already reflect.
+Claude Code's budget and reported costs are estimates.
+An exact $95 provider-charge ceiling remains unproven until provider-side evidence establishes an enforceable promotional-only limit aligned to the credit cycle and a bound on already in-flight charges.
 
 Before enabling a cycle, verify in the Anthropic Console that the linked `fleet-credits` workspace uses its scoped key, the promotional grant and expiry match the cycle, purchased balance is $0, auto-reload is off, the organization is outside invoiced billing, and the workspace has its approved spend cap.
 Check for spend outside the wrapper and reconcile it before enabling the lane.
 If any condition is unverified or changes, keep the lane disabled and remove its verification file before admitting more work.
 Purchased or invoiced billing can continue after promotional credits run out, so this Console check is part of the activation gate. [Anthropic API credit billing](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)
 
-Keep activation pending while the required non-Claude fallback for a quota-exhausted after-round fixer is unresolved.
-No-mistakes v1.106.1 accepts fallback only on reviewer roles, so the patch retains the pinned Claude fixer from round three and that fixer stops on quota refusal.
-The early fixer continues to use the existing DeepSeek Pi profile, and both reviewer roles use Opus 5.5 high with Qwen4 Max high as quota fallback.
-Reviewers and fixers keep separate role and session handling, with the existing Claude fixer takeover in round three.
+The candidate patch preserves the existing DeepSeek 1214 Pi fixer for early rounds and the pinned Claude fixer from round three.
+Both reviewer roles use Opus 5.5 high with Qwen4 Max high as quota fallback.
+A quota refusal exits the bare Claude wrapper so no-mistakes can advance to the configured non-Claude reviewer fallback.
+No-mistakes v1.106.1 accepts fallback on reviewer roles and rejects it on fixer roles, so the pinned late fixer stops when Claude refuses for quota.
+Leave the candidate staged and keep `fixer_exhaustion_verified` false until one of these routes is approved and verified against the effective candidate configuration.
+
+- With an upstream version that supports `fixer_after_round` quota fallback, verify offline that a quota refusal reaches the independently configured non-Claude fixer from round three, with separate role and session handling.
+- With an explicit routing decision to keep DeepSeek 1214 for every fixer round, remove the `fixer_after_round` overlay from the candidate, verify that the effective `fixer` still resolves to DeepSeek 1214 in the installed no-mistakes version, and test an early and a late fix offline.
 
 When activation is approved and the no-mistakes queue has drained, install the reviewed wrapper using Python 3.9 or newer with SQLite 3.37 or newer, using the paths and interpreter available to the daemon.
 Initialize the ledger once and keep it for future cycles.
 Use `claude-api-lane cycle` to get the cycle identifier and create `~/.local/state/claude-api-lane/credit-only.json` with mode `0600`.
-Record the current Console facts in the following JSON fields, with ISO 8601 offsets on both timestamps and `valid_until` no later than the verified promotional expiry.
+Record the current Console facts and the two separate verification results in the following JSON fields, with ISO 8601 offsets on both timestamps and `valid_until` no later than the verified promotional expiry.
+The wrapper requires both verification flags to be true before launching Claude.
+The flags record operator evidence about managed settings and the effective fixer configuration.
 
 ```json
 {
@@ -1598,6 +1615,8 @@ Record the current Console facts in the following JSON fields, with ISO 8601 off
   "purchased_usd": 0,
   "auto_reload": false,
   "invoiced": false,
+  "managed_settings_verified": false,
+  "fixer_exhaustion_verified": false,
   "promotional_remaining_usd": 97.29,
   "verified_at": "2026-12-17T12:00:00+08:00",
   "valid_until": "2027-01-10T11:26:00+08:00"
@@ -1606,7 +1625,8 @@ Record the current Console facts in the following JSON fields, with ISO 8601 off
 
 From the reviewed checkout, make the candidate beside the live config so activation is an atomic rename.
 The patch expects the approved baseline without existing Claude argument overrides or an `agent_path_override` map, so review those conditions and stop on drift.
-Inspect the candidate diff before replacing the live config, verify the next-run read without restarting the daemon, and start with one coordinated run.
+Inspect the candidate diff and finish the activation checks before replacing the live config.
+Once approved, confirm the baseline has stayed put, rename the reviewed candidate over the live config, verify that the next run reads it without restarting the daemon, and start with one coordinated run.
 
 ```sh
 umask 077
@@ -1619,8 +1639,6 @@ cp "$config" "$backup"
 sed "s|@CLAUDE_API_LANE@|$HOME/.local/bin/claude-api-lane|" bin/claude-api-lane-config.patch |
   patch -f --fuzz=0 -o "$candidate" "$backup"
 diff -u "$backup" "$candidate"
-# After review and approval, make sure the baseline has stayed put.
-cmp -s "$config" "$backup" && mv "$candidate" "$config"
 ```
 
 For rollback, first pause dispatch and wait for existing runs to drain, then stage a byte-exact copy of the retained backup beside the config and rename it over the live path.
