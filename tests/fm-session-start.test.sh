@@ -207,8 +207,12 @@ case "${1:-}" in
         printf '%s\n' '  compact-startup,in_flight,ship,firstmate,Compact startup digest,none,captain,captain choice pending'
         ;;
       *'--state held'*)
-        task_header 1
-        printf '  held-queued,queued,ship,firstmate,Held queued work,none,captain,%s\n' "$(held_reason)"
+        if [ -n "${FM_FAKE_TASKS_AXI_HELD_FILE:-}" ]; then
+          cat "$FM_FAKE_TASKS_AXI_HELD_FILE"
+        else
+          task_header 1
+          printf '  held-queued,queued,ship,firstmate,Held queued work,none,captain,%s\n' "$(held_reason)"
+        fi
         ;;
       *'--state queued'*'--blocked'*)
         task_header 1
@@ -3033,6 +3037,87 @@ EOF
 
 # --- context re-emit (--reemit) ----------------------------------------------
 
+test_compact_reemit_keeps_pins_decisions_and_bounded_held_rows() {
+  local rec root home fakebin out decision status clear normal held_file backend i
+  rec=$(new_world compact-reemit-summary)
+  IFS='|' read -r root home fakebin <<EOF
+$rec
+EOF
+  make_fake_toolchain "$fakebin"
+  make_fake_tasks_axi_compact "$fakebin"
+  make_fake_ps_claude "$fakebin"
+  printf '# Identity\nPINNED-IDENTITY\n\n# Communication preferences\nPINNED-PREFERENCE\n\n# Memory\nBULK-CAPTAIN\n' > "$home/data/captain.md"
+  printf 'BULK-SECOND-MATES\n' > "$home/data/secondmates.md"
+  printf 'BULK-PROJECTS\n' > "$home/data/projects.md"
+  write_long_body_backlog "$home/data/backlog.md"
+  held_file="$home/held.toon"
+  cat > "$held_file" <<'EOF'
+count: 7
+tasks[7]{id,state,kind,repo,title,created,hold_kind,hold_reason}:
+  compact-startup,in_flight,ship,firstmate,Compact startup digest,2026-07-15,captain,captain choice pending
+  held-queued,queued,ship,firstmate,Held queued work,"-",captain,captain choice pending
+EOF
+  # Feed the most recent rows first so a simple head cannot pass this test.
+  for i in 5 4 3 2 1; do
+    printf -- '- [ ] queued-hold-%s - Queued held work (since 2026-07-2%s) (hold: choice pending) (hold-kind: captain)\n' "$i" "$i" >> "$home/queued-holds"
+    printf '  queued-hold-%s,queued,ship,firstmate,Queued held work,2026-07-2%s,captain,choice pending\n' "$i" "$i" >> "$held_file"
+  done
+  awk -v rows="$home/queued-holds" '/^## Queued$/ { print; while (getline row < rows) print row; next } {print}' \
+    "$home/data/backlog.md" > "$home/backlog-with-holds"
+  mv "$home/backlog-with-holds" "$home/data/backlog.md"
+  status=$(printf '%145s' '' | tr ' ' x)
+  printf 'needs-decision [at=1700000000] [key=choose-route]: %s FULL-DECISION-TAIL\n' "$status" > "$home/state/open-choice.status"
+
+  cat > "$home/held-full.toon" <<'EOF'
+count: 3
+tasks[3]{id,state,kind,repo,title,blocked_by,hold_kind,hold_reason}:
+  compact-startup,in_flight,ship,firstmate,Compact startup digest,none,captain,captain choice pending
+  blocked-followup,queued,scout,firstmate,Follow compact startup,compact-startup,captain,choice pending
+  held-queued,queued,ship,firstmate,Held queued work,none,captain,captain choice pending
+EOF
+  normal=$(FM_FAKE_TASKS_AXI_HELD_FILE="$home/held-full.toon" run_named_harness_session_start claude "$home" "$root" "$fakebin:$BASE_PATH" --source startup)
+  assert_contains "$normal" "BULK-CAPTAIN" "full startup lost its context body"
+  assert_contains "$normal" "FULL-DECISION-TAIL" "full startup shortened its decision"
+  assert_contains "$normal" "2 held row(s) already shown in flight or blocked" "full startup did not account for overlapping held rows"
+  assert_contains "$normal" "  held-queued,queued,ship" "full startup dropped a held-only row"
+  [ "$(printf '%s\n' "$normal" | awk '/^  compact-startup,in_flight,/ {count++} END {print count+0}')" -eq 1 ] \
+    || fail "full startup did not show the in-flight held row exactly once"
+  clear=$(run_named_harness_session_start claude "$home" "$root" "$fakebin:$BASE_PATH" --reemit --source clear)
+  assert_contains "$clear" "FULL-DECISION-TAIL" "clear re-emit unexpectedly shortened its decision"
+  assert_not_contains "$clear" "Held backlog rows:" "clear re-emit unexpectedly added a held summary"
+
+  for backend in tasks-axi manual; do
+    printf '%s\n' "$backend" > "$home/config/backlog-backend"
+    append_wake "$home/state" signal wake-choice "done: still queued through compaction" || fail "seed wake failed"
+    out=$(FM_FAKE_TASKS_AXI_HELD_FILE="$held_file" run_named_harness_session_start claude "$home" "$root" "$fakebin:$BASE_PATH" --reemit --source compact)
+    assert_contains "$out" "READ-ONCE CONTRACT" "compact re-emit omitted the read-once contract"
+    assert_contains "$out" "Follow pointers only as needed" "compact re-emit lost targeted-read guidance"
+    assert_contains "$out" "PINNED-IDENTITY" "compact re-emit lost pinned identity"
+    assert_contains "$out" "PINNED-PREFERENCE" "compact re-emit lost pinned communication preferences"
+    for i in captain secondmates projects; do
+      assert_contains "$out" "data/$i.md: read $home/data/$i.md" "compact re-emit lost the $i pointer"
+    done
+    for i in BULK-CAPTAIN BULK-SECOND-MATES BULK-PROJECTS OVERSIZED-BODY-LINE; do
+      assert_not_contains "$out" "$i" "compact re-emit included bulky body text"
+    done
+    assert_contains "$out" "LOCK" "compact re-emit lost the lock result"
+    assert_contains "$out" "still queued through compaction" "compact re-emit lost a durable wake"
+    assert_contains "$out" "WAKE_ACK_REQUIRED:" "compact re-emit lost wake acknowledgement guidance"
+    decision=$(printf '%s\n' "$out" | awk '/^open-choice \[key=choose-route\] needs-decision:/ { print }')
+    assert_contains "$decision" " [truncated]" "compact decision lost its ID, key, verb, or truncation marker"
+    [ "${#decision}" -eq 100 ] || fail "expected one capped decision line: $decision"
+    assert_contains "$out" "read state/<task>.status for the full text" "compact decision lost its full-text lookup"
+    assert_contains "$out" "Held backlog rows: shown 5 of 7" "$backend didn't account for all held rows"
+    [ "$(printf '%s\n' "$out" | awk '/^  (compact-startup \(|- \[ \] compact-startup -)/ {count++} END {print count+0}')" -eq 1 ] \
+      || fail "$backend did not show the in-flight held row exactly once"
+    assert_contains "$out" "queued-hold-4" "$backend dropped a held row within the oldest five"
+    assert_not_contains "$out" "queued-hold-5" "$backend showed a newer held row beyond the cap"
+    assert_not_contains "$out" "held-queued" "$backend listed an undated row ahead of dated rows"
+    assert_contains "$out" "For the remaining held rows:" "$backend omitted the lookup for overflow"
+  done
+  pass "compact re-emit keeps safety and pinned context while bounding held rows and decision summaries"
+}
+
 test_reemit_fits_the_hook_output_cap_and_points_to_bulky_sections() {
   local rec root home fakebin reemit normal head2k label i id pkg body pointer printed
   rec=$(new_world reemit-cap)
@@ -3972,6 +4057,7 @@ test_backlog_compact_tasks_axi_omits_bodies_and_keeps_metadata
 test_backlog_queued_bound_discloses_its_remainder
 test_backlog_compact_manual_backend_skips_indented_bodies
 test_backlog_compact_tasks_axi_unavailable_uses_manual_fallback
+test_compact_reemit_keeps_pins_decisions_and_bounded_held_rows
 test_fleet_digest_empty_fleet
 test_next_step_sources_x_mode_cadence
 test_next_step_afk_delegates_to_daemon
