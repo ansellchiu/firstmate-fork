@@ -38,12 +38,36 @@ if case.startswith("descendant"):
 if case in ("credit", "descendant-credit"):
     print("Your credit balance is too low", file=sys.stderr)
     sys.exit(1)
+if case == "credit-stream":
+    # Claude Code 2.1.347's rendering of an Anthropic HTTP 400 credit refusal.
+    print(json.dumps({"type": "system", "subtype": "init"}))
+    print(json.dumps({
+        "type": "assistant", "error": "billing_error", "is_api_error_message": True,
+        "api_error_status": 400,
+        "message": {"role": "assistant", "content": [{"type": "text", "text": "Credit balance is too low"}]},
+    }))
+    print(json.dumps({
+        "type": "result", "subtype": "success", "is_error": True, "result": "Credit balance is too low",
+        "total_cost_usd": 0, "terminal_reason": "api_error", "api_error_status": 400,
+    }))
+    sys.exit(1)
 if case == "workspace":
     print(json.dumps({
         "type": "result", "is_error": True, "subtype": "error_during_execution",
         "errors": ["You have reached your specified workspace API usage limits"],
         "total_cost_usd": 0.125,
     }))
+    sys.exit(0)
+if case == "resume":
+    # Claude Code 2.1.347 reports the cumulative session cost on --resume.
+    state = home / "sessions.json"
+    sessions = json.loads(state.read_text()) if state.exists() else {}
+    resumed = [arg.split("=", 1)[1] for arg in args if arg.startswith("--resume=")]
+    session = resumed[0] if resumed else f"session-{len(sessions)}"
+    sessions[session] = round(sessions.get(session, 0) + 1.6008, 4)
+    state.write_text(json.dumps(sessions))
+    print(json.dumps({"type": "result", "subtype": "success", "result": "diff-marker",
+                      "session_id": session, "total_cost_usd": sessions[session]}))
     sys.exit(0)
 if case in ("truncated", "descendant-truncated"):
     sys.exit(1)

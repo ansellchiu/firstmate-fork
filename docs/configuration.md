@@ -1570,6 +1570,8 @@ The wrapper writes the warning to stderr and records the cycle in the ledger's `
 The December 2026 cycle includes $2.70273 of pre-lane spend.
 Keep `~/.local/state/claude-api-lane/ledger.sqlite` across upgrades and rollbacks, and recover a missing or invalid ledger from verified records before resuming the lane.
 A failed invocation with unknown spend retains its reservation, and an invocation that spans a cycle boundary counts against both cycles.
+Claude Code reports a resumed session's cumulative cost, so the ledger records each session's last reported cost (the session ID and amount only) and books only the increment of each resume.
+A resume of a session the ledger has not recorded is booked at the full reported cost, because its earlier spend is unknown.
 The $95 limit is a hard admission limit on local reservations.
 Claude Code's budget is an estimate and provider charges can overrun one invocation, so the wrapper records an observed overrun and stops admitting Claude calls for the affected cycle.
 

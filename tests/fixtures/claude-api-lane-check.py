@@ -195,7 +195,7 @@ def concurrent(name, previous, admitted):
 
 
 def exhausted_and_partial():
-    for case in ("credit", "workspace"):
+    for case in ("credit", "credit-stream", "workspace"):
         home = setup(case, case)
         quota(run(home))
         (home / "case").write_text("success")
@@ -224,6 +224,27 @@ def exhausted_and_partial():
     with database(home) as db:
         assert db.execute("SELECT actual FROM invocations").fetchone() == (3_010_000,)
     print("ok - credit and workspace exhaustion trip the breaker, unknown charges hold reservations")
+
+
+def resumed_sessions():
+    # Claude reports cumulative session cost on --resume, so each call must be
+    # booked once: two ~$1.60 calls in one session spend ~$3.20, not $4.80.
+    home = setup("resumed", "resume")
+    fresh = [arg for arg in args if arg not in ("--resume", "a-session")]
+    run(home, fresh).check_returncode()
+    for _ in range(2):
+        run(home, fresh[:-1] + ["--resume", "session-0", fresh[-1]]).check_returncode()
+    with database(home) as db:
+        assert db.execute("SELECT actual FROM invocations").fetchall() == [(1_600_800,)] * 3
+        assert not db.execute("SELECT * FROM breakers").fetchall()
+    # Spend from a session the ledger never saw is unknown, so it is booked in full.
+    home = setup("resumed unknown", "resume")
+    (home / "sessions.json").write_text(json.dumps({"a-session": 1.6008}))
+    quota(run(home))
+    with database(home) as db:
+        assert db.execute("SELECT actual FROM invocations").fetchall() == [(3_201_600,)]
+        assert db.execute("SELECT cycle FROM breakers").fetchall() == [("2026-12",)]
+    print("ok - resumed sessions book each call's increment once; unknown prior spend is booked in full")
 
 
 def reap(home):
@@ -422,6 +443,7 @@ concurrent("slots", 0, 3)
 concurrent("atomic cap", 87_297_270, 1)
 print("ok - three flock slots and atomic hard-cap reservations under concurrency")
 exhausted_and_partial()
+resumed_sessions()
 inherited_pipes()
 released_slots()
 spawn_failure()

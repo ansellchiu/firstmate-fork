@@ -27,7 +27,7 @@ FIRST_CYCLE, FIRST_SPEND = "2026-12", 2_702_730
 SGT = timezone(timedelta(hours=8))
 APPLICATION_ID = 0x43414C31
 QUOTA_ERRORS = (
-    b"your credit balance is too low",
+    b"credit balance is too low",
     b"credit balance too low",
     b"specified workspace api usage limits",
     b"specified api usage limits",
@@ -44,8 +44,12 @@ CREATE TABLE invocations (
 ) STRICT;
 CREATE TABLE breakers (cycle TEXT PRIMARY KEY) STRICT;
 CREATE TABLE soft_warnings (cycle TEXT PRIMARY KEY) STRICT;
+CREATE TABLE sessions (
+    id TEXT PRIMARY KEY,
+    reported INTEGER NOT NULL CHECK (reported >= 0)
+) STRICT;
 PRAGMA application_id = {APPLICATION_ID};
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 """
 
 
@@ -110,7 +114,7 @@ def ledger(path):
     with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True, timeout=5)) as db:
         if (
             db.execute("PRAGMA application_id").fetchone() != (APPLICATION_ID,)
-            or db.execute("PRAGMA user_version").fetchone() != (1,)
+            or db.execute("PRAGMA user_version").fetchone() != (2,)
             or db.execute("PRAGMA quick_check").fetchall() != [("ok",)]
         ):
             raise LaneUnavailable("ledger integrity or schema verification failed")
@@ -153,12 +157,25 @@ def reserve(path, now, amount):
     raise LaneUnavailable("cycle hard cap leaves insufficient room for the reservation")
 
 
-def reconcile(path, invocation, start, finish, amount, actual, exhausted):
+def reconcile(path, invocation, start, finish, amount, reported, exhausted, resumed=None, session=None):
     cycle = cycle_at(finish)
+    actual = reported
     with ledger(path) as db:
         if cycle < cycle_at(start):
             raise LaneUnavailable("clock moved behind the reservation")
-        if actual is not None:
+        if reported is not None:
+            # Claude reports a resumed session's cumulative cost. Book only the
+            # increment over the last cost recorded for that session; prior
+            # spend the ledger never saw is unknown and stays booked in full.
+            prior = resumed and db.execute("SELECT reported FROM sessions WHERE id = ?", (resumed,)).fetchone()
+            if prior and reported >= prior[0]:
+                actual = reported - prior[0]
+            if session:
+                db.execute(
+                    """INSERT INTO sessions VALUES (?, ?)
+                       ON CONFLICT(id) DO UPDATE SET reported = max(reported, excluded.reported)""",
+                    (session, reported),
+                )
             updated = db.execute(
                 "UPDATE invocations SET actual = ?, closed_cycle = ? WHERE id = ? AND actual IS NULL",
                 (actual, cycle, invocation),
@@ -170,6 +187,7 @@ def reconcile(path, invocation, start, finish, amount, actual, exhausted):
                 "INSERT OR IGNORE INTO breakers VALUES (?)",
                 ((key,) for key in {cycle_at(start), cycle}),
             )
+    return actual
 
 
 @contextmanager
@@ -218,7 +236,7 @@ def arguments(argv):
         value = getattr(parsed, name)
         if value is not None:
             forwarded.append(f"--{name.replace('_', '-')}={value}")
-    return forwarded, requested
+    return forwarded, requested, parsed.resume
 
 
 def is_quota_error(message):
@@ -226,10 +244,10 @@ def is_quota_error(message):
 
 
 def collect(child):
-    exhausted, final, actual, stderr_exhausted = False, None, None, False
+    exhausted, final, actual, session, stderr_exhausted = False, None, None, None, False
 
     def consume_stdout(line):
-        nonlocal exhausted, final, actual
+        nonlocal exhausted, final, actual, session
         try:
             event = json.loads(line, parse_float=Decimal)
         except (ValueError, UnicodeError):
@@ -241,6 +259,7 @@ def collect(child):
             # The adapter can accept a success event even on non-zero exit.
             # Release it only after reconciliation succeeds.
             final, actual = line, None
+            session = event.get("session_id") if isinstance(event.get("session_id"), str) else None
             if event.get("is_error") or event.get("subtype") != "success":
                 exhausted |= is_quota_error(line)
             value = event.get("total_cost_usd")
@@ -251,7 +270,8 @@ def collect(child):
                     pass
         else:
             if event.get("type") == "error" or (event.get("type") == "assistant" and event.get("error")):
-                exhausted |= is_quota_error(line)
+                # Claude Code reports an API credit refusal as a billing_error.
+                exhausted |= event.get("error") == "billing_error" or is_quota_error(line)
             sys.stdout.buffer.write(line)
             sys.stdout.buffer.flush()
 
@@ -306,11 +326,11 @@ def collect(child):
     finally:
         selector.close()
     status = child.wait()
-    return status, final, actual, exhausted or stderr_exhausted
+    return status, final, actual, session, exhausted or stderr_exhausted
 
 
 def run(home, root, argv):
-    forwarded, amount = arguments(argv)
+    forwarded, amount, resumed = arguments(argv)
     private(root, directory=True)
     key = home / ".config/no-mistakes/claude-api-key"
     private(key.parent, directory=True)
@@ -345,14 +365,15 @@ def run(home, root, argv):
             reconcile(ledger_path, invocation, started, datetime.now(timezone.utc), amount, 0, False)
             raise
         try:
-            status, final, actual, exhausted = collect(child)
+            status, final, reported, session, exhausted = collect(child)
         finally:
             if child.poll() is None:
                 child.kill()
                 child.wait()
             child.stdout.close()
             child.stderr.close()
-        reconcile(ledger_path, invocation, started, datetime.now(timezone.utc), amount, actual, exhausted)
+        actual = reconcile(ledger_path, invocation, started, datetime.now(timezone.utc), amount, reported,
+                           exhausted, resumed, session)
         if exhausted:
             raise LaneUnavailable("API credits or workspace limit exhausted")
         if actual is None or actual > amount:
