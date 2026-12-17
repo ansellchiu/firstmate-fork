@@ -2668,7 +2668,7 @@ if [ "$RELAUNCH" -eq 1 ]; then
   # here as well would be a second path to the same outcome, so this refuses
   # and names the one that owns it.
   if [ "$RELAUNCH_REBIND" -eq 1 ] && [ "$KIND" = secondmate ]; then
-    echo "error: secondmate $ID's recorded endpoint is gone; its recovery is owned by the secondmate respawn path, not by relaunch (run bin/fm-spawn.sh $ID --secondmate, or let the session-start liveness sweep do it)" >&2
+    echo "error: secondmate $ID's recorded endpoint is gone; the watcher's liveness cycle handles automatic recovery. For manual recovery, run bin/fm-spawn.sh $ID --secondmate" >&2
     exit 1
   fi
   MODE=$(fm_meta_get "$RELAUNCH_META" mode)
