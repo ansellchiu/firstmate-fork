@@ -1,0 +1,33 @@
+
+=== S4 credit exhaustion -> quota diagnostic, breaker opens, next call refused without launch
+init-ledger exit=0
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=1 stdout=
+stderr=claude-api-lane: insufficient quota (API credits or workspace limit exhausted)
+fake-claude launches so far: 1
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=1 stdout=
+stderr=claude-api-lane: insufficient quota (credit cycle circuit breaker is open)
+fake-claude launches so far: 1
+breakers: 2026-12
+init-ledger exit=0
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=1 stdout={"type": "system", "subtype": "init"}
+{"type": "assistant", "error": "billing_error", "is_api_error_message": true, "api_error_status": 400, "message": {"role": "assistant", "content": [{"type": "text", "text": "Credit balance is too low"}]}}
+stderr=claude-api-lane: insufficient quota (API credits or workspace limit exhausted)
+fake-claude launches so far: 1
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=1 stdout=
+stderr=claude-api-lane: insufficient quota (credit cycle circuit breaker is open)
+fake-claude launches so far: 1
+breakers: 2026-12
+init-ledger exit=0
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=1 stdout=
+stderr=claude-api-lane: insufficient quota (API credits or workspace limit exhausted)
+fake-claude launches so far: 1
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=1 stdout=
+stderr=claude-api-lane: insufficient quota (credit cycle circuit breaker is open)
+fake-claude launches so far: 1
+breakers: 2026-12

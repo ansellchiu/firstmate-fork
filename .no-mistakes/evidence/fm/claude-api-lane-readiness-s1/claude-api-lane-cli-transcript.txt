@@ -1,0 +1,87 @@
+=== S1 fixer exhaustion unverified -> refused before launch; verified -> runs
+init-ledger exit=0
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=1 stdout=
+stderr=claude-api-lane: insufficient quota (approved fixer exhaustion configuration has not been verified)
+fake-claude launches so far: 0
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=0 stdout={"type": "system", "subtype": "init"}
+{"type": "result", "subtype": "success", "result": "diff-marker", "total_cost_usd": 0.125}
+stderr=
+fake-claude launches so far: 1
+ledger invocations: 3000000|125000|2026-12
+
+=== S2 managed settings unverified -> refused
+init-ledger exit=0
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=1 stdout=
+stderr=claude-api-lane: insufficient quota (managed settings and Anthropic transport verification is required)
+fake-claude launches so far: 0
+
+=== S3 verified promotional balance $2.50 < $3 reservation -> refused; $3.10 -> one call then refused
+init-ledger exit=0
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=1 stdout=
+stderr=claude-api-lane: insufficient quota (verified promotional balance leaves insufficient room for the reservation)
+fake-claude launches so far: 0
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=0 stdout={"type": "system", "subtype": "init"}
+{"type": "result", "subtype": "success", "result": "diff-marker", "total_cost_usd": 0.125}
+stderr=
+fake-claude launches so far: 1
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=1 stdout=
+stderr=claude-api-lane: insufficient quota (verified promotional balance leaves insufficient room for the reservation)
+fake-claude launches so far: 1
+ledger invocations: 3000000|125000
+
+=== S4 credit exhaustion -> quota diagnostic, breaker opens, next call refused without launch
+init-ledger exit=0
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=0 stdout={"type": "system", "subtype": "init"}
+{"type": "result", "subtype": "success", "result": "diff-marker", "total_cost_usd": 0.125}
+stderr=
+fake-claude launches so far: 1
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=0 stdout={"type": "system", "subtype": "init"}
+{"type": "result", "subtype": "success", "result": "diff-marker", "total_cost_usd": 0.125}
+stderr=
+fake-claude launches so far: 2
+breakers: 
+
+=== S5 ledger lost after init -> re-init refused, run refused
+init-ledger exit=0
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=0 stdout={"type": "system", "subtype": "init"}
+{"type": "result", "subtype": "success", "result": "diff-marker", "total_cost_usd": 0.125}
+stderr=
+fake-claude launches so far: 1
+-rw-------@ 1 achiu  staff    0 Dec 17 20:17 ledger.initialized
+claude-api-lane: insufficient quota (ledger already initialized; recover it from verified records)
+re-init exit=1
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=1 stdout=
+stderr=claude-api-lane: insufficient quota (lane configuration, ledger or subprocess unavailable)
+fake-claude launches so far: 1
+
+=== S6 credential isolation: OAuth file in lane profile / hardlinked key / empty key -> refused before launch
+init-ledger exit=0
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=1 stdout=
+stderr=claude-api-lane: insufficient quota (isolated Claude profile contains OAuth credentials)
+fake-claude launches so far: 0
+init-ledger exit=0
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=1 stdout=
+stderr=claude-api-lane: insufficient quota (lane files must have exactly one link)
+fake-claude launches so far: 0
+init-ledger exit=0
+$ ANTHROPIC_API_KEY=fake-secret CLAUDE_CODE_OAUTH_TOKEN=fake-secret HTTPS_PROXY=http://invalid claude-api-lane -p --verbose --output-format stream-json 
+exit=1 stdout=
+stderr=claude-api-lane: insufficient quota (API helper key file is empty)
+fake-claude launches so far: 0
+
+=== S7 secrets never reach child env/argv/stdout/ledger (fake claude asserts env allowlist; grep artifacts)
+/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//cal-lab.T5cmwF/home-fixer/calls:0
+/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//cal-lab.T5cmwF/home-fixer/.local/state/claude-api-lane/ledger.sqlite:0
+no fake-secret in calls log or ledger
