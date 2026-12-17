@@ -238,6 +238,7 @@ HOUSEKEEPING_TICK_DEFAULT=15
 # alarm. The escape hatch makes a guard false-positive visible instead of silent.
 MAX_DEFER_SECS_DEFAULT=300
 WEDGE_ALARM_TIMEOUT_SECS_DEFAULT=10
+WEDGE_ALARM_HERDR_SOUND_INTERVAL_SECS=3600
 WEDGE_ALARM_LAST_EPOCH=0
 WEDGE_ALARM_NOTIFIER_PID=
 # Why the latest delivery attempt did not land; the wedge alarm reports it.
@@ -1181,7 +1182,7 @@ wedge_alarm_via_osascript() {  # <summary>
 # Post a herdr UI notification - herdr's own surface, separate from the pane and
 # its status-line. Best-effort: logs and returns 1 on failure.
 wedge_alarm_via_herdr() {  # <summary>
-  local summary=$1 rc
+  local summary=$1 rc stamp sound
   wedge_alarm_os_notifier_override herdr "$summary"
   rc=$?
   case "$rc" in
@@ -1190,8 +1191,17 @@ wedge_alarm_via_herdr() {  # <summary>
   esac
   command -v herdr >/dev/null 2>&1 || {
     log "wedge alarm: herdr not found; cannot post a herdr notification"; return 1; }
-  wedge_alarm_run_bounded herdr herdr notification show "firstmate: away-mode escalations WEDGED" \
-    --body "$summary" --sound request >/dev/null 2>&1 && return 0
+  # The attached viewer plays the sound, so this home asks it for at most one
+  # sound per interval; repeats in that interval still post the notification
+  # without a sound request.
+  stamp="$(_state_root)/.herdr-alarm-sound"
+  sound=request
+  [ "$(_file_age "$stamp")" -ge "$WEDGE_ALARM_HERDR_SOUND_INTERVAL_SECS" ] || sound=none
+  if wedge_alarm_run_bounded herdr herdr notification show "firstmate: away-mode escalations WEDGED" \
+    --body "$summary" --sound "$sound" >/dev/null 2>&1; then
+    [ "$sound" = none ] || touch "$stamp" 2>/dev/null || true
+    return 0
+  fi
   log "wedge alarm: herdr notification failed"
   return 1
 }

@@ -463,8 +463,8 @@ Placement is per backend:
 
 ### Liveness recovery
 
-Startup liveness recovery relaunches a dead or missing remote second mate through this same command.
-So recovery passes the same readiness gate rather than a weaker one.
+The session-start network stage only probes and reports a dead or missing remote second mate; it never relaunches one.
+Liveness recovery relaunches it through this same command, so recovery passes the same readiness gate rather than a weaker one.
 
 The watcher's liveness tick applies the identical rule during ordinary supervision through the shared `bin/fm-secondmate-liveness-lib.sh`:
 
