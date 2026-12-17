@@ -617,14 +617,14 @@ cmd_reconcile() {
     discard_scratch "$worktree" "$branch"
     assert_active_checkout "$before_head" || return 6
     # A merge git refused outright never started, so there is nothing for a
-    # captain to judge; only unmerged paths mean a real semantic conflict.
+    # reconciliation to judge; only unmerged paths mean a real semantic conflict.
     if [ -z "$conflicts" ]; then
       echo "reconcile: failed: the merge could not start: $(first_line "$merge_out" "git merge exited with status $merge_rc")"
       return 6
     fi
     echo "reconcile: conflict"
     printf '%s\n' "$conflicts" | sed 's|^|reconcile-conflict-path: |'
-    echo "reconcile-next: captain decision required, nothing was changed"
+    echo "reconcile-next: dispatch a bounded reconciliation worker for the listed paths, nothing was changed"
     return 4
   fi
 
