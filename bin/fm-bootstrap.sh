@@ -21,10 +21,10 @@
 #                 "BACKLOG_RECONCILE: code-root <file> is not this home's <file>; ...",
 #                 "TANGLE: <remediation>",
 #                 "VAULT: approval service degraded - key-injecting tool calls will refuse (open the menu-bar vault app)",
-#                 "SECONDMATE_SYNC: secondmate <id>: skipped: <reason>",
+#                 "SECONDMATE_SYNC: secondmate <id>: skipped: <reason>|deferred: <reason>|stopped: <reason>",
 #                 "NUDGE_SECONDMATES: secondmate <id>: send failed: <reason>",
 #                 "BOOTSTRAP_INFO: nudged fm-<id> with '<message>'",
-#                 "SECONDMATE_LIVENESS: secondmate <id>: skipped: <reason>|respawn failed after <cause>: <reason>",
+#                 "SECONDMATE_LIVENESS: secondmate <id>: skipped: <reason>|respawn failed after <cause>: <reason>|deferred: <reason>|stopped: <reason>",
 #                 "SECONDMATE_HANDOFF: secondmate <id>: pending delivery: <n> item(s)",
 #                 "FMX: X mode on ..." or "FMX: X mode off ...",
 #                 "TREEHOUSE_POOL_REPORT: <pool finding or scan summary>" (only when
@@ -284,7 +284,8 @@ bootstrap_network_stagger() {
 # half of the stage time left when this sweep starts so many clones cannot
 # starve the per-mate work: per-mate liveness, convergence, and handoff
 # delivery start only while their worst case still fits before that reserve,
-# and each bounded step is given no more than the room left. A step that does
+# and each admitted step runs under the room left, so one that overruns its
+# slot is stopped and reported rather than eating the reserve. A step that does
 # not fit is reported as deferred and reruns on the next stage; clone refresh
 # in turn is cut to the room left before the deadline. Kept out of the
 # environment so nothing this sweep spawns inherits the deadline.
@@ -299,6 +300,7 @@ fi
 BOOTSTRAP_NETWORK_RESERVE=
 BOOTSTRAP_NETWORK_ROOM=
 BOOTSTRAP_NETWORK_DEFERRED="deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it before the reserved project clone refresh; it reruns at the next startup stage"
+BOOTSTRAP_NETWORK_CUT="stopped: it outran the room the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves before the reserved project clone refresh; it reruns at the next startup stage"
 
 bootstrap_ssh_connect_timeout() {
   local timeout=${FM_SSH_CONNECT_TIMEOUT:-15}
@@ -327,6 +329,26 @@ bootstrap_network_slot() {  # <worst-case-seconds>
     || return 1
   bootstrap_network_stagger
   bootstrap_network_room
+}
+
+# Runs one admitted step (a shell function and its arguments). Inside the
+# deferred stage it runs in a child process group bounded by the room left
+# before the reserve, and returns 124 when that bound stops it; any state the
+# step must hand back to this shell travels through its exit status.
+bootstrap_network_bounded() {  # <function> [args...]
+  bootstrap_network_room
+  if [ -z "$BOOTSTRAP_NETWORK_ROOM" ]; then
+    "$@"
+    return
+  fi
+  [ "$BOOTSTRAP_NETWORK_ROOM" -ge 1 ] || return 124
+  fm_run_bash_timeout "$BOOTSTRAP_NETWORK_ROOM" "$@"
+}
+
+# Worst case of one remote liveness probe's own SSH round trips; also the least
+# room a relaunch through the remote launch gate is started with.
+bootstrap_remote_liveness_need() {
+  printf '%s' "$(( 3 * $(bootstrap_ssh_connect_timeout) + 1 ))"
 }
 
 fleet_sync_origin_backed_project_count() {
@@ -649,11 +671,14 @@ secondmate_sync() {
   # tracked-file sync and inheritance push are timed against that deadline;
   # lock acquisition, reply-source arming, and nudge delivery are not wrapped
   # by this budget. Inside the deferred network stage the budget is also capped
-  # at the room left before the reserved clone refresh. A step that hits it,
+  # at the room left before the reserved clone refresh, and the whole mate,
+  # those unbudgeted steps included, runs under bootstrap_network_bounded. A
+  # step that hits it,
   # or finds nothing left, fails like any other failed step, which leaves the
   # mate unconverged with its retry marker kept. A step cut off by the budget
   # may already have changed the home without reporting it, so it also keeps
   # the re-read owed under bin/fm-secondmate-nudge-lib.sh's contract.
+  # shellcheck disable=SC2329 # Reached only through bootstrap_network_bounded.
   remote_convergence_budget() {
     local budget=${FM_SECONDMATE_CONVERGENCE_TIMEOUT:-75}
     case "$budget" in ''|*[!0-9]*|0) budget=75 ;; esac
@@ -663,6 +688,7 @@ secondmate_sync() {
     printf '%s' "$budget"
   }
 
+  # shellcheck disable=SC2329 # Invoked through bootstrap_network_bounded.
   secondmate_sync_remote_one() {  # <id> <home> <remote-host>
     local id=$1 _home=$2 remote_host=$3
     local sync_out='' sync_rc inherit_out='' inherit_rc nudge_needed remote_marker remote_pending converged out remote_lock remote_generation
@@ -756,9 +782,10 @@ secondmate_sync() {
   }
 
   secondmate_sync_remote_one_timed() {  # <id> <home> <remote-host>
-    local id=$1 home=$2 remote_host=$3 __fm_timing_stamp
+    local id=$1 home=$2 remote_host=$3 __fm_timing_stamp rc=0
     __fm_timing_stamp=$(fm_timing_now_ms)
-    secondmate_sync_remote_one "$id" "$home" "$remote_host"
+    bootstrap_network_bounded secondmate_sync_remote_one "$id" "$home" "$remote_host" || rc=$?
+    [ "$rc" -ne 124 ] || echo "SECONDMATE_SYNC: secondmate $id: $BOOTSTRAP_NETWORK_CUT"
     fm_timing_record secondmate convergence "$__fm_timing_stamp" "$id@$remote_host"
   }
 
@@ -784,6 +811,7 @@ secondmate_sync() {
 # FM_BOOTSTRAP_VERBOSE_FACTS as before; on the deferred network pass the digest
 # is already out, so reporting it is what keeps the superseded record from being
 # acted on.
+# shellcheck disable=SC2329 # Reached only through bootstrap_network_bounded.
 report_relaunch() {  # <id> <cause> <where>
   [ "${FM_BOOTSTRAP_VERBOSE_FACTS:-0}" = 1 ] || ! local_phase || return 0
   echo "BOOTSTRAP_INFO: secondmate $1 relaunched after $2 ($3)"
@@ -815,7 +843,7 @@ secondmate_liveness_sweep() {
     label=$id
     [ -z "$remote_host" ] || label="$id@$remote_host"
     need=1
-    [ -z "$remote_host" ] || need=$(( 3 * $(bootstrap_ssh_connect_timeout) + 1 ))
+    [ -z "$remote_host" ] || need=$(bootstrap_remote_liveness_need)
     if ! bootstrap_network_slot "$need"; then
       echo "SECONDMATE_LIVENESS: secondmate $id: $BOOTSTRAP_NETWORK_DEFERRED"
       continue
@@ -825,21 +853,32 @@ secondmate_liveness_sweep() {
   return 0
 }
 
+SECONDMATE_LIVENESS_RESPAWNED=3
+
 secondmate_liveness_one_timed() {  # <meta> <id> <label>
-  local meta=$1 id=$2 label=$3 __fm_timing_stamp
+  local meta=$1 id=$2 label=$3 __fm_timing_stamp rc=0
   __fm_timing_stamp=$(fm_timing_now_ms)
-  secondmate_liveness_one "$meta" "$id"
+  bootstrap_network_bounded secondmate_liveness_one "$meta" "$id" || rc=$?
+  case "$rc" in
+    "$SECONDMATE_LIVENESS_RESPAWNED") SECONDMATE_RESPAWNED_IDS="$SECONDMATE_RESPAWNED_IDS $id" ;;
+    124) echo "SECONDMATE_LIVENESS: secondmate $id: $BOOTSTRAP_NETWORK_CUT" ;;
+  esac
   fm_timing_record secondmate liveness "$__fm_timing_stamp" "$label"
 }
 
 # One secondmate's liveness check. Split out of the sweep so each is individually
 # timed; every `return` here was a `continue` in the loop and means exactly the
-# same thing - move on to the next secondmate. Respawned ids are recorded through
-# SECONDMATE_RESPAWNED_IDS for the following convergence sweep.
+# same thing - move on to the next secondmate. A replacement respawn returns
+# SECONDMATE_LIVENESS_RESPAWNED so the caller records the id in
+# SECONDMATE_RESPAWNED_IDS for the following convergence sweep. A relaunch
+# starts only with at least the slot's own worst case left (one SSH connect
+# bound for a local mate, bootstrap_remote_liveness_need for a remote one);
+# with less it is reported as deferred.
 # Probe classification, kill, and spawn live in fm-secondmate-liveness-lib.sh;
 # this function keeps this sweep's exact reporting.
+# shellcheck disable=SC2329 # Invoked through bootstrap_network_bounded.
 secondmate_liveness_one() {  # <meta> <id>
-  local meta=$1 id=$2
+  local meta=$1 id=$2 relaunch_need rc=0
   if ! fm_secondmate_liveness_lock "$id"; then
     echo "SECONDMATE_LIVENESS: secondmate $id: skipped: another liveness check is already in progress"
     return 0
@@ -852,11 +891,13 @@ secondmate_liveness_one() {  # <meta> <id>
       [ "${FM_BOOTSTRAP_VERBOSE_FACTS:-0}" != 1 ] || echo "BOOTSTRAP_INFO: $FM_SM_LIVE_LINE"
       ;;
     relaunchable)
+      relaunch_need=$(bootstrap_ssh_connect_timeout)
+      [ -z "$(fm_meta_get "$meta" remote_host)" ] || relaunch_need=$(bootstrap_remote_liveness_need)
       bootstrap_network_room
-      if [ -n "$BOOTSTRAP_NETWORK_ROOM" ] && [ "$BOOTSTRAP_NETWORK_ROOM" -lt 1 ]; then
+      if [ -n "$BOOTSTRAP_NETWORK_ROOM" ] && [ "$BOOTSTRAP_NETWORK_ROOM" -lt "$relaunch_need" ]; then
         echo "SECONDMATE_LIVENESS: secondmate $id: $FM_SM_LIVE_CAUSE; relaunch $BOOTSTRAP_NETWORK_DEFERRED"
       elif fm_secondmate_liveness_relaunch "$meta" "$id" "$BOOTSTRAP_NETWORK_ROOM"; then
-        [ "$FM_SM_LIVE_RESUME" = 1 ] || SECONDMATE_RESPAWNED_IDS="$SECONDMATE_RESPAWNED_IDS $id"
+        [ "$FM_SM_LIVE_RESUME" = 1 ] || rc=$SECONDMATE_LIVENESS_RESPAWNED
         report_relaunch "$id" "$FM_SM_LIVE_CAUSE" "$FM_SM_LIVE_WHERE"
       elif [ "$FM_SM_LIVE_STATUS" = skipped ]; then
         echo "SECONDMATE_LIVENESS: secondmate $id: skipped: $FM_SM_LIVE_REASON"
@@ -869,7 +910,7 @@ secondmate_liveness_one() {  # <meta> <id>
       ;;
   esac
   fm_secondmate_liveness_unlock "$id"
-  return 0
+  return "$rc"
 }
 
 # True when `fm-backlog-handoff.sh --resume-pending` has an outbox to deliver or

@@ -82,7 +82,7 @@ case "$command_name" in
   fm-remote-secondmate-control.sh)
     case "$subcommand" in
       state)
-        printf 'alive\n'
+        printf '%s\n' "${FM_FAKE_SSH_STATE:-alive}"
         exit 0
         ;;
       route)
@@ -420,6 +420,78 @@ test_deferred_stage_many_clones_keep_room_for_mates() {
   [ "$(grep -c '^END fleet-fetch git fetch$' "$STAGE_LOG")" -ge 1 ] \
     || fail "trailing clone refresh never fetched in the many-clone stage"$'\n'"$(cat "$STAGE_LOG")"
   pass "deferred stage: many clones cannot reserve the whole bound away from per-mate work"
+}
+
+# A remote doctor that hangs well past the whole 22s stage must not take the
+# clone-refresh reserve with it: the admitted probe is stopped at the room left
+# before that reserve, reported per mate, and the trailing clone refresh still
+# completes inside the configured bound.
+test_deferred_stage_stops_a_slow_remote_probe_before_the_reserve() {
+  run_serial_stage_fixture "$TMP_ROOT/stage-slow-probe" 1 \
+    FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT=5 FM_FAKE_SSH_SLEEP=60
+  [ "$STAGE_STATE" = "done" ] \
+    || fail "a slow remote probe ran the stage into its 22s bound ($STAGE_STATE): $STAGE_REPORT"$'\n'"$(cat "$STAGE_LOG")"
+  [ "$STAGE_ELAPSED" -le 22 ] \
+    || fail "the slow-probe stage ran ${STAGE_ELAPSED}s past its configured 22s bound"
+  assert_contains "$STAGE_REPORT" "SECONDMATE_LIVENESS: secondmate alpha: stopped: it outran the room the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves before the reserved project clone refresh" \
+    "the slow probe was not stopped and reported at its slot's room"
+  grep -q '^END fleet-fetch git fetch$' "$STAGE_LOG" \
+    || fail "a slow remote probe starved the trailing clone refresh"$'\n'"$(cat "$STAGE_LOG")"
+  assert_not_contains "$STAGE_REPORT" "FLEET_SYNC: fleet: skipped: bootstrap refresh timed out" \
+    "the trailing clone refresh ran out of its reserved time behind a slow probe"
+  pass "deferred stage: a slow remote probe is stopped before the clone-refresh reserve"
+}
+
+# A remote probe that proves the endpoint dead but leaves less than the remote
+# slot's own worst case (3 * FM_SSH_CONNECT_TIMEOUT + 1 = 7s) must defer the
+# relaunch, not start a spawn the bound would cut off and count as a failure.
+test_deferred_relaunch_needs_spawn_room() {
+  local dir home primary fakebin log out ledger
+  dir="$TMP_ROOT/relaunch-room"
+  home="$dir/home"
+  primary="$dir/primary"
+  mkdir -p "$home/state" "$home/data" "$home/config" "$primary" "$dir/remote/alpha/root" "$dir/remote/alpha/home"
+  git init -q -b main "$primary"
+  cp -R "$ROOT/bin" "$primary/bin"
+  printf 'test primary\n' > "$primary/AGENTS.md"
+  git -C "$primary" add AGENTS.md bin
+  git -C "$primary" commit -qm 'seed primary default branch'
+  fakebin=$(fm_fakebin "$dir")
+  fm_fake_exit0 "$fakebin" gh treehouse tmux node
+  log="$dir/probe.log"
+  : > "$log"
+  install_fake_ssh "$fakebin"
+  : > "$home/data/secondmates.md"
+  write_remote_registry_line "$home/data/secondmates.md" alpha host-alpha \
+    "$dir/remote/alpha/root" "$dir/remote/alpha/home"
+  fm_write_secondmate_meta "$home/state/alpha.meta" "$dir/remote/alpha/home"
+  printf 'remote_host=host-alpha\n' >> "$home/state/alpha.meta"
+
+  out=$(
+    PATH="$fakebin:$BASE_PATH" \
+    FM_HOME="$home" \
+    FM_ROOT_OVERRIDE="$primary" \
+    FM_BOOTSTRAP_NETWORK=only \
+    FM_STARTUP_NETWORK_DEADLINE="$(( $(date +%s) + 14 ))" \
+    FM_SSH_CONNECT_TIMEOUT=2 \
+    FM_SSH_BIN="$fakebin/fake-ssh" \
+    FM_FAKE_SSH_LOG="$log" \
+    FM_FAKE_SSH_SLEEP=3 \
+    FM_FAKE_SSH_STATE=missing \
+    FM_FAKE_SSH_UNREACHABLE_HOST=host-none \
+    FM_INHERITABLE_CONFIG='' \
+    "$ROOT/bin/fm-bootstrap.sh" 2>&1
+  )
+  grep -q '^END host-alpha fm-remote-secondmate-control.sh state$' "$log" \
+    || fail "the remote probe never ran, so the relaunch decision was not reached: $out"$'\n'"$(cat "$log")"
+  assert_contains "$out" \
+    "SECONDMATE_LIVENESS: secondmate alpha: remote endpoint missing on its configured host; relaunch deferred: the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves no room for it" \
+    "a relaunch with less than its slot's worst case left was not deferred"
+  ledger="$home/state/.secondmate-relaunch-alpha"
+  if [ -e "$ledger" ] && grep -q "$(printf '\tattempt$')" "$ledger"; then
+    fail "a relaunch started with too little room and counted an attempt: $(cat "$ledger")"
+  fi
+  pass "deferred stage: a relaunch is deferred unless its minimum spawn room is left"
 }
 
 # A delivered remote handoff whose receiver wake failed leaves only a
@@ -941,6 +1013,8 @@ test_kill_during_remote_call_keeps_the_reread_owed() {
 test_remote_probe_scheduling_keeps_per_mate_lines
 test_deferred_stage_completes_serial_mates_and_fleet_sync
 test_deferred_stage_many_clones_keep_room_for_mates
+test_deferred_stage_stops_a_slow_remote_probe_before_the_reserve
+test_deferred_relaunch_needs_spawn_room
 test_deferred_handoff_reports_a_pending_receiver_wake
 test_remote_inheritance_failure_names_its_own_error_not_an_unchanged_item
 test_inherit_push_overlaps_items_and_replays_in_order
