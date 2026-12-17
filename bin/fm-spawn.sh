@@ -3850,13 +3850,18 @@ muse_file_credential_state() {
         if type == "string" then
           test("\\S") and (test("^!|[$]") | not) and (explode | all(. > 31 and . != 127))
         else false end;
-      if length != 1 or (.[0] | type) != "object" or .[0].schema_version != 1 then
+      if length != 1 or (.[0] | type) != "object" then
+        "malformed"
+      # A Keychain-backed login writes a pointer, whatever its schema version.
+      elif (.[0].providers | type) == "object" and (.[0].providers.meta | type) == "object"
+        and .[0].providers.meta.storage == "keychain" then
+        "keychain-backed"
+      elif .[0].schema_version != 1 then
         "malformed"
       else
         .[0].providers.meta
         | if . == null then "missing Meta login"
           elif type != "object" then "malformed"
-          elif .storage == "keychain" then "keychain-backed"
           elif .storage != null and .storage != "file" then "unsupported storage"
           elif $mode == "api-key" then
             if .api_key == null then "missing stored API key"
@@ -4182,7 +4187,7 @@ case "$LAUNCH" in
     command -v jq >/dev/null 2>&1 || { echo 'error: jq is required for Muse subscription credential preflight' >&2; exit 1; }
     MUSE_AUTH_STATE=$(muse_file_credential_state "$MUSE_AUTH_FILE" subscription)
     if [ "$MUSE_AUTH_STATE" != usable ]; then
-      echo "error: muse subscription credential preflight refused '$MUSE_AUTH_FILE' ($MUSE_AUTH_STATE); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential" >&2
+      echo "error: muse subscription credential preflight refused '$MUSE_AUTH_FILE' ($MUSE_AUTH_STATE); store a file-backed subscription login in that slot with 'TBH_CREDENTIAL_BACKEND=file muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential" >&2
       exit 1
     fi
     MUSE_AUTH_ARGS='-u META_API_KEY TBH_CREDENTIAL_BACKEND=file '

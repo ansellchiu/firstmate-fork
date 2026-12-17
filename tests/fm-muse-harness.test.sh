@@ -349,7 +349,9 @@ EOF
     expect_code 1 "$status" "subscription spawn accepted $label"
     assert_contains "$out" "($reason)" "subscription refusal did not diagnose $label"
     assert_contains "$out" 'FM_MUSE_AUTH_MODE=api-key' "subscription refusal did not name the allowed remedy"
-    assert_contains "$out" "'muse login'" "subscription refusal did not name the file-backed login remedy"
+    # Plain `muse login` stores into the macOS Keychain by default; only the
+    # file backend writes a credential this slot can carry.
+    assert_contains "$out" "'TBH_CREDENTIAL_BACKEND=file muse login'" "subscription refusal did not name the file-backed login remedy"
     assert_not_contains "$out" 'synthetic-secret' "subscription refusal exposed record contents"
     assert_absent "$fakebin/.spawn-window" "refused spawn still created an endpoint"
     assert_absent "$home/state/$id.meta" "refused spawn still published task metadata"
@@ -360,6 +362,8 @@ invalid-json|malformed|{"synthetic-secret"
 extra-json|malformed|{"schema_version":1,"providers":{"meta":{"access_token":"synthetic-secret"}}} {}
 marker|missing Meta login|{"schema_version":1}
 keychain|keychain-backed|{"schema_version":1,"providers":{"meta":{"storage":"keychain","access_token":"synthetic-secret"}}}
+keychain-pointer|keychain-backed|{"schema_version":2,"providers":{"meta":{"api_base_url":"https://api.example.invalid/v1","mechanism":"oauth","obtained_via":"device_code","storage":"keychain","subs_active":true,"user_email":"synthetic@example.invalid","user_full_name":"Synthetic"}}}
+unknown-schema|malformed|{"schema_version":2,"providers":{"meta":{"storage":"file","access_token":"synthetic-secret"}}}
 empty-file-backend|missing or invalid access token|{"schema_version":1,"providers":{"meta":{"storage":"file"}}}
 blank-token|missing or invalid access token|{"schema_version":1,"providers":{"meta":{"storage":"file","access_token":"   "}}}
 nonliteral-token|missing or invalid access token|{"schema_version":1,"providers":{"meta":{"storage":"file","access_token":"$synthetic-secret"}}}
