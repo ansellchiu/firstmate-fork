@@ -1,0 +1,32 @@
+--- config.yaml
++++ config.yaml
+@@ -23,18 +23,26 @@
+ review_agents:
+   reviewer:
+-    agent: pi
+-    model: alibaba-plan/qwen4-max
++    agent: claude
++    model: claude-opus-5-5
+     effort: high
+     fallback:
+-    - agent: claude
++    - agent: pi
++      model: alibaba-plan/qwen4-max
++      effort: high
+   reviewer_after_round:
+     agent: claude
+     after_round: 2
++    fallback:
++    - agent: pi
++      model: alibaba-plan/qwen4-max
++      effort: high
+   fixer:
+     agent: pi
+   fixer_after_round:
+     agent: claude
+     after_round: 2
++agent_path_override:
++  claude: "@CLAUDE_API_LANE@"
+ agent_args_override:
+   codex:
+   - -m

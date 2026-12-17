@@ -1556,6 +1556,85 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the firstmate-specific local test 
 
 Portable shard evidence and coverage rules are in [fm-test-portable-shards.md](fm-test-portable-shards.md); [herdr-backend.md](herdr-backend.md#destructive-lab-safety) owns the real-Herdr lane's isolation boundary, and [runtime-backends.md](verification/runtime-backends.md#herdr) owns active evidence.
 
+## Optional Claude API credit lane for no-mistakes
+
+`bin/claude-api-lane` is an opt-in executable override for Claude print steps in no-mistakes v1.106.1.
+It uses Claude Code `--bare` and an isolated profile and settings file with an `apiKeyHelper` for the existing `~/.config/no-mistakes/claude-api-key`.
+Keep the key in its existing private directory, with directory mode `0700` and file mode `0600`.
+Keep the wrapper and the real `~/.local/bin/claude` at distinct paths.
+Claude Code managed settings can still apply, so verify that they cannot change the helper, provider or endpoint before enabling the wrapper. [Claude Code settings precedence](https://code.claude.com/docs/en/settings#settings-precedence)
+
+The ledger admits up to three simultaneous calls and books a maximum of $3 per call, including every resume.
+It warns when spend plus reservations reaches $80 and refuses reservations that would exceed $95 in the cycle that starts on the 10th at 11:26 Singapore time.
+The wrapper writes the warning to stderr and records the cycle in the ledger's `soft_warnings` table so the warning stays available when no-mistakes suppresses stderr on success.
+The December 2026 cycle includes $2.70273 of pre-lane spend.
+Keep `~/.local/state/claude-api-lane/ledger.sqlite` across upgrades and rollbacks, and recover a missing or invalid ledger from verified records before resuming the lane.
+A failed invocation with unknown spend retains its reservation, and an invocation that spans a cycle boundary counts against both cycles.
+Claude Code reports a resumed session's cumulative cost, so the ledger records each session's last reported cost (the session ID and amount only) and books only the increment of each resume.
+A resume of a session the ledger has not recorded is booked at the full reported cost, because its earlier spend is unknown.
+The $95 limit is a hard admission limit on local reservations.
+Claude Code's budget is an estimate and provider charges can overrun one invocation, so the wrapper records an observed overrun and stops admitting Claude calls for the affected cycle.
+
+Before enabling a cycle, verify in the Anthropic Console that the linked `fleet-credits` workspace uses its scoped key, the promotional grant and expiry match the cycle, purchased balance is $0, auto-reload is off, the organization is outside invoiced billing, and the workspace has its approved spend cap.
+Check for spend outside the wrapper and reconcile it before enabling the lane.
+If any condition is unverified or changes, keep the lane disabled and remove its verification file before admitting more work.
+Purchased or invoiced billing can continue after promotional credits run out, so this Console check is part of the activation gate. [Anthropic API credit billing](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)
+
+Keep activation pending while the required non-Claude fallback for a quota-exhausted after-round fixer is unresolved.
+No-mistakes v1.106.1 accepts fallback only on reviewer roles, so the patch retains the pinned Claude fixer from round three and that fixer stops on quota refusal.
+The early fixer continues to use the existing DeepSeek Pi profile, and both reviewer roles use Opus 5.5 high with Qwen4 Max high as quota fallback.
+Reviewers and fixers keep separate role and session handling, with the existing Claude fixer takeover in round three.
+
+When activation is approved and the no-mistakes queue has drained, install the reviewed wrapper using Python 3.9 or newer with SQLite 3.37 or newer, using the paths and interpreter available to the daemon.
+Initialize the ledger once and keep it for future cycles.
+Use `claude-api-lane cycle` to get the cycle identifier and create `~/.local/state/claude-api-lane/credit-only.json` with mode `0600`.
+Record the current Console facts in the following JSON fields, with ISO 8601 offsets on both timestamps and `valid_until` no later than the verified promotional expiry.
+
+```json
+{
+  "cycle": "2026-12",
+  "workspace": "fleet-credits",
+  "workspace_limit_usd": 100,
+  "purchased_usd": 0,
+  "auto_reload": false,
+  "invoiced": false,
+  "promotional_remaining_usd": 97.29,
+  "verified_at": "2026-12-17T12:00:00+08:00",
+  "valid_until": "2027-01-10T11:26:00+08:00"
+}
+```
+
+From the reviewed checkout, make the candidate beside the live config so activation is an atomic rename.
+The patch expects the approved baseline without existing Claude argument overrides or an `agent_path_override` map, so review those conditions and stop on drift.
+Inspect the candidate diff before replacing the live config, verify the next-run read without restarting the daemon, and start with one coordinated run.
+
+```sh
+umask 077
+install -m 0755 bin/claude-api-lane "$HOME/.local/bin/claude-api-lane"
+"$HOME/.local/bin/claude-api-lane" init-ledger  # First installation only
+config="$HOME/.no-mistakes/config.yaml"
+backup=$(mktemp "$config.pre-credit.XXXXXX")
+candidate=$(mktemp "$config.credit.XXXXXX")
+cp "$config" "$backup"
+sed "s|@CLAUDE_API_LANE@|$HOME/.local/bin/claude-api-lane|" bin/claude-api-lane-config.patch |
+  patch -f --fuzz=0 -o "$candidate" "$backup"
+diff -u "$backup" "$candidate"
+# After review and approval, make sure the baseline has stayed put.
+cmp -s "$config" "$backup" && mv "$candidate" "$config"
+```
+
+For rollback, first pause dispatch and wait for existing runs to drain, then stage a byte-exact copy of the retained backup beside the config and rename it over the live path.
+Check for intervening config edits before restoring the backup.
+The rollback applies to new runs and requires no daemon restart.
+
+```sh
+restore=$(mktemp "$config.restore.XXXXXX")
+cp "$backup" "$restore" && cmp -s "$backup" "$restore" && mv "$restore" "$config"
+cmp "$backup" "$config"
+```
+
+Run the offline checks with `bin/fm-test-run.sh tests/claude-api-lane.test.sh`.
+
 ## Captain Preferences (data/captain.md / data/captain-shared.md)
 
 Domain-local preferences for one captain's fleet live locally in each home's `data/captain.md`; it is gitignored and printed in the session-start context digest after `data/projects.md` and optional `data/secondmates.md`.
