@@ -3291,7 +3291,11 @@ SH
 
   : > "$dir/real.log"
   rm -f "$dir/state/.herdr-alarm-sound"
-  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$FM_WEDGE_ALARM_REAL_LOG"\nexit 1\n' > "$dir/fakebin/herdr"
+  cat > "$dir/fakebin/herdr" <<'EOF'
+#!/usr/bin/env bash
+printf "%s\n" "$*" >> "$FM_WEDGE_ALARM_REAL_LOG"
+exit 1
+EOF
   PATH="$dir/fakebin:$PATH" FM_WEDGE_ALARM_EXEC='' FM_WEDGE_ALARM_REAL_LOG="$dir/real.log" \
     FM_STATE_OVERRIDE="$dir/state" wedge_alarm_via_herdr failed \
     && fail "a failed Herdr notification reported success"
