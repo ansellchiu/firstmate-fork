@@ -1,0 +1,17 @@
+# Scenario: real Claude Code 2.1.347 via claude-api-lane against the REAL Anthropic API with a deliberately invalid helper key
+# Caller env also carried ANTHROPIC_API_KEY/CLAUDE_CODE_OAUTH_TOKEN=should-be-stripped; macOS keychain Max OAuth login exists on this machine.
+$ echo "Reply with OK" | HOME=$LAB/home timeout 120 bin/claude-api-lane --model claude-opus-5-5 --effort high -p --verbose --output-format stream-json --setting-sources user --dangerously-skip-permissions
+## stdout (relayed by wrapper; long init line truncated to 400 chars)
+{"type":"system","subtype":"ui_invalidate","event":"ui.render","uuid":"6d7d0b02-b516-4e8e-b8ef-d827094f93df","session_id":"617c1837-7fda-4316-aec8-41c4944d6d96","written_at":"2026-12-17T02:23:48.077Z"}
+{"type":"system","subtype":"init","cwd":"/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.MbTN5s","session_id":"617c1837-7fda-4316-aec8-41c4944d6d96","tools":["Bash","Edit","Read"],"mcp_servers":[],"model":"claude-opus-5-5","permissionMode":"bypassPermissions","slash_commands":["compact","clear","goal","usage","code-review","context","loop","reload-skills","deep-research","design","
+{"type":"system","subtype":"api_retry","attempt":3,"max_retries":10,"retry_delay_ms":2361,"error_status":401,"error":"authentication_failed","session_id":"617c1837-7fda-4316-aec8-41c4944d6d96","uuid":"574fb95f-aa26-44af-9fd7-07219c6b2a16","written_at":"2026-12-17T02:23:50.973Z"}
+{"type":"system","subtype":"api_retry","attempt":4,"max_retries":10,"retry_delay_ms":4812,"error_status":401,"error":"authentication_failed","session_id":"617c1837-7fda-4316-aec8-41c4944d6d96","uuid":"eea2702d-6757-45ff-9b0d-21246eeefe8f","written_at":"2026-12-17T02:23:53.588Z"}
+{"type":"system","subtype":"api_retry","attempt":5,"max_retries":10,"retry_delay_ms":8402,"error_status":401,"error":"authentication_failed","session_id":"617c1837-7fda-4316-aec8-41c4944d6d96","uuid":"bb1ded61-32e8-4b87-af98-3a46e21cdff1","written_at":"2026-12-17T02:23:58.651Z"}
+{"type":"system","subtype":"api_retry","attempt":6,"max_retries":10,"retry_delay_ms":19532,"error_status":401,"error":"authentication_failed","session_id":"617c1837-7fda-4316-aec8-41c4944d6d96","uuid":"8e03abd8-52b5-4606-a807-f27ceeafa6a4","written_at":"2026-12-17T02:24:07.310Z"}
+{"type":"system","subtype":"api_retry","attempt":7,"max_retries":10,"retry_delay_ms":34649,"error_status":401,"error":"authentication_failed","session_id":"617c1837-7fda-4316-aec8-41c4944d6d96","uuid":"d0619089-59b9-4194-bb71-aa98e613ee0d","written_at":"2026-12-17T02:24:27.110Z"}
+{"type":"system","subtype":"api_retry","attempt":8,"max_retries":10,"retry_delay_ms":37714,"error_status":401,"error":"authentication_failed","session_id":"617c1837-7fda-4316-aec8-41c4944d6d96","uuid":"71ad46f3-24e4-4361-a0b4-886973572e79","written_at":"2026-12-17T02:25:02.007Z"}
+{"type":"system","subtype":"api_retry","attempt":9,"max_retries":10,"retry_delay_ms":33999,"error_status":401,"error":"authentication_failed","session_id":"617c1837-7fda-4316-aec8-41c4944d6d96","uuid":"75a988d6-34b7-41d8-832b-8ecb69758f42","written_at":"2026-12-17T02:25:39.970Z"}
+## wrapper killed by timeout(1) SIGTERM after 120s while Claude was still in its own 401 retry backoff
+## ledger after SIGTERM (id|started|cycle|closed_cycle|reserved_microUSD|actual):
+1|2026-12-17T02:23:47.981159+00:00|2026-12||3000000|
+## leftover claude processes for this lab: 0

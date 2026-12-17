@@ -1,0 +1,34 @@
+# Round 2 scenario (guards): stale/unverified credit-only attestation, purchased funds, and unexpected Claude arguments are refused before any API request
+### attestation from the previous cycle (2026-11) (emulator mode=success)
+exit=1 elapsed=0s
+-- stdout events:
+-- stderr:
+  claude-api-lane: insufficient quota (current credit-only workspace verification is required)
+-- emulator requests this call: 0
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+-- sessions (id|reported):
+-- breakers:   soft_warnings: 
+
+### attestation reports $5 purchased balance (emulator mode=success)
+exit=1 elapsed=0s
+-- stdout events:
+-- stderr:
+  claude-api-lane: insufficient quota (current credit-only workspace verification is required)
+-- emulator requests this call: 0
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+-- sessions (id|reported):
+-- breakers:   soft_warnings: 
+
+### attestation reports auto-reload on (emulator mode=success)
+exit=1 elapsed=0s
+-- stdout events:
+-- stderr:
+  claude-api-lane: insufficient quota (current credit-only workspace verification is required)
+-- emulator requests this call: 0
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+-- sessions (id|reported):
+-- breakers:   soft_warnings: 
+
+### unexpected argument (--mcp-config) from the caller
+claude-api-lane: insufficient quota (unsupported no-mistakes Claude arguments)
+exit=1 emulator requests=0 ledger rows=0

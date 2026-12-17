@@ -1,0 +1,38 @@
+# Round 2 scenario: at most three simultaneous Claude runs (real Claude Code 2.1.347, emulator delays each response 4s)
+### 5 concurrent calls
+  call 1: exit=0 result_events=1 stderr=
+  call 2: exit=1 result_events=0 stderr=claude-api-lane: insufficient quota (all three credit lane slots are occupied) 
+  call 3: exit=0 result_events=1 stderr=
+  call 4: exit=0 result_events=1 stderr=
+  call 5: exit=1 result_events=0 stderr=claude-api-lane: insufficient quota (all three credit lane slots are occupied) 
+-- emulator requests: 3
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|4400
+  2|2026-12|2026-12|3000000|4400
+  3|2026-12|2026-12|3000000|4400
+-- sessions (id|reported):
+  7abdf28b-19d7-4c85-b921-829f3688fd77|4400
+  95278fa3-3d32-4164-a29e-5c41672e38a3|4400
+  07d7c27b-8e68-4a2d-bdad-fc084278928d|4400
+-- breakers:   soft_warnings: 
+
+### after they finish, 3 more concurrent calls (slots released)
+  call 1: exit=0 result_events=1 stderr=
+  call 2: exit=0 result_events=1 stderr=
+  call 3: exit=0 result_events=1 stderr=
+-- emulator requests: 3
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|4400
+  2|2026-12|2026-12|3000000|4400
+  3|2026-12|2026-12|3000000|4400
+  4|2026-12|2026-12|3000000|4400
+  5|2026-12|2026-12|3000000|4400
+  6|2026-12|2026-12|3000000|4400
+-- sessions (id|reported):
+  7abdf28b-19d7-4c85-b921-829f3688fd77|4400
+  95278fa3-3d32-4164-a29e-5c41672e38a3|4400
+  07d7c27b-8e68-4a2d-bdad-fc084278928d|4400
+  42730744-6f87-4937-8d5c-9dc4842980cd|4400
+  50c8fee3-1ab1-4bf0-8d07-ef33d96c9955|4400
+  ee3bb0c0-e265-43d9-abd0-1743b1f30aae|4400
+-- breakers:   soft_warnings: 

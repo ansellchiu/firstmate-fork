@@ -1,0 +1,20 @@
+# Round 2 scenario: $80 soft warning
+# Fixture: settled $75 (+ $2.70273 first-cycle spend) => next $3 reservation crosses $80
+### call crossing the soft threshold (emulator mode=success)
+exit=0 elapsed=1s
+-- stdout events:
+   system ui_invalidate 
+   system init 
+   assistant  
+   user  
+   result success  is_error=False session_id=eacb6929-6bdd-411c-af32-7faccb8b9045 total_cost_usd=0.0044 result='{"ok":true}'
+-- stderr:
+  claude-api-lane: $80 cycle soft warning (spend plus reservations)
+-- emulator requests this call: 1
+    /v1/messages?beta=true claude-opus-5-5 helper_x_api_key=True helper_bearer=True oauth=False other_cred=False
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|75000000
+  2|2026-12|2026-12|3000000|4400
+-- sessions (id|reported):
+  eacb6929-6bdd-411c-af32-7faccb8b9045|4400
+-- breakers:   soft_warnings: 2026-12

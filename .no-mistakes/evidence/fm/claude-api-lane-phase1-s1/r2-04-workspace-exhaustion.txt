@@ -1,0 +1,34 @@
+# Round 2 scenario: Anthropic workspace exhaustion (HTTP 400) is translated to a terminal 'insufficient quota' result and opens the cycle breaker
+# Real Claude Code 2.1.347 via bin/claude-api-lane @ 38b1a57e, localhost emulator returning the Anthropic workspace error body
+
+### call 1: emulator refuses with workspace exhaustion (emulator mode=workspace)
+exit=1 elapsed=1s
+-- stdout events:
+   system ui_invalidate 
+   system init 
+   assistant   error=unknown
+-- stderr:
+  claude-api-lane: insufficient quota (API credits or workspace limit exhausted)
+-- emulator requests this call: 4
+    /v1/messages?beta=true claude-opus-5-5 helper_x_api_key=True helper_bearer=True oauth=False other_cred=False
+    /v1/messages?beta=true claude-opus-5-5 helper_x_api_key=True helper_bearer=True oauth=False other_cred=False
+    /v1/messages?beta=true claude-opus-5-5 helper_x_api_key=True helper_bearer=True oauth=False other_cred=False
+    /v1/messages?beta=true claude-opus-5-5 helper_x_api_key=True helper_bearer=True oauth=False other_cred=False
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|0
+-- sessions (id|reported):
+  89f28087-c1bc-4e1c-8e21-655e20e04b25|0
+-- breakers: 2026-12  soft_warnings: 
+## success result withheld from stdout: 0 result events forwarded
+
+### call 2: next call (no retry loop: must be refused locally, 0 API requests) (emulator mode=success)
+exit=1 elapsed=0s
+-- stdout events:
+-- stderr:
+  claude-api-lane: insufficient quota (credit cycle circuit breaker is open)
+-- emulator requests this call: 0
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|0
+-- sessions (id|reported):
+  89f28087-c1bc-4e1c-8e21-655e20e04b25|0
+-- breakers: 2026-12  soft_warnings: 

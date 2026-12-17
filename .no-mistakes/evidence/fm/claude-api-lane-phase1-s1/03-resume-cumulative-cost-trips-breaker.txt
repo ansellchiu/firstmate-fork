@@ -1,0 +1,35 @@
+# Scenario (adversarial): resumed session whose incremental spend per call stays under the $3 per-invocation cap
+# Real Claude Code 2.1.347 via claude-api-lane, localhost emulator returning synthetic usage of 200000 input tokens per request (~$0.80/request, 2 requests per call => ~$1.60 incremental per call)
+# Call 1 (fresh session) was just made: total_cost_usd=1.6008, ledger row 1 actual=1600800
+
+### call 2: --resume d0955827-167b-443a-8eda-2b03173f56ec (incremental spend again ~$1.60) (emulator mode=big:200000)
+$ printf "Reply with OK" | HOME=$LAB/home claude-api-lane --model claude-opus-5-5 --effort high -p --verbose --output-format stream-json --setting-sources user --json-schema {...} ${RESUME:+--resume $RESUME} --dangerously-skip-permissions
+exit=1 elapsed=0s
+-- stdout event types:
+   system init 
+   assistant  
+   user  
+   assistant  
+-- stderr:
+  claude-api-lane: insufficient quota (Claude did not report reliable spend within its reservation)
+-- emulator POST /v1/messages requests this call: 2
+    POST /v1/messages?beta=true model=claude-opus-5-5 helper_key=True non_helper_bearer=False bearer_is_helper_key=True oauth_token=False
+    POST /v1/messages?beta=true model=claude-opus-5-5 helper_key=True non_helper_bearer=False bearer_is_helper_key=True oauth_token=False
+-- ledger invocations (id|started|cycle|closed_cycle|reserved|actual):
+  1|2026-12-17T02:27:10.893070+00:00|2026-12|2026-12|3000000|1600800
+  2|2026-12-17T02:27:16.586996+00:00|2026-12|2026-12|3000000|3201600
+-- breakers: 2026-12  soft_warnings: 
+
+## next fresh call after that (incremental cost tiny):
+### call 3: fresh session (emulator mode=success)
+$ printf "Reply with OK" | HOME=$LAB/home claude-api-lane --model claude-opus-5-5 --effort high -p --verbose --output-format stream-json --setting-sources user --json-schema {...} ${RESUME:+--resume $RESUME} --dangerously-skip-permissions
+exit=1 elapsed=0s
+-- stdout event types:
+-- stderr:
+  claude-api-lane: insufficient quota (credit cycle circuit breaker is open)
+-- emulator POST /v1/messages requests this call: 0
+-- ledger invocations (id|started|cycle|closed_cycle|reserved|actual):
+  1|2026-12-17T02:27:10.893070+00:00|2026-12|2026-12|3000000|1600800
+  2|2026-12-17T02:27:16.586996+00:00|2026-12|2026-12|3000000|3201600
+-- breakers: 2026-12  soft_warnings: 
+

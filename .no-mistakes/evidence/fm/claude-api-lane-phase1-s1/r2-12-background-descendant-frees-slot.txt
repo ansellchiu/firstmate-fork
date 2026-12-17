@@ -1,0 +1,48 @@
+# Round 2 scenario (adversarial): Claude's Bash tool backgrounds a long-lived process ('sleep 45 &'); the wrapper must return promptly and free its slot
+# Real Claude Code 2.1.347 with --dangerously-skip-permissions; the localhost emulator answers the first request with one Bash tool_use, then StructuredOutput
+### call whose Bash tool backgrounds sleep 45 (emulator mode=bash)
+exit=0 elapsed=1s
+-- stdout events:
+   system ui_invalidate 
+   system init 
+   assistant  
+   user  
+   assistant  
+   user  
+   result success  is_error=False session_id=de198d0c-0774-45a2-9aac-3edcdb667545 total_cost_usd=0.0088 result='{"ok":true}'
+-- stderr:
+-- emulator requests this call: 2
+    /v1/messages?beta=true claude-opus-5-5 helper_x_api_key=True helper_bearer=True oauth=False other_cred=False
+    /v1/messages?beta=true claude-opus-5-5 helper_x_api_key=True helper_bearer=True oauth=False other_cred=False
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|8800
+-- sessions (id|reported):
+  de198d0c-0774-45a2-9aac-3edcdb667545|8800
+-- breakers:   soft_warnings: 
+
+-- background sleepers still alive after the wrapper returned:
+  50748 sleep 45
+-- processes holding lane slot files open (lsof):
+  (end of lsof)
+
+-- flock probe: LOCK_EX|LOCK_NB on each slot from a fresh process
+  slot-0: free
+  slot-1: not created yet
+  slot-2: not created yet
+
+### 3 concurrent calls while the backgrounded sleeper is still alive (all three slots must be available)
+  call 1: exit=0 stderr=
+  call 2: exit=0 stderr=
+  call 3: exit=0 stderr=
+-- sleepers still alive: 1
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|8800
+  2|2026-12|2026-12|3000000|4400
+  3|2026-12|2026-12|3000000|4400
+  4|2026-12|2026-12|3000000|4400
+-- sessions (id|reported):
+  de198d0c-0774-45a2-9aac-3edcdb667545|8800
+  cc5a75d0-42dd-4e27-80c9-331960384543|4400
+  f13a85b7-b442-4ee7-9080-a6cdacf9cae8|4400
+  f38efe05-54b3-449c-bca1-190738209b16|4400
+-- breakers:   soft_warnings: 

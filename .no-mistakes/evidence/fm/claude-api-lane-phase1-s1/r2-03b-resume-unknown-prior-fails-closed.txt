@@ -1,0 +1,52 @@
+# Round 2 scenario (adversarial, fail-closed): resume of a session whose prior spend the ledger never recorded
+# Real Claude Code 2.1.347 via bin/claude-api-lane @ 38b1a57e, localhost emulator (390000 input tokens/request)
+
+### call 1: fresh session (emulator mode=big:390000)
+exit=0 elapsed=1s
+-- stdout events:
+   system ui_invalidate 
+   system init 
+   assistant  
+   user  
+   result success  is_error=False session_id=be6b64f2-192b-4d79-a621-cfb198f088dd total_cost_usd=1.5604 result='{"ok":true}'
+-- stderr:
+-- emulator requests this call: 1
+    /v1/messages?beta=true claude-opus-5-5 helper_x_api_key=True helper_bearer=True oauth=False other_cred=False
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|1560400
+-- sessions (id|reported):
+  be6b64f2-192b-4d79-a621-cfb198f088dd|1560400
+-- breakers:   soft_warnings: 
+
+## fixture: forget the session's recorded cumulative cost (models a session started before the ledger existed)
+$ sqlite3 ledger.sqlite 'DELETE FROM sessions'
+
+### call 2: --resume be6b64f2-192b-4d79-a621-cfb198f088dd (cumulative ~$3.12 reported, prior unknown) (emulator mode=big:390000)
+exit=1 elapsed=1s
+-- stdout events:
+   system init 
+   assistant  
+   user  
+-- stderr:
+  claude-api-lane: insufficient quota (Claude did not report reliable spend within its reservation)
+-- emulator requests this call: 1
+    /v1/messages?beta=true claude-opus-5-5 helper_x_api_key=True helper_bearer=True oauth=False other_cred=False
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|1560400
+  2|2026-12|2026-12|3000000|3120800
+-- sessions (id|reported):
+  be6b64f2-192b-4d79-a621-cfb198f088dd|3120800
+-- breakers: 2026-12  soft_warnings: 
+
+### call 3: next fresh call (breaker must refuse without contacting the API) (emulator mode=success)
+exit=1 elapsed=0s
+-- stdout events:
+-- stderr:
+  claude-api-lane: insufficient quota (credit cycle circuit breaker is open)
+-- emulator requests this call: 0
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|1560400
+  2|2026-12|2026-12|3000000|3120800
+-- sessions (id|reported):
+  be6b64f2-192b-4d79-a621-cfb198f088dd|3120800
+-- breakers: 2026-12  soft_warnings: 

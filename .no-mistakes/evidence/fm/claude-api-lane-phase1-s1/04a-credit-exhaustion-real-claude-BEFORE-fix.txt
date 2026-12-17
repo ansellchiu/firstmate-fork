@@ -1,0 +1,37 @@
+# Scenario: Anthropic credit-balance exhaustion -> terminal insufficient quota, breaker, no retry loop
+# Real Claude Code 2.1.347 via claude-api-lane; localhost emulator answers POST /v1/messages with HTTP 400 invalid_request_error 'Your credit balance is too low to access the Anthropic API...'
+
+### call 1: credit exhausted (emulator mode=credit)
+$ printf "Reply with OK" | HOME=$LAB/home claude-api-lane --model claude-opus-5-5 --effort high -p --verbose --output-format stream-json --setting-sources user --json-schema {...} --dangerously-skip-permissions
+exit=1 elapsed=0s
+-- stdout event types:
+   system ui_invalidate 
+   system init 
+   assistant   error=billing_error text='[{"type": "text", "text": "Credit balance is too low"}]'
+   result success  is_error=True total_cost_usd=0 result='Credit balance is too low'
+-- stderr:
+-- emulator POST /v1/messages requests this call: 1
+    POST /v1/messages?beta=true model=claude-opus-5-5 helper_key=True non_helper_bearer=False bearer_is_helper_key=True oauth_token=False
+-- ledger invocations (id|started|cycle|closed_cycle|reserved|actual):
+  1|2026-12-17T02:27:43.584330+00:00|2026-12|2026-12|3000000|0
+-- breakers:   soft_warnings: 
+
+### call 2: retry by caller after refusal (emulator would now succeed) (emulator mode=success)
+$ printf "Reply with OK" | HOME=$LAB/home claude-api-lane --model claude-opus-5-5 --effort high -p --verbose --output-format stream-json --setting-sources user --json-schema {...} --dangerously-skip-permissions
+exit=0 elapsed=1s
+-- stdout event types:
+   system ui_invalidate 
+   system init 
+   assistant  
+   user  
+   assistant  
+   result success  is_error=False total_cost_usd=0.0088 result='LAB-OK'
+-- stderr:
+-- emulator POST /v1/messages requests this call: 2
+    POST /v1/messages?beta=true model=claude-opus-5-5 helper_key=True non_helper_bearer=False bearer_is_helper_key=True oauth_token=False
+    POST /v1/messages?beta=true model=claude-opus-5-5 helper_key=True non_helper_bearer=False bearer_is_helper_key=True oauth_token=False
+-- ledger invocations (id|started|cycle|closed_cycle|reserved|actual):
+  1|2026-12-17T02:27:43.584330+00:00|2026-12|2026-12|3000000|0
+  2|2026-12-17T02:27:43.889593+00:00|2026-12|2026-12|3000000|8800
+-- breakers:   soft_warnings: 
+

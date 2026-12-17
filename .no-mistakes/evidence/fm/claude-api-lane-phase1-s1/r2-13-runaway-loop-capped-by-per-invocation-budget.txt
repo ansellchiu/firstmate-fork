@@ -1,0 +1,37 @@
+# Round 2 incidental scenario: a runaway tool loop (lab emulator bug: it kept answering every turn with a Bash tool_use) is stopped by the wrapper's per-invocation --max-budget-usd 3, the overrun opens the breaker, and no success result is released
+# Real Claude Code 2.1.347; transcript compacted: repeated assistant/user/tool-call lines collapsed with counts
+# Round 2 scenario (adversarial): Claude's Bash tool backgrounds a long-lived process ('sleep 45 &'); the wrapper must return promptly and free its slot
+# Real Claude Code 2.1.347 with --dangerously-skip-permissions; the localhost emulator answers the first request with a Bash tool_use
+### call whose Bash tool backgrounds sleep 45 (emulator mode=bash)
+exit=1 elapsed=39s
+-- stdout events:
+   system ui_invalidate 
+   system init 
+-- stderr:
+  claude-api-lane: insufficient quota (Claude did not report reliable spend within its reservation)
+-- emulator requests this call: 682
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|3000800
+-- sessions (id|reported):
+  1cb91410-ae37-4c55-80d3-9bf403c0e2d7|3000800
+-- breakers: 2026-12  soft_warnings: 
+
+-- background sleepers still alive after the wrapper returned:
+-- open handles on lane slot files held by any process (lsof):
+
+-- flock probe: try LOCK_EX|LOCK_NB on each slot from a fresh process
+  slot-0: free
+  slot-1: not created
+  slot-2: not created
+
+### 3 concurrent calls while the backgrounded sleeper is still alive (all three slots must be available)
+  call 1: exit=1 stderr=claude-api-lane: insufficient quota (credit cycle circuit breaker is open) 
+  call 2: exit=1 stderr=claude-api-lane: insufficient quota (credit cycle circuit breaker is open) 
+  call 3: exit=1 stderr=claude-api-lane: insufficient quota (credit cycle circuit breaker is open) 
+-- sleepers still alive: 680
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|3000800
+-- sessions (id|reported):
+  1cb91410-ae37-4c55-80d3-9bf403c0e2d7|3000800
+-- breakers: 2026-12  soft_warnings: 
+-- collapsed: 682 assistant events, 682 emulator requests (all helper-key authenticated: 0 exceptions), 680 backgrounded sleepers (killed by the tester afterwards)

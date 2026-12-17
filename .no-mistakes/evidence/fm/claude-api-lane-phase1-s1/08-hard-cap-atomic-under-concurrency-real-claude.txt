@@ -1,0 +1,38 @@
+# Scenario (adversarial): atomic hard-cap reservation under concurrency through real Claude Code 2.1.347
+# Seeded settled synthetic spend $87.29727 + built-in pre-lane $2.70273 = $90.00 booked; each call reserves $3; $95 hard cap => only ONE call may be admitted even though three slots are free
+# Seed rows 1-30 are synthetic settled spend; new rows are listed after them.
+-- 2.5s in: open reservations (actual IS NULL) = 1
+call 1: exit=0 result=LAB-OK stderr=claude-api-lane: $80 cycle soft warning (spend plus reservations)
+call 2: exit=1 result=- stderr=claude-api-lane: insufficient quota (cycle hard cap leaves insufficient room for the reservation)
+call 3: exit=1 result=- stderr=claude-api-lane: insufficient quota (all three credit lane slots are occupied)
+call 4: exit=1 result=- stderr=claude-api-lane: insufficient quota (cycle hard cap leaves insufficient room for the reservation)
+call 5: exit=1 result=- stderr=claude-api-lane: insufficient quota (all three credit lane slots are occupied)
+-- emulator POST /v1/messages during batch: 1
+-- ledger invocations (id|started|cycle|closed|reserved|actual):
+  10|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  11|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  12|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  13|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  14|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  15|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  16|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  17|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  18|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  19|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  20|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  21|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  22|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  23|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  24|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  25|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  26|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  27|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  28|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  29|2026-12-11T00:00:00+00:00|2026-12|2026-12|3000000|3000000
+  30|2026-12-11T00:00:00+00:00|2026-12|2026-12|297270|297270
+  31|2026-12-17T02:29:25.613871+00:00|2026-12|2026-12|3000000|4400
+-- breakers:   soft_warnings: 2026-12
+
+## follow-up single call after the batch settled: $90.0044 + $3 reservation = $93.0044 <= $95, so admission is correct (the cap is on reservations, and the batch reservation released to its $0.0044 actual):
+exit=0 elapsed=0s
+-- emulator POST /v1/messages requests this call: 2

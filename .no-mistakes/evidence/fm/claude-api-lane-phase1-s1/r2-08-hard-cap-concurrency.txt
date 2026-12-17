@@ -1,0 +1,15 @@
+# Round 2 scenario: $95 hard cap is atomic under concurrency
+# Fixture: one settled row of $87.29727 (+ built-in $2.70273 first-cycle spend) => $90.00 booked; room for exactly one $3 reservation
+### 3 concurrent calls (one per slot)
+  call 1: exit=1 result_events=0 stderr=claude-api-lane: insufficient quota (cycle hard cap leaves insufficient room for the reservation) 
+  call 2: exit=0 result_events=1 stderr=claude-api-lane: $80 cycle soft warning (spend plus reservations) 
+  call 3: exit=1 result_events=0 stderr=claude-api-lane: insufficient quota (cycle hard cap leaves insufficient room for the reservation) 
+-- emulator requests: 1
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|87297270
+  2|2026-12|2026-12|3000000|4400
+-- sessions (id|reported):
+  6cc630db-fadf-4434-99b2-97e67bafce09|4400
+-- breakers:   soft_warnings: 2026-12
+
+## cycle booked total incl. first-cycle spend: 90.0044 USD

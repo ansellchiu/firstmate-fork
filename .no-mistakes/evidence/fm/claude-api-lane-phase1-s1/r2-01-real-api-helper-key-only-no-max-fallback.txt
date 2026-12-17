@@ -1,0 +1,26 @@
+# Round 2 scenario: against the REAL Anthropic API, the lane authenticates only with the apiKeyHelper key (a fake key here) and never falls back to the machine's Max OAuth login
+# Real Claude Code 2.1.347 via bin/claude-api-lane @ 38b1a57e; no ANTHROPIC_BASE_URL override; caller env sets ANTHROPIC_API_KEY/CLAUDE_CODE_OAUTH_TOKEN which the wrapper must strip
+exit=1 elapsed=249s
+-- stdout events:
+   system ui_invalidate 
+   system init 
+   system api_retry  error=authentication_failed
+   system api_retry  error=authentication_failed
+   system api_retry  error=authentication_failed
+   system api_retry  error=authentication_failed
+   system api_retry  error=authentication_failed
+   system api_retry  error=authentication_failed
+   system api_retry  error=authentication_failed
+   system api_retry  error=authentication_failed
+   system api_retry  error=authentication_failed
+   system api_retry  error=authentication_failed
+   assistant   error=authentication_failed
+   result success  is_error=True session_id=9c8514c0-e80c-446c-b3fc-877e4feed0b2 total_cost_usd=0 result='Invalid API key · Fix external API key'
+-- assistant error text:
+   authentication_failed [{"type": "text", "text": "Invalid API key \u00b7 Fix external API key"}]
+-- stderr:
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|0
+-- sessions (id|reported):
+  9c8514c0-e80c-446c-b3fc-877e4feed0b2|0
+-- breakers:   soft_warnings: 

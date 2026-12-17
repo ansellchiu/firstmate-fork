@@ -1,0 +1,17 @@
+$ bin/fm-test-run.sh tests/claude-api-lane.test.sh   (@ 38b1a57e)
+FM_TEST_BEGIN 2026-12-17T02:39:16Z tests/claude-api-lane.test.sh family=standalone expected_gate_skip=none
+ok - isolated helper, session and argument passthrough, metadata-only ledger
+ok - seeded spend counts toward both thresholds and a verified cycle resets them
+ok - three flock slots and atomic hard-cap reservations under concurrency
+ok - credit and workspace exhaustion trip the breaker, unknown charges hold reservations
+ok - resumed sessions book each call's increment once; unknown prior spend is booked in full
+ok - inherited pipes drain within a bounded deadline without losing accounting
+ok - surviving descendants never retain a concurrency slot
+ok - failed process creation settles at zero; launched unknown spend stays held
+ok - corrupt, missing and incompatible ledgers and unverified credit stop before Claude
+ok - generated reviewer, fallback and fixer config, byte-exact reversal
+FM_TEST_END 2026-12-17T02:39:33Z tests/claude-api-lane.test.sh exit=0 duration_ms=16350 gate_skip=false
+FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0 duration_ms=16464
+FM_TEST_SUMMARY_FAMILY family=standalone count=1 duration_ms=16350 failed=0
+FM_TEST_SLOWEST rank=1 script=tests/claude-api-lane.test.sh duration_ms=16350
+exit=0

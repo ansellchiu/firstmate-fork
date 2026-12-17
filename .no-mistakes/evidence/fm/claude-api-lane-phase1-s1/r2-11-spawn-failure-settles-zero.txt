@@ -1,0 +1,30 @@
+# Round 2 scenario: spawn failure settles the reservation at $0 (Claude binary missing)
+$ ls $HOME/.local/bin  ->  claude.off
+### call with no Claude executable (emulator mode=success)
+exit=1 elapsed=0s
+-- stdout events:
+-- stderr:
+  claude-api-lane: insufficient quota (lane configuration, ledger or subprocess unavailable)
+-- emulator requests this call: 0
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|0
+-- sessions (id|reported):
+-- breakers:   soft_warnings: 
+
+### call after restoring the executable (reservation not leaked; admitted) (emulator mode=success)
+exit=0 elapsed=1s
+-- stdout events:
+   system ui_invalidate 
+   system init 
+   assistant  
+   user  
+   result success  is_error=False session_id=b2567208-31e7-4ced-8c5e-49078efac565 total_cost_usd=0.0044 result='{"ok":true}'
+-- stderr:
+-- emulator requests this call: 1
+    /v1/messages?beta=true claude-opus-5-5 helper_x_api_key=True helper_bearer=True oauth=False other_cred=False
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|0
+  2|2026-12|2026-12|3000000|4400
+-- sessions (id|reported):
+  b2567208-31e7-4ced-8c5e-49078efac565|4400
+-- breakers:   soft_warnings: 

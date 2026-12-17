@@ -1,0 +1,48 @@
+# Scenario: documented activation + rollback procedure applied to a lab COPY of the live ~/.no-mistakes/config.yaml (live file only read)
+## live config sha256 before: 8ffa1ab4f8f346bd
+$ sed "s|@CLAUDE_API_LANE@|$HOME/.local/bin/claude-api-lane|" bin/claude-api-lane-config.patch | patch -f --fuzz=0 -o "$candidate" "$backup"
+patching file '/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.MbTN5s/nmcfg/config.yaml.pre-credit.zjQFy1'
+patch exit=0
+$ diff -u "$backup" "$candidate"
+--- $LAB/nmcfg/config.yaml.pre-credit.zjQFy1	2026-12-17 10:29:47
++++ $LAB/nmcfg/config.yaml.credit.8QAfiZ	2026-12-17 10:29:47
+@@ -22,19 +22,27 @@
+   slack_days: 3
+ review_agents:
+   reviewer:
+-    agent: pi
+-    model: alibaba-plan/qwen4-max
++    agent: claude
++    model: claude-opus-5-5
+     effort: high
+     fallback:
+-    - agent: claude
++    - agent: pi
++      model: alibaba-plan/qwen4-max
++      effort: high
+   reviewer_after_round:
+     agent: claude
+     after_round: 2
++    fallback:
++    - agent: pi
++      model: alibaba-plan/qwen4-max
++      effort: high
+   fixer:
+     agent: pi
+   fixer_after_round:
+     agent: claude
+     after_round: 2
++agent_path_override:
++  claude: "~/.local/bin/claude-api-lane"
+ agent_args_override:
+   codex:
+   - -m
+activated (config now patched): 1 override line(s)
+parsed reviewer: {"agent": "claude", "model": "claude-opus-5-5", "effort": "high", "fallback": [{"agent": "pi", "model": "alibaba-plan/qwen4-max", "effort": "high"}]}
+parsed reviewer_after_round: {"agent": "claude", "after_round": 2, "fallback": [{"agent": "pi", "model": "alibaba-plan/qwen4-max", "effort": "high"}]}
+parsed fixer: {"agent": "pi"} fixer_after_round: {"agent": "claude", "after_round": 2}
+agent_path_override: {'claude': '~/.local/bin/claude-api-lane'}
+pi agent_config: {'model': 'deepseek-v4.1-flash-1214', 'effort': 'max', 'quota_provider': 'alibaba-plan'}
+## rollback
+rollback byte-exact: cmp exit=0
+## live config sha256 after: 8ffa1ab4f8f346bd (unchanged)

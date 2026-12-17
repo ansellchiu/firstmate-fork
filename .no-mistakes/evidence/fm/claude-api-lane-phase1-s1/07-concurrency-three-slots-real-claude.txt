@@ -1,0 +1,14 @@
+# Scenario: five simultaneous no-mistakes-shaped calls through real Claude Code 2.1.347 (emulator delays each response 5s) -> at most three admitted
+# empty ledger for 2026-12 (pre-lane spend $2.70273 is built in)
+-- 2.5s in: open reservations (actual IS NULL) = 3
+call 1: exit=0 result=LAB-OK stderr=
+call 2: exit=1 result=- stderr=claude-api-lane: insufficient quota (all three credit lane slots are occupied)
+call 3: exit=0 result=LAB-OK stderr=
+call 4: exit=1 result=- stderr=claude-api-lane: insufficient quota (all three credit lane slots are occupied)
+call 5: exit=0 result=LAB-OK stderr=
+-- emulator POST /v1/messages during batch: 3
+-- ledger invocations (id|started|cycle|closed|reserved|actual):
+  1|2026-12-17T02:29:09.883978+00:00|2026-12|2026-12|3000000|4400
+  2|2026-12-17T02:29:09.882517+00:00|2026-12|2026-12|3000000|4400
+  3|2026-12-17T02:29:09.883186+00:00|2026-12|2026-12|3000000|4400
+-- breakers:   soft_warnings: 

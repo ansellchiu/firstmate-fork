@@ -1,0 +1,78 @@
+# Round 2 scenario (adversarial): resumed session, ~$1.56 incremental spend per call, cumulative reaches ~$4.68 (> $3 per-invocation cap)
+# Real Claude Code 2.1.347 via bin/claude-api-lane @ 38b1a57e, localhost Anthropic Messages emulator (synthetic usage 390000 input / 20 output tokens per request)
+# Fresh ledger (init-ledger) + synthetic credit-only attestation in a disposable HOME.
+
+### call 1: fresh session (emulator mode=big:390000)
+exit=0 elapsed=0s
+-- stdout events:
+   system ui_invalidate 
+   system init 
+   assistant  
+   user  
+   result success  is_error=False session_id=57a11124-519e-460c-a83b-5b45a6390fc1 total_cost_usd=1.5604 result='{"ok":true}'
+-- stderr:
+-- emulator requests this call: 1
+    /v1/messages?beta=true claude-opus-5-5 helper_x_api_key=True helper_bearer=True oauth=False other_cred=False
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|1560400
+-- sessions (id|reported):
+  57a11124-519e-460c-a83b-5b45a6390fc1|1560400
+-- breakers:   soft_warnings: 
+
+### call 2: --resume 57a11124-519e-460c-a83b-5b45a6390fc1 (emulator mode=big:390000)
+exit=0 elapsed=1s
+-- stdout events:
+   system init 
+   assistant  
+   user  
+   result success  is_error=False session_id=57a11124-519e-460c-a83b-5b45a6390fc1 total_cost_usd=3.1208 result='{"ok":true}'
+-- stderr:
+-- emulator requests this call: 1
+    /v1/messages?beta=true claude-opus-5-5 helper_x_api_key=True helper_bearer=True oauth=False other_cred=False
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|1560400
+  2|2026-12|2026-12|3000000|1560400
+-- sessions (id|reported):
+  57a11124-519e-460c-a83b-5b45a6390fc1|3120800
+-- breakers:   soft_warnings: 
+
+### call 3: --resume 57a11124-519e-460c-a83b-5b45a6390fc1 again (Claude now reports cumulative > $3) (emulator mode=big:390000)
+exit=0 elapsed=0s
+-- stdout events:
+   system init 
+   assistant  
+   user  
+   result success  is_error=False session_id=57a11124-519e-460c-a83b-5b45a6390fc1 total_cost_usd=4.6812000000000005 result='{"ok":true}'
+-- stderr:
+-- emulator requests this call: 1
+    /v1/messages?beta=true claude-opus-5-5 helper_x_api_key=True helper_bearer=True oauth=False other_cred=False
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|1560400
+  2|2026-12|2026-12|3000000|1560400
+  3|2026-12|2026-12|3000000|1560401
+-- sessions (id|reported):
+  57a11124-519e-460c-a83b-5b45a6390fc1|4681201
+-- breakers:   soft_warnings: 
+
+### call 4: fresh small call after the resumes (must be admitted; no breaker) (emulator mode=success)
+exit=0 elapsed=0s
+-- stdout events:
+   system ui_invalidate 
+   system init 
+   assistant  
+   user  
+   result success  is_error=False session_id=1eb2bf5b-a380-47fe-9fb2-a2ae43ae33ce total_cost_usd=0.0044 result='{"ok":true}'
+-- stderr:
+-- emulator requests this call: 1
+    /v1/messages?beta=true claude-opus-5-5 helper_x_api_key=True helper_bearer=True oauth=False other_cred=False
+-- ledger invocations (id|cycle|closed_cycle|reserved|actual):
+  1|2026-12|2026-12|3000000|1560400
+  2|2026-12|2026-12|3000000|1560400
+  3|2026-12|2026-12|3000000|1560401
+  4|2026-12|2026-12|3000000|4400
+-- sessions (id|reported):
+  57a11124-519e-460c-a83b-5b45a6390fc1|4681201
+  1eb2bf5b-a380-47fe-9fb2-a2ae43ae33ce|4400
+-- breakers:   soft_warnings: 
+
+## cycle settled total incl. $2.70273 FIRST_SPEND: 7.388331 USD
