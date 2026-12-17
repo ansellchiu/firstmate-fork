@@ -623,6 +623,52 @@ SH
   pass "deferred stage: a receiver wake resume that outruns its room is reported as stopped"
 }
 
+# An admitted resume that finishes inside its room, whether it succeeds or
+# fails on its own, did not outrun the stage bound: it is reported neither as
+# stopped nor as deferred.
+test_deferred_handoff_admitted_resume_within_room_is_not_reported_stopped() {
+  local dir home primary fakebin out started status
+  for status in 0 3; do
+    dir="$TMP_ROOT/handoff-wake-finished-$status"
+    home="$dir/home"
+    primary="$dir/primary"
+    mkdir -p "$home/state" "$home/data/handoff" "$home/config" "$primary"
+    git init -q -b main "$primary"
+    cp -R "$ROOT/bin" "$primary/bin"
+    printf 'test primary\n' > "$primary/AGENTS.md"
+    git -C "$primary" add AGENTS.md bin
+    git -C "$primary" commit -qm 'seed primary default branch'
+    started="$dir/resume-started"
+    cat > "$primary/bin/fm-backlog-handoff.sh" <<SH
+#!/usr/bin/env bash
+[ "\${1:-}" = --resume-pending ] || exit 2
+: > "$started"
+exit $status
+SH
+    chmod +x "$primary/bin/fm-backlog-handoff.sh"
+    fakebin=$(fm_fakebin "$dir")
+    fm_fake_exit0 "$fakebin" gh treehouse tmux node
+    : > "$home/data/secondmates.md"
+    printf 'pending:corr-1\n' > "$home/state/.backlog-handoff-ios.wake-pending"
+
+    out=$(
+      PATH="$fakebin:$BASE_PATH" \
+      FM_HOME="$home" \
+      FM_ROOT_OVERRIDE="$primary" \
+      FM_BOOTSTRAP_NETWORK=only \
+      FM_SSH_CONNECT_TIMEOUT=1 \
+      FM_STARTUP_NETWORK_DEADLINE="$(( $(date +%s) + 30 ))" \
+      "$primary/bin/fm-bootstrap.sh" 2>&1
+    )
+    [ -e "$started" ] || fail "the pending receiver wake resume (exit $status) was never admitted: $out"
+    assert_not_contains "$out" "pending delivery stopped:" \
+      "a resume that finished inside its room (exit $status) was reported as stopped"
+    assert_not_contains "$out" "pending delivery deferred:" \
+      "an admitted resume (exit $status) was reported as never attempted"
+  done
+  pass "deferred stage: an admitted receiver wake resume that finishes inside its room is not reported stopped"
+}
+
 test_remote_inheritance_failure_names_its_own_error_not_an_unchanged_item() {
   local dir home primary fakebin log out sm_root sm_home line
   dir="$TMP_ROOT/inherit-failure"
@@ -1112,6 +1158,7 @@ test_deferred_stage_never_relaunches_at_defaults
 test_deferred_stage_never_relaunches_with_ample_room
 test_deferred_handoff_reports_a_pending_receiver_wake
 test_deferred_handoff_reports_a_stopped_receiver_wake_resume
+test_deferred_handoff_admitted_resume_within_room_is_not_reported_stopped
 test_remote_inheritance_failure_names_its_own_error_not_an_unchanged_item
 test_inherit_push_overlaps_items_and_replays_in_order
 test_inherit_push_failure_stops_new_sends
