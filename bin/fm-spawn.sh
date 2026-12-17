@@ -488,10 +488,11 @@
 #   ~/.local/share. Spawn checks <config>/muse/auth.json before creating an
 #   endpoint, pins TBH_CREDENTIAL_BACKEND=file and clears META_API_KEY.
 #   FM_MUSE_AUTH_MODE=api-key explicitly selects API-key mode instead. It
-#   accepts a nonempty META_API_KEY proven present in the worker environment
-#   (allowlisted when launch-env-allowlist is enabled), or a file-backed stored
-#   providers.meta.api_key in the selected auth file, clearing META_API_KEY and
-#   pinning TBH_CREDENTIAL_BACKEND=file for that stored-file path.
+#   accepts a nonempty META_API_KEY proven present in the tmux worker session
+#   (backend=tmux only; allowlisted when launch-env-allowlist is enabled), or a
+#   file-backed stored providers.meta.api_key in the selected auth file,
+#   clearing META_API_KEY and pinning TBH_CREDENTIAL_BACKEND=file for that
+#   stored-file path.
 # Orca environment source (config/launch-env-tmux-session):
 #   Optional local file containing one exact tmux session name (letters, digits,
 #   underscores or hyphens). Only fresh Orca spawns use it; other backends are
