@@ -26,7 +26,7 @@
 #                 "BOOTSTRAP_INFO: nudged fm-<id> with '<message>'",
 #                 "SECONDMATE_LIVENESS: secondmate <id>: skipped: <reason>|respawn failed after <cause>: <reason>|<cause>; not relaunched: <reason>|deferred: <reason>|stopped: <reason>",
 #                 "SECONDMATE_HANDOFF: secondmate <id>: pending delivery: <n> item(s)|unsafe outbox",
-#                 "SECONDMATE_HANDOFF: pending delivery deferred: <reason>",
+#                 "SECONDMATE_HANDOFF: pending delivery deferred: <reason>|stopped: <reason>",
 #                 "FMX: X mode on ..." or "FMX: X mode off ...",
 #                 "TREEHOUSE_POOL_REPORT: <pool finding or scan summary>" (only when
 #                 the config/treehouse-pool-report presence flag exists).
@@ -929,17 +929,21 @@ secondmate_handoff_pending() {
   return 1
 }
 
+# shellcheck disable=SC2329 # Invoked through bootstrap_network_bounded.
+secondmate_handoff_resume_one() {
+  "$SCRIPT_DIR/fm-backlog-handoff.sh" --resume-pending >/dev/null 2>&1 || true
+}
+
 secondmate_handoff_resume() {
+  local rc=0
   secondmate_handoff_pending || return 0
   if ! bootstrap_network_slot "$(bootstrap_ssh_connect_timeout)"; then
     echo "SECONDMATE_HANDOFF: pending delivery $BOOTSTRAP_NETWORK_DEFERRED"
     return 0
   fi
-  if [ -n "$BOOTSTRAP_NETWORK_ROOM" ]; then
-    fm_run_timed "$BOOTSTRAP_NETWORK_ROOM" "$SCRIPT_DIR/fm-backlog-handoff.sh" --resume-pending >/dev/null 2>&1 || true
-  else
-    "$SCRIPT_DIR/fm-backlog-handoff.sh" --resume-pending >/dev/null 2>&1 || true
-  fi
+  bootstrap_network_bounded secondmate_handoff_resume_one || rc=$?
+  [ "$rc" -ne 124 ] || echo "SECONDMATE_HANDOFF: pending delivery $BOOTSTRAP_NETWORK_CUT"
+  return 0
 }
 
 secondmate_handoff_detect() {

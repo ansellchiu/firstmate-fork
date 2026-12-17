@@ -573,6 +573,56 @@ test_deferred_handoff_reports_a_pending_receiver_wake() {
   pass "deferred stage: a pending receiver wake without room is reported as deferred"
 }
 
+# An admitted resume that outruns its room is cut off. With only a wake-pending
+# marker owed, no outbox reaches the handoff detector, so the cut itself must be
+# reported rather than leaving the retried wake silently unfinished.
+test_deferred_handoff_reports_a_stopped_receiver_wake_resume() {
+  local dir home primary fakebin out started began
+  dir="$TMP_ROOT/handoff-wake-stopped"
+  home="$dir/home"
+  primary="$dir/primary"
+  mkdir -p "$home/state" "$home/data/handoff" "$home/config" "$primary"
+  git init -q -b main "$primary"
+  cp -R "$ROOT/bin" "$primary/bin"
+  printf 'test primary\n' > "$primary/AGENTS.md"
+  git -C "$primary" add AGENTS.md bin
+  git -C "$primary" commit -qm 'seed primary default branch'
+  started="$dir/resume-started"
+  cat > "$primary/bin/fm-backlog-handoff.sh" <<SH
+#!/usr/bin/env bash
+[ "\${1:-}" = --resume-pending ] || exit 2
+: > "$started"
+sleep 30
+SH
+  chmod +x "$primary/bin/fm-backlog-handoff.sh"
+  fakebin=$(fm_fakebin "$dir")
+  fm_fake_exit0 "$fakebin" gh treehouse tmux node
+  : > "$home/data/secondmates.md"
+  printf 'pending:corr-1\n' > "$home/state/.backlog-handoff-ios.wake-pending"
+
+  began=$SECONDS
+  out=$(
+    PATH="$fakebin:$BASE_PATH" \
+    FM_HOME="$home" \
+    FM_ROOT_OVERRIDE="$primary" \
+    FM_BOOTSTRAP_NETWORK=only \
+    FM_SSH_CONNECT_TIMEOUT=1 \
+    FM_STARTUP_NETWORK_DEADLINE="$(( $(date +%s) + 6 ))" \
+    "$primary/bin/fm-bootstrap.sh" 2>&1
+  )
+  [ -e "$started" ] || fail "the pending receiver wake resume was never admitted: $out"
+  [ $(( SECONDS - began )) -lt 20 ] \
+    || fail "the slow resume was not cut off at its room: $(( SECONDS - began ))s"$'\n'"$out"
+  assert_contains "$out" \
+    "SECONDMATE_HANDOFF: pending delivery stopped: it outran the room the FM_STARTUP_NETWORK_TIMEOUT stage bound leaves" \
+    "a receiver wake resume cut off by its room vanished from the digest"
+  assert_not_contains "$out" "pending delivery deferred:" \
+    "an admitted resume was reported as never attempted"
+  [ -e "$home/state/.backlog-handoff-ios.wake-pending" ] \
+    || fail "a stopped resume lost the owed receiver wake"
+  pass "deferred stage: a receiver wake resume that outruns its room is reported as stopped"
+}
+
 test_remote_inheritance_failure_names_its_own_error_not_an_unchanged_item() {
   local dir home primary fakebin log out sm_root sm_home line
   dir="$TMP_ROOT/inherit-failure"
@@ -1061,6 +1111,7 @@ test_deferred_stage_stops_a_slow_remote_probe_before_the_reserve
 test_deferred_stage_never_relaunches_at_defaults
 test_deferred_stage_never_relaunches_with_ample_room
 test_deferred_handoff_reports_a_pending_receiver_wake
+test_deferred_handoff_reports_a_stopped_receiver_wake_resume
 test_remote_inheritance_failure_names_its_own_error_not_an_unchanged_item
 test_inherit_push_overlaps_items_and_replays_in_order
 test_inherit_push_failure_stops_new_sends
