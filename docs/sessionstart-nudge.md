@@ -117,6 +117,7 @@ The requested session start remains idempotent.
 `bin/fm-session-start.sh --reemit` owns these re-emit details:
 
 - Which work a re-emit skips.
+- The context pointers and compact-source held backlog summary.
 - Its true-start AGENTS.md baseline.
 - Its supported stale-instruction refresh pairs.
 
@@ -246,6 +247,7 @@ Claude caps one hook output string at 10,000 characters.
 Above the cap the model receives a preview of the first 2,000 characters plus the path of a saved file, and is not asked to read that file.
 The FIRST CONTEXT block described below therefore carries the instruction to read the saved file on a full session start.
 A context re-emit instead prints each bulky section, including extension contributions, as a one-line pointer to its file or command, so it stays under the cap, and its short `RE-EMIT CUE`, printed right after FIRST CONTEXT, says to read a pointed file only when the turn needs it.
+For a compact-source re-emit, FIRST CONTEXT still carries pinned preferences, OPEN DECISIONS keeps task IDs and keys with shorter summaries, and FLEET STATE shows up to five held backlog rows once, oldest task dates first, with a total and a pointer to the rest.
 Observed on Claude Code 2.1.273, 2.1.274, and 2.1.288: when SessionStart hook output exceeds about 10,000 characters, the model receives a roughly 2 KB preview plus a persisted full-output file rather than the whole digest inline.
 That limit is observed behavior, not an authoritative documented ceiling.
 `bin/fm-session-start.sh` therefore emits a compact FIRST CONTEXT block under 2,000 bytes as its first output, ahead of the SESSION START header, so the instruction for a saved output and the captain's `# Identity` section survive that preview.
