@@ -3858,12 +3858,13 @@ muse_file_credential_state() {
           elif type != "object" then "malformed"
           elif .storage == "keychain" then "keychain-backed"
           elif .storage != null and .storage != "file" then "unsupported storage"
-          elif .api_key != null then
-            if $mode == "api-key" then
-              if (.api_key | literal_token) then "usable"
-              else "missing or invalid API key" end
-            else "stored API key" end
-          elif $mode == "api-key" then "missing stored API key"
+          elif $mode == "api-key" then
+            if .api_key == null then "missing stored API key"
+            elif (.api_key | literal_token) then "usable"
+            else "missing or invalid API key" end
+          # A device-code login stores the API key Muse mints from it; only a
+          # key outside an OAuth login is a stored API-key credential.
+          elif .api_key != null and .mechanism != "oauth" then "stored API key"
           elif (.access_token | literal_token) then "usable"
           else "missing or invalid access token" end
       end

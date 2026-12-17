@@ -365,6 +365,8 @@ blank-token|missing or invalid access token|{"schema_version":1,"providers":{"me
 nonliteral-token|missing or invalid access token|{"schema_version":1,"providers":{"meta":{"storage":"file","access_token":"$synthetic-secret"}}}
 invalid-token|missing or invalid access token|{"schema_version":1,"providers":{"meta":{"storage":"file","access_token":"synthetic-secret\n"}}}
 stored-key|stored API key|{"schema_version":1,"providers":{"meta":{"storage":"file","api_key":"synthetic-secret","access_token":"synthetic-secret"}}}
+pasted-key|stored API key|{"schema_version":1,"providers":{"meta":{"mechanism":"api_key","obtained_via":"pasted_key","api_key":"synthetic-secret","access_token":"synthetic-secret"}}}
+oauth-key-no-token|missing or invalid access token|{"schema_version":1,"providers":{"meta":{"mechanism":"oauth","obtained_via":"device_code","api_key":"synthetic-secret"}}}
 EOF
   pass "Muse subscription mode rejects unusable files before creating an endpoint even with a worker key"
 }
@@ -399,6 +401,31 @@ EOF
   status=$?
   expect_code 0 "$status" "muse spawn should accept a stored credential"
   pass "muse spawn accepts a stored credential without META_API_KEY"
+}
+
+# A file-backend device-code `muse login` stores its OAuth access token together
+# with the API key Muse mints from that login (Muse reports this as its
+# subscription lane, distinct from a pasted stored_api_key). The layout below is
+# the redacted structure of a real `TBH_CREDENTIAL_BACKEND=file muse login`
+# recorded on 2026-12-15, with synthetic values.
+test_spawn_accepts_file_backend_oauth_login_with_minted_key() {
+  local rec case_dir home proj wt fakebin id out status launch
+  rec=$(make_spawn_case oauth-minted-key)
+  IFS='|' read -r case_dir home proj wt fakebin id <<EOF
+$rec
+EOF
+  printf '%s\n' '{"schema_version":1,"providers":{"meta":{"access_token":"synthetic-access-token","api_base_url":"https://api.example.invalid/v1","api_key":"synthetic-minted-key","mechanism":"oauth","obtained_via":"device_code","subs_active":true,"user_email":"synthetic@example.invalid","user_full_name":"Synthetic"}}}' \
+    > "$home/xdgconfig/muse/auth.json"
+  out=$(FM_TEST_MUSE_KEY='ambient-secret' FM_TEST_MUSE_WORKER_KEY='' \
+    run_muse_spawn "$home" "$proj" "$wt" "$fakebin" "$id" --mode no-mistakes --yolo off)
+  status=$?
+  expect_code 0 "$status" "subscription mode refused a file-backend OAuth login with its minted key: $out"
+  launch=$(cat "$home/launch.log")
+  assert_contains "$launch" '-u META_API_KEY TBH_CREDENTIAL_BACKEND=file' \
+    "OAuth login launch omitted the subscription authentication boundary"
+  assert_not_contains "$out$launch" 'synthetic-minted-key' "OAuth login spawn exposed the minted key"
+  assert_not_contains "$launch" 'ambient-secret' "OAuth login launch inherited an ambient key"
+  pass "Muse subscription mode accepts a file-backend OAuth login that carries its minted key"
 }
 
 test_spawn_api_key_mode_accepts_stored_file_api_key() {
@@ -1066,6 +1093,7 @@ test_spawn_maps_effort_and_model
 test_spawn_refuses_unusable_file_credentials
 test_spawn_refuses_caller_only_environment_credential
 test_spawn_accepts_stored_credential
+test_spawn_accepts_file_backend_oauth_login_with_minted_key
 test_spawn_api_key_mode_accepts_stored_file_api_key
 test_spawn_api_key_mode_refuses_unusable_stored_keys
 test_spawn_resolves_relative_xdg_roots
