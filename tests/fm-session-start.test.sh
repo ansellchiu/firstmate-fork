@@ -1875,7 +1875,7 @@ EOF
   pass "session start: transient tmux unreadability never licenses a relaunch"
 }
 
-test_session_start_preserves_proven_bare_shell_recovery() {
+test_session_start_reports_bare_shell_for_the_watcher() {
   local rec root home fakebin mate log spawned out
   rec=$(prepare_session_start_secondmate secondmate-bare-shell)
   IFS='|' read -r root home fakebin mate log spawned <<EOF
@@ -1886,14 +1886,17 @@ EOF
   wait_for_network_stage "$home" "$root" || fail "the deferred network stage never published"
 
   out=$(network_stage_report "$home" "$root")
-  assert_not_contains "$out" "SECONDMATE_LIVENESS:" "successful bare-shell recovery should stay non-actionable"
-  assert_contains "$(cat "$log")" "kill-window -t =firstmate:=fm-$SESSION_START_SECOND_MATE_ID" \
-    "the proven bare-shell path did not remove its existing dead endpoint"
-  assert_contains "$(cat "$log")" "new-window" "the proven bare-shell path did not relaunch"
-  pass "session start: the proven bare-shell recovery path remains intact"
+  assert_contains "$out" \
+    "SECONDMATE_LIVENESS: secondmate $SESSION_START_SECOND_MATE_ID: confirmed agent absence on existing endpoint; not relaunched:" \
+    "session start did not report the bare-shell endpoint for the watcher"
+  assert_not_contains "$(cat "$log")" "kill-window" "session start closed the bare-shell endpoint"
+  assert_not_contains "$(cat "$log")" "new-window" "session start replaced the bare-shell endpoint"
+  [ ! -e "$home/state/.secondmate-relaunch-$SESSION_START_SECOND_MATE_ID" ] \
+    || fail "session start recorded a bare-shell relaunch attempt"
+  pass "session start: the watcher owns bare-shell recovery"
 }
 
-test_session_start_relaunches_herdr_husk_secondmate() {
+test_session_start_reports_herdr_husk_for_the_watcher() {
   local rec root home fakebin mate log state out
   rec=$(prepare_session_start_herdr_secondmate secondmate-herdr-husk)
   IFS='|' read -r root home fakebin mate log state <<EOF
@@ -1904,12 +1907,16 @@ EOF
   wait_for_network_stage "$home" "$root" || fail "the deferred network stage never published"
 
   out=$(network_stage_report "$home" "$root")
-  assert_not_contains "$out" "SECONDMATE_LIVENESS:" "successful Herdr husk recovery should stay non-actionable"
-  assert_contains "$(cat "$log")" "pane close p-old" "session start did not close the confirmed Herdr husk"
-  assert_contains "$(cat "$log")" "tab create" "session start did not relaunch the Herdr secondmate"
-  assert_grep 'herdr_pane_id=p-new' "$home/state/$SESSION_START_HERDR_SECOND_MATE_ID.meta" \
-    "the real respawn path did not record the replacement Herdr pane"
-  pass "session start: a confirmed Herdr husk is closed and relaunched"
+  assert_contains "$out" \
+    "SECONDMATE_LIVENESS: secondmate $SESSION_START_HERDR_SECOND_MATE_ID: confirmed agent absence on existing endpoint; not relaunched:" \
+    "session start did not report the Herdr husk endpoint for the watcher"
+  assert_not_contains "$(cat "$log")" "pane close" "session start closed the Herdr husk endpoint"
+  assert_not_contains "$(cat "$log")" "tab create" "session start replaced the Herdr husk endpoint"
+  [ ! -e "$home/state/.secondmate-relaunch-$SESSION_START_HERDR_SECOND_MATE_ID" ] \
+    || fail "session start recorded a Herdr husk relaunch attempt"
+  grep -Fxq 'herdr_pane_id=p-old' "$home/state/$SESSION_START_HERDR_SECOND_MATE_ID.meta" \
+    || fail "session start changed the recorded Herdr pane"
+  pass "session start: the watcher owns Herdr husk recovery"
 }
 
 # --- endpoint liveness: tmux and herdr, live and dead ------------------------
@@ -3800,8 +3807,8 @@ test_read_only_session_declares_skipped_network_checks
 test_tasks_axi_compatibility_is_probed_once
 test_session_start_preserves_ambiguous_pi_process
 test_session_start_preserves_transiently_unreadable_tmux
-test_session_start_preserves_proven_bare_shell_recovery
-test_session_start_relaunches_herdr_husk_secondmate
+test_session_start_reports_bare_shell_for_the_watcher
+test_session_start_reports_herdr_husk_for_the_watcher
 test_status_tail_bounding
 test_status_tail_line_cap
 test_orphan_status_logs_are_summarized
