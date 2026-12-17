@@ -1,0 +1,58 @@
+=== case: missing
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EOps1T/xdg/missing/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EOps1T/xdg/missing/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-missing-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: muse subscription credential preflight refused '$LAB/xdg/missing/config/muse/auth.json' (missing); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash )
+meta: absent
+
+=== case: empty
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EOps1T/xdg/empty/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EOps1T/xdg/empty/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-empty-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: muse subscription credential preflight refused '$LAB/xdg/empty/config/muse/auth.json' (empty); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash )
+meta: absent
+
+=== case: directory
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EOps1T/xdg/directory/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EOps1T/xdg/directory/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-directory-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: muse subscription credential preflight refused '$LAB/xdg/directory/config/muse/auth.json' (unreadable); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash )
+meta: absent
+
+=== case: malformed-nonempty
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EOps1T/xdg/malformed-nonempty/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EOps1T/xdg/malformed-nonempty/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-malformed-nonempty-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: muse subscription credential preflight refused '$LAB/xdg/malformed-nonempty/config/muse/auth.json' (malformed); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash )
+meta: absent
+
+=== case: keychain-pointer
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EOps1T/xdg/keychain-pointer/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EOps1T/xdg/keychain-pointer/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-keychain-pointer-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: muse subscription credential preflight refused '$LAB/xdg/keychain-pointer/config/muse/auth.json' (keychain-backed); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash )
+meta: absent
+
+=== case: empty-file-backend-marker
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EOps1T/xdg/empty-file-backend-marker/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EOps1T/xdg/empty-file-backend-marker/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-empty-file-backend-marker-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: muse subscription credential preflight refused '$LAB/xdg/empty-file-backend-marker/config/muse/auth.json' (missing or invalid access token); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash )
+meta: absent
+
+=== case: no-meta-provider
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EOps1T/xdg/no-meta-provider/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.EOps1T/xdg/no-meta-provider/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-no-meta-provider-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: muse subscription credential preflight refused '$LAB/xdg/no-meta-provider/config/muse/auth.json' (missing Meta login); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash )
+meta: absent
+
+=== project worktrees after all refusals:
+$LAB/projects/synthetic-public 19ec633 [main]

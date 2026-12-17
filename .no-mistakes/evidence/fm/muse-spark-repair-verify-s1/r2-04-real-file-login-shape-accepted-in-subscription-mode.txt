@@ -1,0 +1,20 @@
+# Synthetic values in the key layout recorded for a real 'TBH_CREDENTIAL_BACKEND=file muse login' (schema_version 1; providers.meta{access_token,api_base_url,api_key,mechanism=oauth,obtained_via=device_code,subs_active,user_email,user_full_name}; storage absent). Round 1 refused this as (stored API key); target commit must accept it.
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/real-login-b/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/real-login-b/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-real-login-b-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+warning: $LAB/data/muse-real-login-b-x1/launch-brief.md records no ship branch; defaulting to legacy branch fm/muse-real-login-b-x1
+warning: $LAB/data/muse-real-login-b-x1/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned muse-real-login-b-x1 harness=muse kind=ship mode=no-mistakes yolo=off window=primary:fm-muse-real-login-b-x1 worktree=~/.treehouse/synthetic-public-b56788/7/synthetic-public
+exit=0
+endpoint: created (windows now: primary:bash primary:fm-muse-usable-subscription-x1 primary:fm-muse-real-login-shape-x1 primary:fm-muse-apikey-stored-x1 primary:fm-muse-apikey-session-x1 primary:fm-muse-sub-with-session-key-x1 primary:fm-muse-usable-sub-b-x1 primary:fm-muse-real-login-b-x1 )
+meta: $LAB/state/muse-real-login-b-x1.meta present
+--- auth prefix in the rendered worker launch script:
+env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS -u META_API_KEY TBH_CREDENTIAL_BACKEND=file XDG_CONFIG_HOME=
+--- env observed by the launched worker process (recorded by the synthetic muse boundary; META_API_KEY value masked):
+META_API_KEY=<unset>
+TBH_CREDENTIAL_BACKEND=file
+XDG_CONFIG_HOME=$LAB/xdg/real-login-b/config
+XDG_DATA_HOME=$LAB/xdg/real-login-b/data
+argv0=$LAB/shimbin/muse
+--- pane start commands / launch scripts containing the caller key value or any synthetic file secret (expect 0):
+0

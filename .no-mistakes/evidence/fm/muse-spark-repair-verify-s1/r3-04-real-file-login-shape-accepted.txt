@@ -1,0 +1,18 @@
+# Synthetic values in the redacted key layout of a real 'TBH_CREDENTIAL_BACKEND=file muse login' (schema 1; meta{access_token,api_base_url,api_key,mechanism=oauth,obtained_via=device_code,subs_active,user_email,user_full_name}; no storage). Round 1 refused it as (stored API key).
+=== case: real-login (FM_MUSE_AUTH_MODE=subscription)
+$ XDG_CONFIG_HOME=$LAB/xdg/real-login/config XDG_DATA_HOME=$LAB/xdg/real-login/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain bin/fm-spawn.sh muse-real-login-r3 $LAB/src/synthetic-public muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+warning: $LAB/data/muse-real-login-r3/launch-brief.md records no ship branch; defaulting to legacy branch fm/muse-real-login-r3
+warning: $LAB/data/muse-real-login-r3/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned muse-real-login-r3 harness=muse kind=ship mode=no-mistakes yolo=off window=primary:fm-muse-real-login-r3 worktree=$LAB/th/.treehouse/synthetic-public-ec6332/2/synthetic-public
+exit=0
+endpoint: created (window ids now: @0 @1 @2 ; names: bash fm-muse-usable-sub-r3 fm-muse-real-login-r3 )
+meta: $LAB/state/muse-real-login-r3.meta present
+--- auth prefix in the rendered worker launch command (pane start / staged launch script):
+--- env observed by the launched worker process (muse boundary shim; key value masked):
+META_API_KEY=<unset>
+TBH_CREDENTIAL_BACKEND=file
+XDG_CONFIG_HOME=$LAB/xdg/real-login/config
+XDG_DATA_HOME=$LAB/xdg/real-login/data
+argv0=$LAB/shimbin/muse
+

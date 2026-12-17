@@ -1,0 +1,19 @@
+--- occurrences of any caller key / synthetic file secret in panes, lab state/data launch artifacts (expect 0):
+0
+# Rendered worker launch-script auth prefix per accepted spawn (from fm-spawn's staged /tmp/fm-<id>+<hash>/launch.*.sh):
+muse-usable-sub-r3: env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS -u META_API_KEY TBH_CREDENTIAL_BACKEND=file XDG_CONFIG_HOME=
+muse-real-login-r3: env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS -u META_API_KEY TBH_CREDENTIAL_BACKEND=file XDG_CONFIG_HOME=
+muse-apikey-stored-r3: env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS -u META_API_KEY TBH_CREDENTIAL_BACKEND=file XDG_CONFIG_HOME=
+muse-apikey-session-r3: env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS XDG_CONFIG_HOME=
+muse-sub-sesskey-r3: env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_PI_HARNESS -u META_API_KEY TBH_CREDENTIAL_BACKEND=file XDG_CONFIG_HOME=
+
+# Synthetic caller key / file secrets found in staged launch scripts under /tmp/fm-muse-*-r3* (expect 0):
+0
+
+# Worker panes (lab socket) - last screen of the usable subscription worker:
+export FM_HOME='$LAB'
+achiu@achiu-macbook synthetic-public % export FM_HOME='/private/var/folders/52/x
+cqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.VGQC74'
+achiu@achiu-macbook synthetic-public % . '/tmp/fm-muse-usable-sub-r3+4bfecfc19b0
+c4c15202832738598717f2b86610f7894e93a85f6363da17c196f/launch.s1797517197.65462.1
+8625.sh'

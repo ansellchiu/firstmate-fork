@@ -1,0 +1,93 @@
+=== case: missing
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/missing/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/missing/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-missing-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: muse subscription credential preflight refused '$LAB/xdg/missing/config/muse/auth.json' (missing); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash primary:fm-muse-usable-subscription-x1 )
+meta: absent
+
+=== case: empty
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/empty/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/empty/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-empty-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: muse subscription credential preflight refused '$LAB/xdg/empty/config/muse/auth.json' (empty); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash primary:fm-muse-usable-subscription-x1 )
+meta: absent
+
+=== case: dir
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/dir/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/dir/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-dir-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: muse subscription credential preflight refused '$LAB/xdg/dir/config/muse/auth.json' (unreadable); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash primary:fm-muse-usable-subscription-x1 )
+meta: absent
+
+=== case: malformed-nonempty
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/malformed-nonempty/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/malformed-nonempty/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-malformed-nonempty-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: muse subscription credential preflight refused '$LAB/xdg/malformed-nonempty/config/muse/auth.json' (malformed); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash primary:fm-muse-usable-subscription-x1 )
+meta: absent
+
+=== case: keychain-pointer-v2
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/keychain-pointer-v2/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/keychain-pointer-v2/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-keychain-pointer-v2-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: muse subscription credential preflight refused '$LAB/xdg/keychain-pointer-v2/config/muse/auth.json' (malformed); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash primary:fm-muse-usable-subscription-x1 )
+meta: absent
+
+=== case: keychain-pointer-v1
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/keychain-pointer-v1/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/keychain-pointer-v1/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-keychain-pointer-v1-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: muse subscription credential preflight refused '$LAB/xdg/keychain-pointer-v1/config/muse/auth.json' (keychain-backed); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash primary:fm-muse-usable-subscription-x1 )
+meta: absent
+
+=== case: empty-file-backend-marker
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/empty-file-backend-marker/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/empty-file-backend-marker/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-empty-file-backend-marker-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: muse subscription credential preflight refused '$LAB/xdg/empty-file-backend-marker/config/muse/auth.json' (missing or invalid access token); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash primary:fm-muse-usable-subscription-x1 )
+meta: absent
+
+=== case: no-meta-provider
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/no-meta-provider/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/no-meta-provider/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-no-meta-provider-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: muse subscription credential preflight refused '$LAB/xdg/no-meta-provider/config/muse/auth.json' (missing Meta login); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash primary:fm-muse-usable-subscription-x1 )
+meta: absent
+
+=== case: pasted-stored-api-key
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/pasted-stored-api-key/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/pasted-stored-api-key/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-pasted-stored-api-key-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: muse subscription credential preflight refused '$LAB/xdg/pasted-stored-api-key/config/muse/auth.json' (stored API key); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash primary:fm-muse-usable-subscription-x1 )
+meta: absent
+
+=== case: oauth-key-without-token
+$ XDG_CONFIG_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/oauth-key-without-token/config XDG_DATA_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.SCCfUh/xdg/oauth-key-without-token/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-oauth-key-without-token-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: muse subscription credential preflight refused '$LAB/xdg/oauth-key-without-token/config/muse/auth.json' (missing or invalid access token); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash primary:fm-muse-usable-subscription-x1 )
+meta: absent
+
+=== project worktrees after all refusals:
+$LAB/projects/synthetic-public e728b77 [main]
+~/.treehouse/synthetic-public-b56788/1/synthetic-public                               e728b77 (detached HEAD)

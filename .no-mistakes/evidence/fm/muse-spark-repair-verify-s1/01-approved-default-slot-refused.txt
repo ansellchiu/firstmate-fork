@@ -1,0 +1,6 @@
+$ XDG_CONFIG_HOME=~/.config XDG_DATA_HOME=~/.local/share FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-approved-default-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: muse subscription credential preflight refused '~/.config/muse/auth.json' (malformed); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash )
+meta: absent

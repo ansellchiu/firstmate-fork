@@ -1,0 +1,11 @@
+# target commit 20cb7f1f; approved slot redacted structure (no values printed):
+{"schema_version":2,"meta_keys":["api_base_url","mechanism","obtained_via","storage","subs_active","user_email","user_full_name"],"storage":"keychain","mechanism":"oauth","has_access_token":false,"has_api_key":false}
+mtime: Dec 17 21:46:59 2026
+=== case: approved-default (FM_MUSE_AUTH_MODE=subscription)
+$ XDG_CONFIG_HOME=~/.config XDG_DATA_HOME=~/.local/share FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain bin/fm-spawn.sh muse-approved-default-r3 $LAB/src/synthetic-public muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: muse subscription credential preflight refused '~/.config/muse/auth.json' (keychain-backed); store a file-backed subscription login in that slot with 'TBH_CREDENTIAL_BACKEND=file muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (window ids unchanged: @0 )
+meta: absent
+

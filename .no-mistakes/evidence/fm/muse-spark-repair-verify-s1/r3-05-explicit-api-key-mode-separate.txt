@@ -1,0 +1,81 @@
+## A: api-key mode, no worker META_API_KEY, file holds only an access token -> refuse
+=== case: apikey-missing (FM_MUSE_AUTH_MODE=api-key)
+$ XDG_CONFIG_HOME=$LAB/xdg/apikey-missing/config XDG_DATA_HOME=$LAB/xdg/apikey-missing/data FM_MUSE_AUTH_MODE=api-key META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain bin/fm-spawn.sh muse-apikey-missing-r3 $LAB/src/synthetic-public muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: muse API-key mode cannot prove META_API_KEY is present in the tmux worker environment and '$LAB/xdg/apikey-missing/config/muse/auth.json' has no usable file-backed stored API key (missing stored API key); allow META_API_KEY in that worker environment or store a file-backed API key with 'muse auth set --provider meta --api-key-stdin'
+exit=1
+endpoint: none created (window ids unchanged: @0 @1 @2 )
+meta: absent
+
+## B: api-key mode, no worker META_API_KEY, file-backed stored api_key -> accept, file backend pinned, env key cleared
+=== case: apikey-stored (FM_MUSE_AUTH_MODE=api-key)
+$ XDG_CONFIG_HOME=$LAB/xdg/apikey-stored/config XDG_DATA_HOME=$LAB/xdg/apikey-stored/data FM_MUSE_AUTH_MODE=api-key META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain bin/fm-spawn.sh muse-apikey-stored-r3 $LAB/src/synthetic-public muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+warning: $LAB/data/muse-apikey-stored-r3/launch-brief.md records no ship branch; defaulting to legacy branch fm/muse-apikey-stored-r3
+warning: $LAB/data/muse-apikey-stored-r3/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned muse-apikey-stored-r3 harness=muse kind=ship mode=no-mistakes yolo=off window=primary:fm-muse-apikey-stored-r3 worktree=$LAB/th/.treehouse/synthetic-public-ec6332/3/synthetic-public
+exit=0
+endpoint: created (window ids now: @0 @1 @2 @3 ; names: bash fm-muse-usable-sub-r3 fm-muse-real-login-r3 fm-muse-apikey-stored-r3 )
+meta: $LAB/state/muse-apikey-stored-r3.meta present
+--- auth prefix in the rendered worker launch command (pane start / staged launch script):
+--- env observed by the launched worker process (muse boundary shim; key value masked):
+META_API_KEY=<unset>
+TBH_CREDENTIAL_BACKEND=file
+XDG_CONFIG_HOME=$LAB/xdg/apikey-stored/config
+XDG_DATA_HOME=$LAB/xdg/apikey-stored/data
+argv0=$LAB/shimbin/muse
+
+## C: api-key mode, META_API_KEY present in the lab tmux session env, auth file missing -> accept, key kept, backend not pinned
+=== case: apikey-session (FM_MUSE_AUTH_MODE=api-key)
+$ XDG_CONFIG_HOME=$LAB/xdg/apikey-session/config XDG_DATA_HOME=$LAB/xdg/apikey-session/data FM_MUSE_AUTH_MODE=api-key META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain bin/fm-spawn.sh muse-apikey-session-r3 $LAB/src/synthetic-public muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+warning: $LAB/data/muse-apikey-session-r3/launch-brief.md records no ship branch; defaulting to legacy branch fm/muse-apikey-session-r3
+warning: $LAB/data/muse-apikey-session-r3/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned muse-apikey-session-r3 harness=muse kind=ship mode=no-mistakes yolo=off window=primary:fm-muse-apikey-session-r3 worktree=$LAB/th/.treehouse/synthetic-public-ec6332/4/synthetic-public
+exit=0
+endpoint: created (window ids now: @0 @1 @2 @3 @4 ; names: bash fm-muse-usable-sub-r3 fm-muse-real-login-r3 fm-muse-apikey-stored-r3 fm-muse-apikey-session-r3 )
+meta: $LAB/state/muse-apikey-session-r3.meta present
+--- auth prefix in the rendered worker launch command (pane start / staged launch script):
+--- env observed by the launched worker process (muse boundary shim; key value masked):
+META_API_KEY=<set:len 24>
+TBH_CREDENTIAL_BACKEND=<unset>
+XDG_CONFIG_HOME=$LAB/xdg/apikey-session/config
+XDG_DATA_HOME=$LAB/xdg/apikey-session/data
+argv0=$LAB/shimbin/muse
+
+## D: subscription mode, META_API_KEY present in the lab tmux session env, usable file -> worker key still cleared
+=== case: sub-sesskey (FM_MUSE_AUTH_MODE=subscription)
+$ XDG_CONFIG_HOME=$LAB/xdg/sub-sesskey/config XDG_DATA_HOME=$LAB/xdg/sub-sesskey/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain bin/fm-spawn.sh muse-sub-sesskey-r3 $LAB/src/synthetic-public muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+warning: $LAB/data/muse-sub-sesskey-r3/launch-brief.md records no ship branch; defaulting to legacy branch fm/muse-sub-sesskey-r3
+warning: $LAB/data/muse-sub-sesskey-r3/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+spawned muse-sub-sesskey-r3 harness=muse kind=ship mode=no-mistakes yolo=off window=primary:fm-muse-sub-sesskey-r3 worktree=$LAB/th/.treehouse/synthetic-public-ec6332/5/synthetic-public
+exit=0
+endpoint: created (window ids now: @0 @1 @2 @3 @4 @5 ; names: bash fm-muse-usable-sub-r3 fm-muse-real-login-r3 fm-muse-apikey-stored-r3 fm-muse-apikey-session-r3 fm-muse-sub-sesskey-r3 )
+meta: $LAB/state/muse-sub-sesskey-r3.meta present
+--- auth prefix in the rendered worker launch command (pane start / staged launch script):
+--- env observed by the launched worker process (muse boundary shim; key value masked):
+META_API_KEY=<unset>
+TBH_CREDENTIAL_BACKEND=file
+XDG_CONFIG_HOME=$LAB/xdg/sub-sesskey/config
+XDG_DATA_HOME=$LAB/xdg/sub-sesskey/data
+argv0=$LAB/shimbin/muse
+
+## E (adversarial): subscription mode, META_API_KEY in the lab session env, NO auth file -> refuse (session key must not satisfy subscription)
+=== case: sub-sesskey-nofile (FM_MUSE_AUTH_MODE=subscription)
+$ XDG_CONFIG_HOME=$LAB/xdg/sub-sesskey-nofile/config XDG_DATA_HOME=$LAB/xdg/sub-sesskey-nofile/data FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain bin/fm-spawn.sh muse-sub-sesskey-nofile-r3 $LAB/src/synthetic-public muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: muse subscription credential preflight refused '$LAB/xdg/sub-sesskey-nofile/config/muse/auth.json' (missing); store a file-backed subscription login in that slot with 'TBH_CREDENTIAL_BACKEND=file muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (window ids unchanged: @0 @1 @2 @3 @4 @5 )
+meta: absent
+
+## F: invalid mode value -> refuse
+=== case: badmode (FM_MUSE_AUTH_MODE=bogus)
+$ XDG_CONFIG_HOME=$LAB/xdg/badmode/config XDG_DATA_HOME=$LAB/xdg/badmode/data FM_MUSE_AUTH_MODE=bogus META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain bin/fm-spawn.sh muse-badmode-r3 $LAB/src/synthetic-public muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+error: FM_MUSE_AUTH_MODE must be subscription or api-key
+exit=1
+endpoint: none created (window ids unchanged: @0 @1 @2 @3 @4 @5 )
+meta: absent
+

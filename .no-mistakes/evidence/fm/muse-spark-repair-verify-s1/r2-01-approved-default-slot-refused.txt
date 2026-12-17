@@ -1,0 +1,16 @@
+# target commit 6bd993a3; approved slot redacted structure:
+{"schema_version":2,"meta_keys":["api_base_url","mechanism","obtained_via","storage","subs_active","user_email","user_full_name"],"storage":"keychain","mechanism":"oauth","obtained_via":"device_code"}
+mtime: Dec 17 21:46
+$ XDG_CONFIG_HOME=~/.config XDG_DATA_HOME=~/.local/share FM_MUSE_AUTH_MODE=subscription META_API_KEY=<caller-synthetic> TBH_CREDENTIAL_BACKEND=keychain fm-spawn.sh muse-approved-default-x1 <synthetic-public-project> muse --mode no-mistakes --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home $LAB
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  watcher supervision needs Stop-owned automatic recovery; inspect the hook registration and startup status before ending the turn.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error: muse subscription credential preflight refused '~/.config/muse/auth.json' (malformed); store a file-backed subscription login in that slot with 'muse login', or set FM_MUSE_AUTH_MODE=api-key for an explicit API-key credential
+exit=1
+endpoint: none created (windows unchanged: primary:bash primary:fm-muse-usable-subscription-x1 )
+meta: absent
