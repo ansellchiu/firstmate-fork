@@ -1,0 +1,2 @@
+ok - compact re-emit keeps safety and pinned context while bounding held rows and decision summaries
+# fm-session-start.test.sh: all assertions passed
