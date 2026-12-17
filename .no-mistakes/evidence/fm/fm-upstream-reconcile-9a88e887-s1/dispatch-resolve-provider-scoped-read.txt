@@ -1,0 +1,28 @@
+### No account lists; rule_1 -> codex, default -> claude; model picks rule_1; quota-axi = logging stub
+dispatch-resolve:
+  status: clear
+  model: lab-model   latency_ms: 19   tokens: 100/20
+  rule: rule_1 (Backend refactor work in shell scripts.)   confidence: 0.92
+  probabilities: rule_1=0.95 default=0.05
+  note: rule matched
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=60%  spendPriority=-1  runway=through_reset  -> eligible
+  profile: --harness 'codex' --model 'gpt-5.6-sol'
+exit=0
+quota-axi calls:
+  quota-axi --provider codex --json  CLAUDE_CONFIG_DIR=<unset> CODEX_HOME=<unset>
+task record: {"task":"t1","status":"clear","profile":{"harness":"codex","model":"gpt-5.6-sol","effort":null}}
+
+### Same, model picks default (claude)
+dispatch-resolve:
+  status: clear
+  model: lab-model   latency_ms: 18   tokens: 100/20
+  rule: default (No listed rule applies to this task.)   confidence: 0.92
+  probabilities: rule_1=0.05 default=0.95
+  note: no rule matched
+  candidate: claude:sonnet  provider=claude  scope=all_models  remaining=60%  spendPriority=-1  runway=through_reset  -> eligible
+  profile: --harness 'claude' --model 'sonnet' --effort 'high'
+exit=0
+quota-axi calls:
+  quota-axi --provider claude --json  CLAUDE_CONFIG_DIR=<unset> CODEX_HOME=<unset>
+task record: {"task":"t1","status":"clear","profile":{"harness":"claude","model":"sonnet","effort":"high"}}
+

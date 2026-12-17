@@ -1,0 +1,16 @@
+### Declared claude accounts: acctA (4% left) and acctB (85% left); rules use only claude; quota-axi = logging stub
+dispatch-resolve:
+  status: clear
+  model: lab-model   latency_ms: 27   tokens: 100/20
+  rule: rule_1 (Backend refactor work in shell scripts.)   confidence: 0.92
+  probabilities: rule_1=0.95 default=0.05
+  note: rule matched
+  candidate: claude:sonnet  provider=claude  account=<lab>/acctA  scope=all_models  remaining=4%  spendPriority=-2.5  runway=through_reset  -> eligible
+  candidate: claude:sonnet  provider=claude  account=<lab>/acctB  scope=all_models  remaining=85%  spendPriority=-0.4  runway=through_reset  -> eligible
+  profile: --harness 'claude' --model 'sonnet' --effort 'high' --account '<lab>/acctB'
+exit=0
+quota-axi calls:
+  quota-axi --provider claude --profile-only --json  CLAUDE_CONFIG_DIR=<lab>/acctA CODEX_HOME=<unset>
+  quota-axi --provider claude --profile-only --json  CLAUDE_CONFIG_DIR=<lab>/acctB CODEX_HOME=<unset>
+task record: {"task":"t1","status":"clear","profile":{"harness":"claude","model":"sonnet","effort":"high"}}
+

@@ -1,0 +1,12 @@
+$ fm-procevent-quota.sh poll --provider codex --threshold 10 --interval 1 --timeout 20   (quota-axi = stub v0.1.72 reporting codex 5%, claude 3%)
+exit=0
+quota: quota-codex
+status: low
+detail: {"provider":"codex","best":{"scope":"all_models","status":"known","effectivePercentRemaining":5,"runway":{"status":"projected_exhaustion"},"selection":{"spendPriority":-2}}}
+condition_polls: 1
+quota-axi calls:
+quota-axi --version
+quota-axi --json --provider codex
+$ fm-procevent-quota.sh classify <poll output>
+low
+exit=0

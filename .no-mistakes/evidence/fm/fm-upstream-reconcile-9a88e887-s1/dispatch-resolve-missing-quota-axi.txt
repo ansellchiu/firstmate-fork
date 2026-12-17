@@ -1,0 +1,18 @@
+Disposable FM_HOME declares config/claude-accounts (two lab account roots); rules use only claude; quota-axi absent from PATH; local systemone endpoint on 127.0.0.1.
+
+quota-axi: not on lab PATH
+### BEFORE fix (merge commit 5334df18)
+$ PATH=<minimal, no quota-axi> FM_HOME=<lab> FM_DISPATCH_PROVIDER=systemone FM_DISPATCH_BASE_URL=http://127.0.0.1:<port> <lab>/old/bin/fm-dispatch-resolve.sh <lab>/data/t1/brief.md --project lab
+error: could not measure the declared claude accounts (exit 3)
+exit=2
+task record: <none written>
+
+### AFTER fix (target a0d187da)
+$ PATH=<minimal, no quota-axi> FM_HOME=<lab> FM_DISPATCH_PROVIDER=systemone FM_DISPATCH_BASE_URL=http://127.0.0.1:<port> bin/fm-dispatch-resolve.sh <lab>/data/t1/brief.md --project lab
+dispatch-resolve: error (quota-axi not installed)
+dispatch-resolve:
+  status: error
+  reason: quota-axi not installed
+exit=0
+task record: {"task":"t1","status":"error","profile":null}
+
