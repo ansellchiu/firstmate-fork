@@ -87,36 +87,3 @@ ok - pi-signed is a distinct persistent secondmate runtime with shared Pi superv
 ok - seeded Pi/pi-signed secondmate launches carry session --approve when advertised
 ok - ordinary Pi worker launches omit --approve
 ok - Pi approve probing omits --approve when help does not advertise it
-ok - Pi and pi-signed ship and scout launches carry the configured tool exclusions
-ok - Claude ship and scout launches carry the configured tool exclusions ahead of the prompt
-ok - a Claude exclusion list adds only its own flag to the launch
-ok - Pi worker registries report unmatched and unverified exclusions without reporting exact matches
-ok - an absent or empty exclusion list leaves every runtime unaffected
-ok - a runtime that cannot hide tools, or a raw launch, refuses a non-empty exclusion list
-ok - a malformed exclusion entry refuses the spawn before any launch or record
-ok - Pi and pi-signed ship and scout launches refuse when the exclusion file disappears after its checks
-ok - exclusions stay in the home that configured them and skip secondmate agents
-ok - batch dispatch forwards shared --harness, --model, and --effort to every pair
-ok - claude forwards firstmate's CLAUDE_CONFIG_DIR so the crewmate uses the same credential store
-ok - the primary-owned Lavish server address reaches every worker launch
-cat: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-spawn-dispatch-profile.IHIW1Y/profile-lavish-ambient/pane.log: No such file or directory
-ok - absent Lavish configuration preserves the destination environment
-ok - claude omits the config-dir prefix when firstmate runs with the single-store default
-ok - absent config/claude-permission-mode defaults to --dangerously-skip-permissions
-ok - config/claude-permission-mode=auto opts into the model-reviewed launch
-ok - explicit config/claude-permission-mode=bypass uses --dangerously-skip-permissions
-ok - config/claude-permission-mode=auto reaches scout launches too
-ok - claude worker launches cover the task-channel directories in bypass and auto modes
-ok - an unrecognized config/claude-permission-mode token refuses before any endpoint or metadata
-ok - config/claude-permission-mode changes claude launches only
-ok - non-claude harnesses do not receive the claude CLAUDE_CONFIG_DIR prefix
-ok - a claude task launch establishes only Firstmate's task control channels through the system prompt
-ok - a persistent claude secondmate keeps its supervisor contract without a task-worker authority overlay
-ok - fm-spawn: a Claude launch longer than 1024 bytes is delivered intact through the staging path
-ok - a claude crewmate launch carries the attribution-off policy in its own settings
-ok - keep-ai-trailers omits Claude attribution settings and the pane strip hooks
-ok - keep-ai-trailers is inherited so a secondmate's crew launch keeps AI trailers
-ok - a claude secondmate launch carries the attribution-off policy too
-ok - active crew-dispatch profile does not block secondmate launches
-# all fm-spawn-dispatch-profile tests passed
-exit=0

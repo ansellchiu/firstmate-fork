@@ -1,0 +1,13 @@
+ok - fm-watch-doorbell.sh: --help and usage validation follow CLI contract
+ok - fm-watch-doorbell.sh: default-off and FM_WATCH_FAST_WAKE=0 write nothing and signal nothing
+ok - fm-watch-doorbell.sh: only a ready watcher lock holder can receive SIGUSR1
+ok - fm-watch-doorbell.sh: mismatched pid-start prevents signaling a recycled PID
+ok - fm-busy-event.sh: config selection is independent of state
+ok - doorbell_sleep: wakes promptly on both pre-wait token race and live SIGUSR1
+ok - event_wait_or_sleep: doorbell interrupts push transition wait cleanly with _event_cap_fails=0
+ok - fm_backend_herdr_wait_transition: live idle edge triggers early rescan only when scan_signals is dirty
+ok - doorbell_sleep + watcher_waited: pre-wait SIGUSR1 between second token read and wait returns immediately
+ok - FM_WATCH_FAST_WAKE=1/0 overrides config/watch-fast-wake across fm-brief.sh, Codex notify, and Grok turn-end hook
+ok - Grok legacy registration authorizes only a marker
+ok - Kimi legacy registration authorizes only a marker
+ok - Pi and omp markers ring independently after idle

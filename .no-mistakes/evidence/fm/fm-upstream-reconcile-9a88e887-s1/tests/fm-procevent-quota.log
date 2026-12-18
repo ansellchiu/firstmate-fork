@@ -41,4 +41,3 @@ ok - aggregate watch treats an all-unavailable exit-1 read as a read failure
 ok - muse provider watch is refused at arm and ends terminal at poll without any quota-axi read
 ok - a provider quota-axi does not support ends terminal at poll without a read
 # all fm-procevent-quota tests passed
-exit=0

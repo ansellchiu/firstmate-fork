@@ -1,0 +1,50 @@
+# lab FM_HOME (fm-lab-home.sh create); quota-axi on PATH is a recorder that logs argv and fails
+$ fm-procevent-quota.sh arm --provider muse
+error: muse quota is not watched: reading it can raise an unattended Keychain prompt
+exit=1
+
+$ fm-procevent-quota.sh poll --provider muse --interval 0.01 --timeout 1
+quota: quota-muse
+status: error
+detail: muse quota is not watched: reading it can raise an unattended Keychain prompt
+condition_polls: 0
+exit=0
+quota-axi invocations so far: 0
+
+$ fm-procevent-quota.sh poll --provider codex --interval 0.01 --timeout 5
+quota: quota-codex
+status: error
+detail: 3 consecutive read failures; last quota-axi read failed
+condition_polls: 3
+exit=0
+quota-axi argv recorded:
+  --version
+  --version
+  --version
+
+$ fm-procevent-quota.sh source-id ; with --provider codex
+quota
+error: invalid provider: --provider
+
+# rerun: recorder now answers --version 0.1.60 and fails every read
+$ fm-procevent-quota.sh poll --provider muse --interval 0.01 --timeout 1
+quota: quota-muse
+status: error
+detail: muse quota is not watched: reading it can raise an unattended Keychain prompt
+condition_polls: 0
+exit=0
+quota-axi invocations for muse: 0
+
+$ fm-procevent-quota.sh poll --provider codex --interval 0.01 --timeout 5
+quota: quota-codex
+status: error
+detail: 3 consecutive read failures; last quota-axi read failed
+condition_polls: 3
+exit=0
+quota-axi argv recorded:
+  --version
+  --json --provider codex
+  --version
+  --json --provider codex
+  --version
+  --json --provider codex

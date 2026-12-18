@@ -1,0 +1,9 @@
+ok - config/watch-fast-wake: inbox wakes a 15s-poll watcher through a state symlink (595ms)
+ok - config/watch-fast-wake: inbox note interrupts crew settling (827ms)
+ok - config/watch-fast-wake: crew completion wakes a 15s-poll/30s-grace watcher immediately (1010ms)
+ok - config/watch-fast-wake: mid-turn working: and inner busy .turn-ended produce zero false wakes
+ok - config/watch-fast-wake: mid-turn done: coalesces with trailing turn-end into one wake (2309ms)
+ok - config/watch-fast-wake: unarmed Codex done: coalesces with notify turn-end (1437ms)
+ok - config/watch-fast-wake: bare Pi .turn-ended stays pending across delayed agent_settled idle (695ms)
+ok - config/watch-fast-wake: bare Pi .turn-ended stays pending across delayed agent_settled idle (834ms)
+ok - config/watch-fast-wake: frequent progress doorbells cannot starve fm-inactive-reconcile.sh past FM_POLL

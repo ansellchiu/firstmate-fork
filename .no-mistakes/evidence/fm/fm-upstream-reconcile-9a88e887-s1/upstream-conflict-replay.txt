@@ -1,0 +1,196 @@
+$ fm-upstream.sh check   # private origin=809278bc, public upstream=9a88e887 (pre-merge incident state)
+origin-remote: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-upstream-replay.XW9JDm/origin.git
+upstream-remote: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-upstream-replay.XW9JDm/upstream.git
+default-branch: main
+upstream-push-url: DISABLED
+upstream-topology: ok
+upstream-fetch: ok
+upstream-ref: upstream/main 9a88e887
+origin-ref: origin/main 809278bc
+upstream-new-commits: 24
+upstream-equivalent-commits: 0
+upstream-status: diverged
+upstream-commit: 595f4404 fix(bin): expand declared Claude and Codex accounts into dispatch resolver candidates (#9074)
+upstream-commit: ac215691 chore: update pull request (#6952)
+upstream-commit: 35a1b8e6 feat(bin): support hc for Linux primary boot (#9127)
+upstream-commit: 1e7552c5 fix(tests): wait for a ready Herdr shell before send_text_line (#9159)
+upstream-commit: 1eb9c939 feat: add opt-in standing-order scout dispatch while away (#7948)
+upstream-commit: 0bf4503c fix: limit quota polls to the selected provider (#9147)
+upstream-commit: 470dcbc9 feat(bin): add --discard-composer to fm-control exit and relaunch (#9152)
+upstream-commit: b9e55570 test: quote the held-lock descendant command for paths with spaces (#9120)
+upstream-commit: 1f5c2cc9 fix(bin): confirm Codex wake delivery in the session transcript (#9121)
+upstream-commit: 94a0ec7a fix: report done tasks awaiting merge correctly in fleet snapshot (#9164)
+upstream-commit: 9e1f638f feat(bin): stop re-alarming a worker parked by fm-control exit (#9155)
+upstream-commit: b7134097 test(hermes): make process-identity checks platform-aware on macOS (#8643)
+upstream-commit: cbac7892 feat(bin): add opt-in sub-second watcher wakeups (#9166)
+upstream-commit: 5353b208 test(pi): resolve fixture dependencies from nested or sibling installs (#8614)
+upstream-commit: 4b30dc9b fix(bin): check meta index scanned paths in one pass (#9177)
+upstream-commit: 5435b268 perf(herdr): skip unrelated journals before startup validation (#9054)
+upstream-commit: d718b408 feat: add opt-in per-project spaces for the hc backend (#9083)
+upstream-commit: 4b3e979b fix(bin): require a live lock owner before reporting a remote job worker ready (#8977)
+upstream-commit: 901ede9d docs: streamline and localize the Firstmate README
+upstream-commit: a479b110 fix(bin): identify Claude desktop-app sessions, including build-hash names, as claude (#9179)
+upstream-commit-list-truncated: 20 of 24
+reconcile-required: yes
+inventory: attention
+inventory-entries: 75
+inventory-entry: extension-contract unresolved-provenance: 878d5ff
+inventory-entry: extension-contract upstream-unreviewed-change: .agents/skills/agent-skill-trigger-index/SKILL.md,.agents/skills/bootstrap-diagnostics/SKILL.md,AGENTS.md,README.md,bin/fm-extension.mjs
+inventory-entry: automic-vault-injection unresolved-provenance: 57868e0,6b936e7
+inventory-entry: automic-vault-injection upstream-unreviewed-change: .agents/skills/bootstrap-diagnostics/SKILL.md,.agents/skills/operational-home-layout/SKILL.md,bin/fm-bootstrap.sh,docs/configuration.md,tests/fm-bootstrap.test.sh
+inventory-entry: token-spend-view parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: agy-harness-preflight parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: rate-limit-classification parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: unmetered-quota-report parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: pi-branch-rotation parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: wake-batch-coalescing parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: spawn-launch-postcondition parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: upstream-reconciliation unresolved-provenance: ecfcdf0
+inventory-entry: upstream-reconciliation upstream-unreviewed-change: AGENTS.md,CONTRIBUTING.md,README.md,bin/fm-pr-merge.sh,bin/fm-test-run.sh
+inventory-entry: stale-repeat-suppression parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: auto-standdown parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: daemon-lock-liveness parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: claims-audit parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: batched-captain-answers parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: scout-research-standards parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: delivery-posture-gate parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: pi-primary-growth parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: portfolio-attention-limit parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: herdr-native-submit-proof parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: pr-forge-state-classification parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: teardown-dedupe-marker-sync parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: config-inherit-single-owner parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: changed-selection-deletions parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: away-escalation-delivery parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: catch-all-marker-crosscheck parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: rearm-resurface-empty-queue parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: herdr-native-idle-unknown parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: session-lock-harness-case unresolved-provenance: ee2f2a4c
+inventory-entry: session-lock-harness-case upstream-unreviewed-change: bin/fm-session-lock-lib.sh,tests/fm-session-lock-ancestry.test.sh
+inventory-entry: autoarm-actionable-rewake parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: mail-plane-input-hardening parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: launch-agent-xml-escaping parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: macos-platform-binary-holder parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: herdr-relaunch-identity-release parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: merge-plane-completion-receipts parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: branch-outcome-repeat-suppression parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: unreadable-posture-refusal parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: calm-composer-shapes parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: secondmate-same-origin-worktree parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: bearings-board-private parked: restore from afbc4b447550c7ff9b981970090cb0522d24a29a
+inventory-entry: pi-idle-observer parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: contributions-read-concurrency parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: fleet-health-procevent parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: private-ci-repo-references parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: lint-root-memory-cap upstream-unreviewed-change: bin/fm-lint.sh,tests/fm-daemon.test.sh,tests/fm-lint.test.sh
+inventory-entry: pi-deferred-close-test-removal parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: orphan-watch-arm-reap parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: home-layout-private-rows upstream-unreviewed-change: .agents/skills/operational-home-layout/SKILL.md
+inventory-entry: treehouse-ci-lease-pin parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: cursor-placeholder-busy-token parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: relaunch-pr-poll-authentication parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: inherited-ci-fixture-repairs parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: residual-private-drift parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: session-start-digest-ceiling upstream-unreviewed-change: bin/fm-wake-drain.sh,docs/configuration.md
+inventory-entry: wake-ack-lock-bound parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: self-repo-publication-target parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: startup-network-holder-liveness parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: tool-update-condition-dedupe parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: watch-arm-stderr-tail parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: scout-spawn-arity-refusal parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: ci-extended-timeout-tier upstream-unreviewed-change: docs/fm-test-portable-shards.md
+inventory-entry: ci-pi-package-pin ok
+inventory-entry: loaded-runner-test-waits upstream-unreviewed-change: tests/fm-contributions.test.sh
+inventory-entry: incidental-findings parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: discord-spike parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: completion-receipts parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: plan-payback-ledger parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: lane-burn-watch parked: restore from afbc4b447550c7ff9b981970090cb0522d24a29a
+inventory-entry: held-slot-audit parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: pi-headroom parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: worker-leak-alarms parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: agent-control-live-guards parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: route-b-reconciliation-records parked: restore from 787a8e5bbcdfed2b1e9dfe58fef0c9655157d595
+inventory-entry: cursor-grok-quota-scope parked: restore from afbc4b447550c7ff9b981970090cb0522d24a29a
+inventory-entry: portable-serial-shard-count upstream-unreviewed-change: CONTRIBUTING.md,bin/fm-test-run.sh,docs/fm-test-portable-shards.md,tests/fm-test-ci-timings.tsv
+inventory-drift: compared 5091e53005fb96dc7f04ef151b36e572f38dbc76..origin/main vs 5091e53005fb96dc7f04ef151b36e572f38dbc76..upstream/main
+inventory-contended: .agents/skills/operational-home-layout/SKILL.md
+inventory-contended: .agents/skills/quota-array-dispatch/SKILL.md
+inventory-contended: CONTRIBUTING.md
+inventory-contended: README.md
+inventory-contended: bin/fm-composer-lib.sh
+inventory-contended: bin/fm-dispatch-resolve.sh
+inventory-contended: bin/fm-procevent-quota.sh
+inventory-contended: bin/fm-spawn.sh
+inventory-contended: bin/fm-test-run.sh
+inventory-contended: docs/architecture.md
+inventory-contended: docs/configuration.md
+inventory-contended: docs/documentation-audiences.json
+inventory-contended: docs/scripts.md
+inventory-contended: docs/verification/runtime-backends.md
+inventory-contended: tests/fm-backend-herdr-smoke.test.sh
+inventory-contended: tests/fm-dispatch-resolve.test.sh
+inventory-contended: tests/fm-procevent-quota.test.sh
+inventory-contended: tests/fm-session-lock-ancestry.test.sh
+inventory-uncovered: .agents/skills/quota-array-dispatch/SKILL.md
+inventory-uncovered: bin/fm-composer-lib.sh
+inventory-uncovered: bin/fm-dispatch-resolve.sh
+inventory-uncovered: bin/fm-procevent-quota.sh
+inventory-uncovered: docs/verification/runtime-backends.md
+inventory-uncovered: tests/fm-backend-herdr-smoke.test.sh
+inventory-uncovered: tests/fm-dispatch-resolve.test.sh
+inventory-uncovered: tests/fm-procevent-quota.test.sh
+inventory-uncovered-count: 8
+exit=0
+
+$ fm-upstream.sh reconcile
+origin-remote: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-upstream-replay.XW9JDm/origin.git
+upstream-remote: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-upstream-replay.XW9JDm/upstream.git
+default-branch: main
+upstream-push-url: DISABLED
+upstream-topology: ok
+upstream-fetch: ok
+upstream-ref: upstream/main 9a88e887
+origin-ref: origin/main 809278bc
+upstream-new-commits: 24
+upstream-equivalent-commits: 0
+upstream-status: diverged
+upstream-commit: 595f4404 fix(bin): expand declared Claude and Codex accounts into dispatch resolver candidates (#9074)
+upstream-commit: ac215691 chore: update pull request (#6952)
+upstream-commit: 35a1b8e6 feat(bin): support hc for Linux primary boot (#9127)
+upstream-commit: 1e7552c5 fix(tests): wait for a ready Herdr shell before send_text_line (#9159)
+upstream-commit: 1eb9c939 feat: add opt-in standing-order scout dispatch while away (#7948)
+upstream-commit: 0bf4503c fix: limit quota polls to the selected provider (#9147)
+upstream-commit: 470dcbc9 feat(bin): add --discard-composer to fm-control exit and relaunch (#9152)
+upstream-commit: b9e55570 test: quote the held-lock descendant command for paths with spaces (#9120)
+upstream-commit: 1f5c2cc9 fix(bin): confirm Codex wake delivery in the session transcript (#9121)
+upstream-commit: 94a0ec7a fix: report done tasks awaiting merge correctly in fleet snapshot (#9164)
+upstream-commit: 9e1f638f feat(bin): stop re-alarming a worker parked by fm-control exit (#9155)
+upstream-commit: b7134097 test(hermes): make process-identity checks platform-aware on macOS (#8643)
+upstream-commit: cbac7892 feat(bin): add opt-in sub-second watcher wakeups (#9166)
+upstream-commit: 5353b208 test(pi): resolve fixture dependencies from nested or sibling installs (#8614)
+upstream-commit: 4b30dc9b fix(bin): check meta index scanned paths in one pass (#9177)
+upstream-commit: 5435b268 perf(herdr): skip unrelated journals before startup validation (#9054)
+upstream-commit: d718b408 feat: add opt-in per-project spaces for the hc backend (#9083)
+upstream-commit: 4b3e979b fix(bin): require a live lock owner before reporting a remote job worker ready (#8977)
+upstream-commit: 901ede9d docs: streamline and localize the Firstmate README
+upstream-commit: a479b110 fix(bin): identify Claude desktop-app sessions, including build-hash names, as claude (#9179)
+upstream-commit-list-truncated: 20 of 24
+pr-target: origin /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-upstream-replay.XW9JDm/origin.git
+push-to-upstream: never
+reconcile-worktree: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-upstream-replay.XW9JDm/home/state/upstream-reconcile/fm-upstream-reconcile-9a88e887
+reconcile-branch: fm/upstream-reconcile-9a88e887
+reconcile-scratch: discarded, nothing was left behind
+active-checkout: unchanged
+reconcile: conflict
+reconcile-conflict-path: README.md
+reconcile-conflict-path: bin/fm-dispatch-resolve.sh
+reconcile-conflict-path: bin/fm-procevent-quota.sh
+reconcile-conflict-path: bin/fm-spawn.sh
+reconcile-conflict-path: docs/configuration.md
+reconcile-conflict-path: tests/fm-backend-herdr-smoke.test.sh
+reconcile-conflict-path: tests/fm-procevent-quota.test.sh
+reconcile-next: dispatch a bounded reconciliation worker for the listed paths, nothing was changed
+exit=4
+
+post: main HEAD=809278bc status=[] scratch-branches=[] upstream-tip=9a88e887

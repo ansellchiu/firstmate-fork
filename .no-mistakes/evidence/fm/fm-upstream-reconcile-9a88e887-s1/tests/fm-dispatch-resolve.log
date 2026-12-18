@@ -81,4 +81,3 @@ ok - an account list for a runner the rules never name is not validated
 ok - declared account reads follow the matched profiles and applicable floors
 ok - without an account list the resolver uses one scoped ambient read and preserves the candidate output
 # all fm-dispatch-resolve tests passed
-exit=0

@@ -1,14 +1,13 @@
-Disposable FM_HOME declares config/claude-accounts (two lab account roots); rules use only claude; quota-axi absent from PATH; local systemone endpoint on 127.0.0.1.
+# home: config/claude-accounts declares 2 Claude accounts; crew-dispatch.json uses only claude; quota-axi absent from PATH (/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-resolve-live.vAGKUz/bin:/usr/bin:/bin:/usr/sbin:/sbin)
+# provider: systemone at local mock http://127.0.0.1:18765 (real curl)
+quota-axi on PATH: none
 
-quota-axi: not on lab PATH
-### BEFORE fix (merge commit 5334df18)
-$ PATH=<minimal, no quota-axi> FM_HOME=<lab> FM_DISPATCH_PROVIDER=systemone FM_DISPATCH_BASE_URL=http://127.0.0.1:<port> <lab>/old/bin/fm-dispatch-resolve.sh <lab>/data/t1/brief.md --project lab
+$ [pre-fix 5334df18] fm-dispatch-resolve.sh brief.md --project fleet
 error: could not measure the declared claude accounts (exit 3)
 exit=2
-task record: <none written>
+task record: <none>
 
-### AFTER fix (target a0d187da)
-$ PATH=<minimal, no quota-axi> FM_HOME=<lab> FM_DISPATCH_PROVIDER=systemone FM_DISPATCH_BASE_URL=http://127.0.0.1:<port> bin/fm-dispatch-resolve.sh <lab>/data/t1/brief.md --project lab
+$ [target 06a05839] fm-dispatch-resolve.sh brief.md --project fleet
 dispatch-resolve: error (quota-axi not installed)
 dispatch-resolve:
   status: error
@@ -16,3 +15,4 @@ dispatch-resolve:
 exit=0
 task record: {"task":"t1","status":"error","profile":null}
 
+mock endpoint requests received:       38

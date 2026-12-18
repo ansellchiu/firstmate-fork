@@ -1,0 +1,61 @@
+1..59
+ok - all four required captain-hold tests fail when tasks-axi is unavailable
+ok - a not-provably-working non-terminal stale is surfaced immediately (never left to wait out the timer)
+ok - a declared pause is absorbed on first sight, then re-surfaced as a recheck past the threshold, never wedge-escalated
+ok - declared waits surface unreported gates and terminal runs once, while working runs and answered gates keep the pause cadence on idle and busy paths
+ok - without config/paused-wait-supersession superseding states keep the declared-wait cadence and spend no extra crew-state read
+ok - with the away-mode flag present an armed busy paused worker at a human gate behaves exactly as with the flag absent: no superseded wake and no crew-state read
+ok - exited declared-pause and captain-held panes use bounded pause cadence while a live decision gate still surfaces once
+ok - own-work waits keep one first alert, then bounded rechecks without wedges; undeclared idle still alarms
+ok - absorbed paused and captain-held replacements each start their own re-surface cadence
+ok - a parked live worker surfaces once, absorbs pane churn for the whole re-surface window, then re-surfaces when it elapses
+ok - a live paused worker stays absorbed until its declared time, then rechecks
+ok - work under an open captain call surfaces once, absorbs pane churn, then re-surfaces when the window elapses
+ok - a stale window with no open captain call keeps alarming on every new hash
+ok - a wake that never reached the durable queue arms no re-surface throttle
+ok - a released-then-re-held task is a distinct captain call whose first sight still alarms
+ok - a declared paused secondmate re-surfaces on the bounded normal-mode cadence
+ok - a captain-held secondmate re-surfaces on the bounded normal-mode cadence
+ok - a non-paused secondmate retains normal stale suppression
+ok - a resumed secondmate clears pause and stale tracking before stale exemption
+ok - unchanged stale hashes reclassify when a crew enters or leaves pause
+ok - a declared pause is periodically rechecked against authoritative active-run state
+ok - a paused status overridden by authoritative working preserves its wedge timer, is rechecked rather than wedge-escalated while the declaration stands, and escalates once it is lifted
+ok - a captain-held item is never rechecked while the away-posture record exists, and the recheck returns once the record is archived
+ok - a live captain-held pane is absorbed on first sight while the away-posture record exists
+ok - a delivery the captain already holds is never rechecked while the away-posture record exists
+ok - the daemon-owned one-shot never hands off a captain-held pane while the away-posture record exists
+ok - quiet mode's record silences no captain-held recheck, on the watcher's cadence or through a quiet daemon's one-shot
+ok - a declared wait naming a near-future until time stays quiet until that time
+ok - a wrong-year declared time cannot silence the watcher beyond the recheck cadence
+ok - a declared wait whose until time has passed is rechecked at once, then held to the cadence
+ok - with config/pause-ceiling, a dated pause past its ceiling opens one keyed decision that a worker event closes
+ok - without config/pause-ceiling an old pause keeps the plain recheck and opens no decision
+ok - a pending park record still lets an overdue declared wait reach the supervisor
+ok - a confirmed park record keeps a declared wait quiet
+ok - overdue publication reconciles resumes before or after the blocker append without a stale alert
+ok - busy overdue decisions suppress wedge alerts until a worker event, then restore ordinary tracking
+ok - a fresh overdue marker survives reconciliation and closes when the worker resumes
+ok - an open overdue decision suppresses terminal stale wakes caused only by pane display churn
+ok - a reused task id with fresh working status does not inherit overdue pause state
+ok - malformed dated pauses remain on bounded recheck
+ok - the undated bound uses the pause timestamp and rejects zero
+ok - undated pauses stay quiet through the bound and close their overdue decision on resume
+ok - with paused-recheck-silent on, an unchanged paused declaration is rechecked without a wake
+ok - with paused-recheck-silent absent, the unchanged paused recheck still wakes
+ok - with paused-recheck-silent on, an open decision still wakes
+ok - with paused-recheck-silent on, a changed declaration still wakes
+ok - with paused-recheck-silent on, an unchanged paused recheck for a live ship agent is silent
+ok - with paused-recheck-silent on, a ticking pane on an unchanged paused declaration is silent
+ok - with paused-recheck-silent on, a paused recheck for an exited agent still wakes
+ok - with paused-recheck-silent on, a due declared time still wakes
+ok - without until, a worker paused on its own ended background job is not rechecked inside the cadence
+ok - until set to a background job's timeout rechecks the worker paused on it once the job must have ended
+ok - without config/control-park-stale-bound a parked worker alarms on every new hash as before
+ok - a worker parked by fm-control exit stays quiet through display churn and rechecks once per cadence
+ok - a parked worker whose pane never redraws still rechecks on the park cadence
+ok - a worker parked by fm-control exit stays quiet through churn while .afk exists
+ok - a park absorbed in away mode on a pane that never redraws still rechecks on the park cadence
+ok - a park absorbed in away mode still rechecks on an unchanged pane after .afk is removed
+ok - an unchanged parked pane whose endpoint reads unreadable never escalates while .afk exists
+FM_TEST_COMPLETE

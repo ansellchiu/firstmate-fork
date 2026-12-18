@@ -1,0 +1,84 @@
+# lab primary: claude on private tmux socket fm-lab, FM_HOME=<mktemp lab>, cwd=run worktree at 06a05839
+ ▐▛███▛█   Claude Code v2.1.352
+▝▜██████▀  Sonnet 5.5 with high effort · Claude Max
+ ▝▝   ▝▝   ~/.no-mistakes/worktrees/d9c8a3404af5/01MA3HDN1Q2C5W5Z5DWKMYRVD1
+▎ Talk with Claude out loud · /voice call
+❯ Run your session start now and report the digest status in one line. Do not start any other work.
+  Ran 1 shell command
+⏺ Captain, session start ran clean: the lock is acquired, bootstrap and network checks are silent, and there are no queued wakes, no work under way and no away mode. The backlog, projects, captain and
+  learnings files are all absent, so built-in defaults apply. The digest header shows a temporary lab home (fm-lab.*), not your usual home, so check that's intended.
+✻ Churned for 23s · done 11:15 AM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Sonnet-5-5:high:thinking  5h: 3%  7d: 7%  ██░░░░░░  (65.3k/1.0M)
+  ~/.no-mistakes/worktrees/d9c8a3404af5/01MA3HDN1Q2C5W5Z5DWKMYRVD1  ↑65.3k  ↓121
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 2 agents
+
+# lab state after session start:
+total 72
+drwxr-xr-x@ 14 achiu  staff   448 Dec 18 11:15 .
+drwx------@ 10 achiu  staff   320 Dec 18 11:14 ..
+-rw-------@  1 achiu  staff    25 Dec 18 11:15 .inactive-outcome-reconcile
+-rw-r--r--@  1 achiu  staff     6 Dec 18 11:15 .lock
+-rw-------@  1 achiu  staff    37 Dec 18 11:15 .lock-session
+-rw-------@  1 achiu  staff     6 Dec 18 11:15 .session-start-complete
+-rw-------@  1 achiu  staff    10 Dec 18 11:15 .startup-network.delivered
+-rw-------@  1 achiu  staff     0 Dec 18 11:15 .startup-network.report
+-rw-------@  1 achiu  staff   162 Dec 18 11:15 .startup-network.status
+-rw-------@  1 achiu  staff   209 Dec 18 11:15 .startup-network.timings
+-rw-------@  1 achiu  staff    10 Dec 18 11:15 .trace-context-effective
+-rw-r--r--@  1 achiu  staff     0 Dec 18 11:15 .wake-queue
+-rw-------@  1 achiu  staff  1057 Dec 18 11:15 home-summary.json
+drwxr-xr-x@  2 achiu  staff    64 Dec 18 11:15 terminal-outcomes
+
+{
+  "schema": "fm-secondmate-home-summary.v1",
+  "hold_classifier_schema": "fm-captain-hold-buckets.v1",
+  "contributions": {
+    "known": 0,
+    "checked": 0,
+    "counts": {
+      "captain": 0,
+      "fleet": 0,
+      "maintainer": 0,
+      "nobody": 0
+    },
+    "unmeasured": 0,
+    "complete": false,
+    "proven_clear": false,
+    "stale_verdicts": 0,
+    "missing_verdicts": 0,
+    "unreadable_records": 1,
+    "valid_until": 900,
+    "captain": [],
+    "captain_omitted": 0
+  },
+  "generated": "2026-12-18T03:15:20Z",
+  "generated_epoch": 1797563720,
+  "home": "/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.m6wQb1",
+  "valid": false,
+  "reason": "missing structured backlog",
+  "invalidity": {
+    "kind": "missing_backlog",
+    "ids": []
+  },
+  "state": "unknown",
+  "active_children": [],
+  "decisions_open": [],
+  "holds": [],
+  "queued": [],
+  "landed": [],
+  "endpoints": [],
+  "counts": {
+    "active_children": 0,
+    "decisions_open": 0,
+    "holds": 0,
+    "queued": 0,
+    "landed": 0,
+    "endpoints": 0
+  },
+  "omitted": []
+}
+
+# operator default tmux untouched: socket used = /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.m6wQb1/tmux/tmux-501/fm-lab

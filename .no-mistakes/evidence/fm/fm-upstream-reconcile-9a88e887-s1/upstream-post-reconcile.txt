@@ -1,0 +1,46 @@
+$ fm-upstream.sh check   # private origin advanced to reconciled 06a05839, public upstream=9a88e887
+origin-remote: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-upstream-replay.XW9JDm/origin.git
+upstream-remote: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-upstream-replay.XW9JDm/upstream.git
+default-branch: main
+upstream-push-url: DISABLED
+upstream-topology: ok
+upstream-fetch: ok
+upstream-ref: upstream/main 9a88e887
+origin-ref: origin/main 06a05839
+upstream-new-commits: 0
+upstream-equivalent-commits: 0
+upstream-status: current
+reconcile-required: no
+inventory: attention
+inventory-entries: 78
+inventory-entry: extension-contract unresolved-provenance: 878d5ff
+inventory-entry: automic-vault-injection unresolved-provenance: 57868e0,6b936e7
+inventory-entry: upstream-reconciliation unresolved-provenance: ecfcdf0
+inventory-entry: session-lock-harness-case unresolved-provenance: ee2f2a4c
+inventory-entry: lint-root-memory-cap ok
+inventory-entry: home-layout-private-rows ok
+inventory-entry: session-start-digest-ceiling ok
+inventory-entry: ci-extended-timeout-tier ok
+inventory-entry: ci-pi-package-pin ok
+inventory-entry: loaded-runner-test-waits ok
+inventory-entry: portable-serial-shard-count ok
+inventory-entry: dispatch-quota-provider-scope ok
+inventory-entry: cursor-unified-harness ok
+inventory-drift: compared 9a88e88789fcfcf9e821387b02e31e7fc1046395..origin/main vs 9a88e88789fcfcf9e821387b02e31e7fc1046395..upstream/main
+inventory-uncovered-count: 0
+exit=
+
+$ fm-upstream.sh carried 06a05839 76e0ddff 9a88e887
+upstream-carried-commits: 24
+upstream-carried-through: 9a88e88789fcfcf9e821387b02e31e7fc1046395
+exit=0
+
+$ fm-upstream.sh pr-landed --through 9a88e887... --base main
+upstream-ancestry: landed
+exit=0
+
+ancestry: 9a88e887 ancestor of 06a05839: yes; 76e0ddff (private main) ancestor: yes; 809278bc (pre-merge private) ancestor: yes
+private commits on 76e0ddff missing from 06a05839: 0
+upstream-merge 5334df18 parents: 809278bc9a5d854f8b0073e1866ba9ebef662114 9a88e88789fcfcf9e821387b02e31e7fc1046395
+conflict markers in tree: 0
+check-exit=0

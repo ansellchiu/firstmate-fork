@@ -1,0 +1,8 @@
+fm-upstream rc=0 151s
+fm-dispatch-resolve rc=0 121s
+fm-procevent-quota rc=0 38s
+fm-watch-doorbell rc=0 35s
+fm-watch-fast-wake rc=1 10s
+fm-watch-triage-pause rc=0 1096s
+fm-watcher-lock rc=0 205s
+fm-spawn-dispatch-profile STOPPED by 40-min background limit after 82 ok / 0 not ok (incl. 'a codex crewmate requests no hook layer and keeps its turn-end signal')

@@ -1,0 +1,7 @@
+ok - config/watch-fast-wake: inbox wakes a 15s-poll watcher through a state symlink (1747ms)
+ok - config/watch-fast-wake: inbox note interrupts crew settling (976ms)
+ok - config/watch-fast-wake: crew completion wakes a 15s-poll/30s-grace watcher immediately (847ms)
+ok - config/watch-fast-wake: mid-turn working: and inner busy .turn-ended produce zero false wakes
+ok - config/watch-fast-wake: mid-turn done: coalesces with trailing turn-end into one wake (2638ms)
+ok - config/watch-fast-wake: unarmed Codex done: coalesces with notify turn-end (1359ms)
+not ok - bare .turn-ended after delayed idle took 1236ms (FM_POLL=15)

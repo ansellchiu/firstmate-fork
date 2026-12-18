@@ -1,0 +1,2 @@
+ok - config/watch-fast-wake: inbox wakes a 15s-poll watcher through a state symlink (2741ms)
+not ok - inbox note took 1883ms during signal grace
