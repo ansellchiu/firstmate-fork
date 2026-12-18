@@ -3,11 +3,10 @@
 # session-provider adapter (bin/backends/herdr.sh), P2 of
 # data/fm-backend-design-d7 (herdr-addendum.md), extended for the P3
 # workspace-per-home pass (AGENTS.md task herdr-sm-spaces-k4). Mirrors
-# tests/fm-backend-tmux-smoke.test.sh's structure. Direct runs use a real
-# herdr server (for fake coverage see tests/fm-backend-herdr.test.sh).
-# ALWAYS use a private, named, throwaway HERDR_SESSION (never the default
-# session), so the test never touches a captain's real herdr usage.
-# Skips cleanly when herdr (or jq) is not
+# tests/fm-backend-tmux-smoke.test.sh's structure: every other suite fakes the
+# CLI, this one talks to a REAL herdr server - but ALWAYS on a private, named,
+# throwaway HERDR_SESSION (never the default session), so it never touches a
+# captain's real herdr usage. Skips cleanly when herdr (or jq) is not
 # installed, so CI/dev machines without herdr are unaffected.
 #
 # Safety (2026-07-02 incident, see tests/herdr-test-safety.sh): cleanup uses
@@ -284,22 +283,19 @@ wait_for_capture_text() {  # <target> <text> [samples]
   return 1
 }
 
-# The session restart above re-creates the pane's shell. Input sent before its
-# startup files and line editor settle can be discarded even after a prompt
-# glyph appears, so prove the shell executes a harmless probe before testing
-# send_text_line.
+# The restart above gave the pane a fresh shell. Input sent before its startup
+# files and line editor are ready is discarded, so prove the shell executes a
+# harmless probe before testing send_text_line.
 SHELL_READY=false
-probe_attempt=0
-for probe_attempt in $(seq 1 30); do
-  fm_backend_herdr_cli "$SESSION" pane send-keys "$PANE_ID" ctrl+c >/dev/null 2>&1 || true
-  fm_backend_herdr_cli "$SESSION" pane run "$PANE_ID" "printf 'shell-%s\\n' ready" >/dev/null 2>&1 || true
+for _ in $(seq 1 30); do
+  herdr pane send-keys "$PANE_ID" ctrl+c --session "$SESSION" >/dev/null 2>&1 || true
+  herdr pane run "$PANE_ID" "printf 'shell-%s\\n' ready" --session "$SESSION" >/dev/null 2>&1 || true
   if wait_for_capture_text "$TARGET" "shell-ready" 10; then
     SHELL_READY=true
     break
   fi
 done
 [ "$SHELL_READY" = true ] || fail "the restored herdr pane's shell did not become ready"
-[ "$probe_attempt" -le 1 ] || echo "note: restored herdr pane shell became ready on probe attempt $probe_attempt" >&2
 
 fm_backend_herdr_send_text_line "$TARGET" "printf 'captain-on-deck-%s\\n' line" \
   || fail "send_text_line failed"

@@ -36,7 +36,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
+      "upstreamReviewedAt": "9a88e88789fcfcf9e821387b02e31e7fc1046395"
     },
     {
       "id": "automic-vault-injection",
@@ -66,7 +66,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
+      "upstreamReviewedAt": "9a88e88789fcfcf9e821387b02e31e7fc1046395"
     },
     {
       "id": "token-spend-view",
@@ -256,7 +256,7 @@
         ".github/workflows/ci.yml",
         "CONTRIBUTING.md"
       ],
-      "intent": "This home has a private origin and a fetch-only public upstream, so \"origin is current\" never means \"we carry everything public upstream published\"; every self-update checks upstream first and reconciles genuinely new public commits through an isolated branch and a private pull request. A pull request that carries public upstream commits must land as a merge commit; the merge script refuses any other method, and the check reports a squashed reconciliation as an ancestry gap with a content-free repair.",
+      "intent": "This home has a private origin and a fetch-only public upstream, so \"origin is current\" never means \"we carry everything public upstream published\"; every self-update checks upstream first and reconciles genuinely new public commits through an isolated branch and a private pull request. A pull request that carries public upstream commits must land as a merge commit; the merge script refuses any other method, and the check reports a squashed reconciliation as an ancestry gap with a content-free repair. A semantic conflict is assigned to a bounded reconciliation worker under the same private delivery and merge-commit rules.",
       "provenance": {
         "commits": [
           "ecfcdf0"
@@ -264,7 +264,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
+      "upstreamReviewedAt": "9a88e88789fcfcf9e821387b02e31e7fc1046395"
     },
     {
       "id": "stale-repeat-suppression",
@@ -701,7 +701,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
+      "upstreamReviewedAt": "9a88e88789fcfcf9e821387b02e31e7fc1046395"
     },
     {
       "id": "autoarm-actionable-rewake",
@@ -1035,15 +1035,16 @@
         "tests/fm-lint.test.sh",
         "tests/fm-daemon.test.sh"
       ],
-      "intent": "Each source-following ShellCheck root runs under a 16 GiB address-space cap instead of 12 GiB, because this fork's heaviest roots peak near 8.4 GiB resident and exhaust the smaller cap; the larger cap keeps them on full source-aware analysis rather than relying on upstream's narrower no-external-sources memory retry. The full analysis surfaces info-level cross-file findings in upstream test files, which the fork suppresses with targeted ShellCheck directives.",
+      "intent": "Each ShellCheck root has a deadline and a memory ceiling on supported hosts. The fork keeps the 16 GiB Linux address-space cap for source-aware analysis and uses a process-tree RSS monitor on hosts that cannot enforce that cap. A bounded no-external-sources retry preserves the upstream fallback when full analysis hits its limits.",
       "provenance": {
         "commits": [
-          "55b57bec"
+          "55b57bec",
+          "e3bcc65e"
         ]
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
+      "upstreamReviewedAt": "9a88e88789fcfcf9e821387b02e31e7fc1046395"
     },
     {
       "id": "pi-deferred-close-test-removal",
@@ -1099,7 +1100,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
+      "upstreamReviewedAt": "9a88e88789fcfcf9e821387b02e31e7fc1046395"
     },
     {
       "id": "treehouse-ci-lease-pin",
@@ -1215,7 +1216,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
+      "upstreamReviewedAt": "9a88e88789fcfcf9e821387b02e31e7fc1046395"
     },
     {
       "id": "wake-ack-lock-bound",
@@ -1342,7 +1343,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
+      "upstreamReviewedAt": "9a88e88789fcfcf9e821387b02e31e7fc1046395"
     },
     {
       "id": "ci-pi-package-pin",
@@ -1376,7 +1377,7 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "427056c4181c41074ad24f051f79919330df0fa5"
+      "upstreamReviewedAt": "9a88e88789fcfcf9e821387b02e31e7fc1046395"
     },
     {
       "id": "incidental-findings",
@@ -1606,7 +1607,69 @@
       },
       "upstreamEquivalent": "none",
       "disposition": "retain",
-      "upstreamReviewedAt": "d03dcbc150dd7d68194e542953747d211ec0e51d"
+      "upstreamReviewedAt": "9a88e88789fcfcf9e821387b02e31e7fc1046395"
+    },
+    {
+      "id": "dispatch-quota-provider-scope",
+      "area": "Dispatch quota",
+      "paths": [
+        ".agents/skills/quota-array-dispatch/SKILL.md",
+        "bin/fm-dispatch-resolve.sh",
+        "bin/fm-procevent-quota.sh",
+        "bin/fm-quota-axi-lib.sh",
+        "tests/fm-dispatch-resolve.test.sh",
+        "tests/fm-procevent-quota.test.sh",
+        "tests/fm-quota-array-dispatch-live-e2e.test.sh",
+        "docs/configuration.md"
+      ],
+      "intent": "Measure only providers used by the resolved profiles, applicable rule floor, and possible default fallback. Expand selected Claude and Codex account lists without also reading their ambient quotas unless another profile needs them. Omit Muse from dispatch reads and refuse named Muse watches to avoid unattended Keychain prompts. Upstream shares named-watch scoping. The fork still distinguishes a valid unavailable snapshot from a failed named watch read and preserves the aggregate watch contract.",
+      "provenance": {
+        "commits": [
+          "0ea257a6"
+        ]
+      },
+      "upstreamEquivalent": "partial",
+      "disposition": "retain",
+      "upstreamReviewedAt": "9a88e88789fcfcf9e821387b02e31e7fc1046395"
+    },
+    {
+      "id": "cursor-unified-harness",
+      "area": "Harness adapters",
+      "paths": [
+        "bin/fm-busy-lib.sh",
+        "bin/fm-composer-lib.sh",
+        "bin/fm-cursor-lib.sh",
+        "bin/fm-spawn.sh",
+        "docs/verification/runtime-backends.md",
+        "tests/fm-cursor-harness.test.sh"
+      ],
+      "intent": "Recognize and launch the unified Grok Build binary behind cursor-agent, pass its supported reasoning effort, and read its workspace-bound transcript and live-run marker.",
+      "provenance": {
+        "commits": [
+          "22962305",
+          "ff024e71"
+        ]
+      },
+      "upstreamEquivalent": "none",
+      "disposition": "retain",
+      "upstreamReviewedAt": "9a88e88789fcfcf9e821387b02e31e7fc1046395"
+    },
+    {
+      "id": "herdr-restored-shell-smoke",
+      "area": "Runtime backend tests",
+      "paths": [
+        "tests/fm-backend-herdr-smoke.test.sh"
+      ],
+      "intent": "The fork smoke test waited for a harmless command to run in a restored Herdr shell before testing atomic input. Upstream adopted the same readiness proof in 1e7552c5, so the separate fork test changes are retired.",
+      "provenance": {
+        "commits": [
+          "9c76085d"
+        ]
+      },
+      "upstreamEquivalent": "present",
+      "disposition": "parked",
+      "parkedAt": "9c76085d",
+      "upstreamReviewedAt": "9a88e88789fcfcf9e821387b02e31e7fc1046395"
     }
   ]
 }

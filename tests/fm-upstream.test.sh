@@ -782,7 +782,7 @@ test_missing_upstream_default_branch_degrades() {
 }
 
 # --- T22: a merge git refuses outright is not a conflict ---------------------
-# Nothing was merged and nothing conflicted, so no captain semantic judgement is
+# Nothing was merged and nothing conflicted, so no semantic reconciliation is
 # owed; the report must carry git's own reason and the invariant exit code.
 test_non_conflicting_merge_failure_is_not_a_conflict() {
   local w out rc
@@ -797,7 +797,7 @@ test_non_conflicting_merge_failure_is_not_a_conflict() {
   assert_contains "$out" "reconcile: failed: the merge could not start: " "it is reported as its own state"
   assert_contains "$out" "injected failure" "git's concrete reason stays on the record"
   assert_not_contains "$out" "reconcile: conflict" "no conflict is claimed"
-  assert_not_contains "$out" "captain decision required" "no semantic judgement is demanded"
+  assert_not_contains "$out" "reconcile-next:" "no semantic judgement is demanded"
   [ -z "$(git -C "$w/main" branch --list 'fm/upstream-reconcile-*')" ] \
     || fail "the scratch branch was left behind"
   pass "T22 a merge git refuses outright reports a failure, not a conflict"

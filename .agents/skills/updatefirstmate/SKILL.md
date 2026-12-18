@@ -98,8 +98,13 @@ Its `reconcile:` line is the whole decision:
   Reconcile the inventory in the same change: for every `inventory-entry:` line reporting `upstream-unreviewed-change`, `upstream-equivalent-unconfirmed`, `superseded`, or `needs-review`, and for every `inventory-uncovered:` path, either update the entry's disposition or add the missing entry, then record the review with `bin/fm-private-divergence.sh --refresh-reviewed <upstream-sha> --entry <id>` inside that worktree.
   Leaving one of those lines unaddressed is how intentional private behavior gets replayed away, so account for every one.
 - **`reconcile: conflict`** - the merge needs semantic judgement, on the paths its `reconcile-conflict-path:` lines name.
-  The merge was already aborted and nothing was changed, and the scratch branch and worktree were discarded unless a `reconcile-scratch: kept` line says otherwise.
-  Escalate to the captain with the `reconcile-conflict-path:` list and what each side wants, and stop.
+  The builder aborted its scratch merge, so dispatch a bounded reconciliation ship in a fresh task worktree through the ordinary task lifecycle.
+  Give the worker the conflict paths, origin base, public tip and commit count, and the check's inventory lines.
+  Have it resolve the conflicts on a branch from `origin/<default>` with a real merge commit whose second parent is the checked upstream tip, preserve deliberate private behavior, and reconcile and record the same inventory review as in `reconcile: ready`.
+  Keep the work to those conflicts and inventory, and have the worker stop and group any unresolved semantic decisions for review.
+  Require ordinary no-mistakes validation and a pull request against the private origin, with no upstream push, forcing, discard, rebase, or loss of private commits.
+  Use the same carried-commit proof and `bin/fm-pr-merge.sh ... -- --merge` path as for `reconcile: ready`, under the configured merge authority.
+  Report the full pull-request URL and say "merge commit required".
 - **`reconcile: failed:`** - an invariant that reconciliation depends on did not hold, or the merge could not start at all because git refused it outright (`reconcile: failed: the merge could not start: <git's reason>`).
   Nothing was landed, and the scratch branch and worktree were discarded unless a `reconcile-scratch: kept` line says otherwise.
   Stop and escalate to the captain with the stated reason; never retry over it.

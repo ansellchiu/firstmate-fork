@@ -28,9 +28,9 @@
 # retire     Stop the aggregate watch, or the matching provider watch when
 #            --provider is supplied, and retire the registration.
 #
-# The canonical source id is `quota` for the aggregate tracked provider.
-# A provider named with --provider sets the tracked provider and the source id
-# becomes `quota-<provider>`.
+# A provider watch asks quota-axi for only the selected provider so it does
+# not consume other providers' rate limits, and uses source id `quota-<provider>`.
+# The aggregate watch (`quota`) requests all providers.
 #
 # Snapshots may be quota-axi schema 5 or 6 (bin/fm-quota-axi-lib.sh owns the
 # validator). Both watches read every matching account row independently,
