@@ -207,8 +207,12 @@ case "${1:-}" in
         printf '%s\n' '  compact-startup,in_flight,ship,firstmate,Compact startup digest,none,captain,captain choice pending'
         ;;
       *'--state held'*)
-        task_header 1
-        printf '  held-queued,queued,ship,firstmate,Held queued work,none,captain,%s\n' "$(held_reason)"
+        if [ -n "${FM_FAKE_TASKS_AXI_HELD_FILE:-}" ]; then
+          cat "$FM_FAKE_TASKS_AXI_HELD_FILE"
+        else
+          task_header 1
+          printf '  held-queued,queued,ship,firstmate,Held queued work,none,captain,%s\n' "$(held_reason)"
+        fi
         ;;
       *'--state queued'*'--blocked'*)
         task_header 1
@@ -1807,8 +1811,8 @@ EOF
 
 # --- session-start secondmate recovery boundary -----------------------------
 
-test_session_start_relaunches_missing_pi_secondmate() {
-  local rec root home fakebin mate log spawned out first_calls second_calls
+test_session_start_reports_missing_pi_secondmate_for_the_watcher() {
+  local rec root home fakebin mate log spawned out report
   rec=$(prepare_session_start_secondmate secondmate-missing-pi)
   IFS='|' read -r root home fakebin mate log spawned <<EOF
 $rec
@@ -1816,55 +1820,25 @@ EOF
 
   out=$(run_session_start_secondmate "$root" "$home" "$fakebin" "$mate" "$log" "$spawned" missing)
 
-  # The relaunch now runs off the blocking path, so the digest's own liveness
-  # read may legitimately still show the pre-relaunch endpoint. What must NOT
-  # happen is silence: the section names the relaunch as either done or not yet
-  # confirmed.
   assert_contains "$out" "NETWORK CHECKS" "the digest lost its deferred network-check section"
-  assert_contains "$out" "dead-secondmate relaunch" \
-    "the digest never accounted for the dead-secondmate relaunch"
+  assert_contains "$out" "dead-secondmate detection" \
+    "the digest never accounted for the dead-secondmate detection"
 
   wait_for_network_stage "$home" "$root" \
     || fail "the deferred network stage never published: $(network_stage_report "$home" "$root")"
 
-  assert_not_contains "$(network_stage_report "$home" "$root")" "SECONDMATE_LIVENESS:" \
-    "successful missing-window recovery should stay non-actionable"
-  assert_contains "$(cat "$log")" "new-window" "the deferred stage did not relaunch the missing Pi secondmate"
-  assert_not_contains "$(cat "$log")" "kill-window" "the deferred stage tried to kill an already-absent window"
-  assert_grep 'harness=pi' "$home/state/$SESSION_START_SECOND_MATE_ID.meta" \
-    "the real respawn path did not preserve the Pi harness: $(cat "$home/state/$SESSION_START_SECOND_MATE_ID.meta")"
-
-  first_calls=$(grep -c 'new-window' "$log" || true)
-  rm -f "$home/state/.lock"
-  run_session_start_secondmate "$root" "$home" "$fakebin" "$mate" "$log" "$spawned" missing >/dev/null
-  wait_for_network_stage "$home" "$root" \
-    || fail "the second pass's deferred network stage never published"
-  second_calls=$(grep -c 'new-window' "$log" || true)
-  [ "$first_calls" -eq 1 ] && [ "$second_calls" -eq 1 ] \
-    || fail "a second session-start pass duplicated the relaunched Pi secondmate: $(cat "$log")"
-  pass "session start: an absent recorded tmux window relaunches its Pi secondmate exactly once, off the blocking path"
-}
-
-# The relaunch is the sharpest deferral: it mutates the very endpoint record the
-# digest printed moments earlier. Silence would leave that stale record looking
-# authoritative, so the deferred pass reports it whether or not verbose facts are
-# on, and the report says the digest's records are now behind.
-test_deferred_relaunch_is_always_reported() {
-  local rec root home fakebin mate log spawned report
-  rec=$(prepare_session_start_secondmate secondmate-relaunch-reported)
-  IFS='|' read -r root home fakebin mate log spawned <<EOF
-$rec
-EOF
-
-  run_session_start_secondmate "$root" "$home" "$fakebin" "$mate" "$log" "$spawned" missing >/dev/null
-  wait_for_network_stage "$home" "$root" || fail "the deferred network stage never published"
-
+  # The deferred stage only reports the dead mate; the watcher's liveness check
+  # owns the relaunch, so the stage neither spawns nor records an attempt.
   report=$(network_stage_report "$home" "$root")
-  assert_contains "$report" "secondmate $SESSION_START_SECOND_MATE_ID relaunched" \
-    "a relaunch performed after the digest was composed went unreported"
+  assert_contains "$report" \
+    "SECONDMATE_LIVENESS: secondmate $SESSION_START_SECOND_MATE_ID: recorded endpoint confidently missing; not relaunched:" \
+    "the deferred stage did not report the missing Pi secondmate for the watcher"
   assert_contains "$report" "re-read any record" \
     "the report did not tell the reader the digest's records are now behind"
-  pass "session start: a deferred relaunch is always reported, so the digest's stale endpoint record cannot stand"
+  assert_not_contains "$(cat "$log")" "new-window" "the deferred stage relaunched the missing Pi secondmate"
+  [ ! -e "$home/state/.secondmate-relaunch-$SESSION_START_SECOND_MATE_ID" ] \
+    || fail "the deferred stage recorded a relaunch attempt: $(cat "$home/state/.secondmate-relaunch-$SESSION_START_SECOND_MATE_ID")"
+  pass "session start: a missing Pi secondmate is reported off the blocking path and left to the watcher's relaunch"
 }
 
 test_session_start_preserves_ambiguous_pi_process() {
@@ -1905,7 +1879,7 @@ EOF
   pass "session start: transient tmux unreadability never licenses a relaunch"
 }
 
-test_session_start_preserves_proven_bare_shell_recovery() {
+test_session_start_reports_bare_shell_for_the_watcher() {
   local rec root home fakebin mate log spawned out
   rec=$(prepare_session_start_secondmate secondmate-bare-shell)
   IFS='|' read -r root home fakebin mate log spawned <<EOF
@@ -1916,14 +1890,17 @@ EOF
   wait_for_network_stage "$home" "$root" || fail "the deferred network stage never published"
 
   out=$(network_stage_report "$home" "$root")
-  assert_not_contains "$out" "SECONDMATE_LIVENESS:" "successful bare-shell recovery should stay non-actionable"
-  assert_contains "$(cat "$log")" "kill-window -t =firstmate:=fm-$SESSION_START_SECOND_MATE_ID" \
-    "the proven bare-shell path did not remove its existing dead endpoint"
-  assert_contains "$(cat "$log")" "new-window" "the proven bare-shell path did not relaunch"
-  pass "session start: the proven bare-shell recovery path remains intact"
+  assert_contains "$out" \
+    "SECONDMATE_LIVENESS: secondmate $SESSION_START_SECOND_MATE_ID: confirmed agent absence on existing endpoint; not relaunched:" \
+    "session start did not report the bare-shell endpoint for the watcher"
+  assert_not_contains "$(cat "$log")" "kill-window" "session start closed the bare-shell endpoint"
+  assert_not_contains "$(cat "$log")" "new-window" "session start replaced the bare-shell endpoint"
+  [ ! -e "$home/state/.secondmate-relaunch-$SESSION_START_SECOND_MATE_ID" ] \
+    || fail "session start recorded a bare-shell relaunch attempt"
+  pass "session start: the watcher owns bare-shell recovery"
 }
 
-test_session_start_relaunches_herdr_husk_secondmate() {
+test_session_start_reports_herdr_husk_for_the_watcher() {
   local rec root home fakebin mate log state out
   rec=$(prepare_session_start_herdr_secondmate secondmate-herdr-husk)
   IFS='|' read -r root home fakebin mate log state <<EOF
@@ -1934,12 +1911,16 @@ EOF
   wait_for_network_stage "$home" "$root" || fail "the deferred network stage never published"
 
   out=$(network_stage_report "$home" "$root")
-  assert_not_contains "$out" "SECONDMATE_LIVENESS:" "successful Herdr husk recovery should stay non-actionable"
-  assert_contains "$(cat "$log")" "pane close p-old" "session start did not close the confirmed Herdr husk"
-  assert_contains "$(cat "$log")" "tab create" "session start did not relaunch the Herdr secondmate"
-  assert_grep 'herdr_pane_id=p-new' "$home/state/$SESSION_START_HERDR_SECOND_MATE_ID.meta" \
-    "the real respawn path did not record the replacement Herdr pane"
-  pass "session start: a confirmed Herdr husk is closed and relaunched"
+  assert_contains "$out" \
+    "SECONDMATE_LIVENESS: secondmate $SESSION_START_HERDR_SECOND_MATE_ID: confirmed agent absence on existing endpoint; not relaunched:" \
+    "session start did not report the Herdr husk endpoint for the watcher"
+  assert_not_contains "$(cat "$log")" "pane close" "session start closed the Herdr husk endpoint"
+  assert_not_contains "$(cat "$log")" "tab create" "session start replaced the Herdr husk endpoint"
+  [ ! -e "$home/state/.secondmate-relaunch-$SESSION_START_HERDR_SECOND_MATE_ID" ] \
+    || fail "session start recorded a Herdr husk relaunch attempt"
+  grep -Fxq 'herdr_pane_id=p-old' "$home/state/$SESSION_START_HERDR_SECOND_MATE_ID.meta" \
+    || fail "session start changed the recorded Herdr pane"
+  pass "session start: the watcher owns Herdr husk recovery"
 }
 
 # --- endpoint liveness: tmux and herdr, live and dead ------------------------
@@ -2448,7 +2429,7 @@ EOF
   assert_contains "$out" "SESSION START" "the digest did not complete"
   assert_contains "$out" "IN PROGRESS - the deferred network checks have not finished yet." \
     "the digest did not disclose that its network checks were still running"
-  assert_contains "$out" "NOT yet confirmed: GitHub authentication, dead-secondmate relaunch" \
+  assert_contains "$out" "NOT yet confirmed: GitHub authentication, dead-secondmate detection" \
     "the digest did not name the checks it has not confirmed"
   assert_not_contains "$out" "NEEDS_GH_AUTH" \
     "the digest reported a GitHub-auth verdict it could not yet have"
@@ -2458,8 +2439,9 @@ EOF
     || fail "the deferred stage never finished: $(network_stage_report "$home" "$root")"
   assert_contains "$(network_stage_report "$home" "$root")" "NEEDS_GH_AUTH" \
     "the deferred stage lost the GitHub-auth verdict it was deferring"
-  assert_contains "$(cat "$log")" "new-window" \
-    "the deferred stage lost the dead-secondmate relaunch"
+  assert_contains "$(network_stage_report "$home" "$root")" \
+    "SECONDMATE_LIVENESS: secondmate $SESSION_START_SECOND_MATE_ID: recorded endpoint confidently missing; not relaunched:" \
+    "the deferred stage lost the dead-secondmate detection"
   pass "session start: an unreachable host delays a reported check, not the digest"
 }
 
@@ -3032,6 +3014,87 @@ EOF
 }
 
 # --- context re-emit (--reemit) ----------------------------------------------
+
+test_compact_reemit_keeps_pins_decisions_and_bounded_held_rows() {
+  local rec root home fakebin out decision status clear normal held_file backend i
+  rec=$(new_world compact-reemit-summary)
+  IFS='|' read -r root home fakebin <<EOF
+$rec
+EOF
+  make_fake_toolchain "$fakebin"
+  make_fake_tasks_axi_compact "$fakebin"
+  make_fake_ps_claude "$fakebin"
+  printf '# Identity\nPINNED-IDENTITY\n\n# Communication preferences\nPINNED-PREFERENCE\n\n# Memory\nBULK-CAPTAIN\n' > "$home/data/captain.md"
+  printf 'BULK-SECOND-MATES\n' > "$home/data/secondmates.md"
+  printf 'BULK-PROJECTS\n' > "$home/data/projects.md"
+  write_long_body_backlog "$home/data/backlog.md"
+  held_file="$home/held.toon"
+  cat > "$held_file" <<'EOF'
+count: 7
+tasks[7]{id,state,kind,repo,title,created,hold_kind,hold_reason}:
+  compact-startup,in_flight,ship,firstmate,Compact startup digest,2026-07-15,captain,captain choice pending
+  held-queued,queued,ship,firstmate,Held queued work,"-",captain,captain choice pending
+EOF
+  # Feed the most recent rows first so a simple head cannot pass this test.
+  for i in 5 4 3 2 1; do
+    printf -- '- [ ] queued-hold-%s - Queued held work (since 2026-07-2%s) (hold: choice pending) (hold-kind: captain)\n' "$i" "$i" >> "$home/queued-holds"
+    printf '  queued-hold-%s,queued,ship,firstmate,Queued held work,2026-07-2%s,captain,choice pending\n' "$i" "$i" >> "$held_file"
+  done
+  awk -v rows="$home/queued-holds" '/^## Queued$/ { print; while (getline row < rows) print row; next } {print}' \
+    "$home/data/backlog.md" > "$home/backlog-with-holds"
+  mv "$home/backlog-with-holds" "$home/data/backlog.md"
+  status=$(printf '%145s' '' | tr ' ' x)
+  printf 'needs-decision [at=1700000000] [key=choose-route]: %s FULL-DECISION-TAIL\n' "$status" > "$home/state/open-choice.status"
+
+  cat > "$home/held-full.toon" <<'EOF'
+count: 3
+tasks[3]{id,state,kind,repo,title,blocked_by,hold_kind,hold_reason}:
+  compact-startup,in_flight,ship,firstmate,Compact startup digest,none,captain,captain choice pending
+  blocked-followup,queued,scout,firstmate,Follow compact startup,compact-startup,captain,choice pending
+  held-queued,queued,ship,firstmate,Held queued work,none,captain,captain choice pending
+EOF
+  normal=$(FM_FAKE_TASKS_AXI_HELD_FILE="$home/held-full.toon" run_named_harness_session_start claude "$home" "$root" "$fakebin:$BASE_PATH" --source startup)
+  assert_contains "$normal" "BULK-CAPTAIN" "full startup lost its context body"
+  assert_contains "$normal" "FULL-DECISION-TAIL" "full startup shortened its decision"
+  assert_contains "$normal" "2 held row(s) already shown in flight or blocked" "full startup did not account for overlapping held rows"
+  assert_contains "$normal" "  held-queued,queued,ship" "full startup dropped a held-only row"
+  [ "$(printf '%s\n' "$normal" | awk '/^  compact-startup,in_flight,/ {count++} END {print count+0}')" -eq 1 ] \
+    || fail "full startup did not show the in-flight held row exactly once"
+  clear=$(run_named_harness_session_start claude "$home" "$root" "$fakebin:$BASE_PATH" --reemit --source clear)
+  assert_contains "$clear" "FULL-DECISION-TAIL" "clear re-emit unexpectedly shortened its decision"
+  assert_not_contains "$clear" "Held backlog rows:" "clear re-emit unexpectedly added a held summary"
+
+  for backend in tasks-axi manual; do
+    printf '%s\n' "$backend" > "$home/config/backlog-backend"
+    append_wake "$home/state" signal wake-choice "done: still queued through compaction" || fail "seed wake failed"
+    out=$(FM_FAKE_TASKS_AXI_HELD_FILE="$held_file" run_named_harness_session_start claude "$home" "$root" "$fakebin:$BASE_PATH" --reemit --source compact)
+    assert_contains "$out" "READ-ONCE CONTRACT" "compact re-emit omitted the read-once contract"
+    assert_contains "$out" "Follow pointers only as needed" "compact re-emit lost targeted-read guidance"
+    assert_contains "$out" "PINNED-IDENTITY" "compact re-emit lost pinned identity"
+    assert_contains "$out" "PINNED-PREFERENCE" "compact re-emit lost pinned communication preferences"
+    for i in captain secondmates projects; do
+      assert_contains "$out" "data/$i.md: read $home/data/$i.md" "compact re-emit lost the $i pointer"
+    done
+    for i in BULK-CAPTAIN BULK-SECOND-MATES BULK-PROJECTS OVERSIZED-BODY-LINE; do
+      assert_not_contains "$out" "$i" "compact re-emit included bulky body text"
+    done
+    assert_contains "$out" "LOCK" "compact re-emit lost the lock result"
+    assert_contains "$out" "still queued through compaction" "compact re-emit lost a durable wake"
+    assert_contains "$out" "WAKE_ACK_REQUIRED:" "compact re-emit lost wake acknowledgement guidance"
+    decision=$(printf '%s\n' "$out" | awk '/^open-choice \[key=choose-route\] needs-decision:/ { print }')
+    assert_contains "$decision" " [truncated]" "compact decision lost its ID, key, verb, or truncation marker"
+    [ "${#decision}" -eq 100 ] || fail "expected one capped decision line: $decision"
+    assert_contains "$out" "read state/<task>.status for the full text" "compact decision lost its full-text lookup"
+    assert_contains "$out" "Held backlog rows: shown 5 of 7" "$backend didn't account for all held rows"
+    [ "$(printf '%s\n' "$out" | awk '/^  (compact-startup \(|- \[ \] compact-startup -)/ {count++} END {print count+0}')" -eq 1 ] \
+      || fail "$backend did not show the in-flight held row exactly once"
+    assert_contains "$out" "queued-hold-4" "$backend dropped a held row within the oldest five"
+    assert_not_contains "$out" "queued-hold-5" "$backend showed a newer held row beyond the cap"
+    assert_not_contains "$out" "held-queued" "$backend listed an undated row ahead of dated rows"
+    assert_contains "$out" "For the remaining held rows:" "$backend omitted the lookup for overflow"
+  done
+  pass "compact re-emit keeps safety and pinned context while bounding held rows and decision summaries"
+}
 
 test_reemit_fits_the_hook_output_cap_and_points_to_bulky_sections() {
   local rec root home fakebin reemit normal head2k label i id pkg body pointer printed
@@ -3821,8 +3884,7 @@ test_first_context_leads_and_respects_byte_budget
 test_first_context_preferences_follow_all_identities
 test_read_once_contract_is_stated_once_before_its_subject
 test_herdr_backend_diagnostics_follow_real_session_start
-test_session_start_relaunches_missing_pi_secondmate
-test_deferred_relaunch_is_always_reported
+test_session_start_reports_missing_pi_secondmate_for_the_watcher
 test_inactive_reconcile_never_blocks_the_digest
 test_unreachable_network_never_blocks_the_digest
 test_deferred_result_reaches_the_agent_when_the_digest_cannot_print_it
@@ -3830,8 +3892,8 @@ test_read_only_session_declares_skipped_network_checks
 test_tasks_axi_compatibility_is_probed_once
 test_session_start_preserves_ambiguous_pi_process
 test_session_start_preserves_transiently_unreadable_tmux
-test_session_start_preserves_proven_bare_shell_recovery
-test_session_start_relaunches_herdr_husk_secondmate
+test_session_start_reports_bare_shell_for_the_watcher
+test_session_start_reports_herdr_husk_for_the_watcher
 test_status_tail_bounding
 test_status_tail_line_cap
 test_orphan_status_logs_are_summarized
@@ -3972,6 +4034,7 @@ test_backlog_compact_tasks_axi_omits_bodies_and_keeps_metadata
 test_backlog_queued_bound_discloses_its_remainder
 test_backlog_compact_manual_backend_skips_indented_bodies
 test_backlog_compact_tasks_axi_unavailable_uses_manual_fallback
+test_compact_reemit_keeps_pins_decisions_and_bounded_held_rows
 test_fleet_digest_empty_fleet
 test_next_step_sources_x_mode_cadence
 test_next_step_afk_delegates_to_daemon

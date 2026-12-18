@@ -178,8 +178,9 @@
 # `tasks-axi list` for the compact identity fields plus blocked_by, hold_kind,
 # and hold_reason, never body. The groups are the tool's own filters
 # (`--state in_flight`, `--state held`, `--state queued --blocked`, and
-# `tasks-axi ready`), so this script never reimplements task state; the groups
-# can overlap, because an in-flight item that is also held appears under both.
+# `tasks-axi ready`), so this script never reimplements task state. Held
+# rows already represented in the in-flight or blocked groups are counted
+# under the held heading without repeating their rows.
 # When manual mode is selected, or tasks-axi is unavailable or incompatible,
 # this script prints only backlog section headings and item title lines, so
 # title-line hold and blocked-by metadata remain visible while indented bodies
@@ -189,6 +190,9 @@
 # Full bodies are targeted follow-up only: `bin/fm-tasks-axi.sh show <id> --full` when
 # compatible tasks-axi is available, or `data/backlog.md` when the file body is
 # truly needed.
+# A compact-source re-emit keeps the backlog pointer and lists up to five held
+# rows once with a shown/total count, oldest task dates first. Undated rows
+# follow dated rows. Live endpoint inventory and open decisions are independent.
 #
 # STATUS TAILS: live endpoints print identity keys plus the latest one or two
 # status lines (FM_SESSION_START_STATUS_TAIL, default 2) under one shared tail
@@ -259,6 +263,9 @@
 #             saved file whose whole read would spend the room the compaction
 #             just freed. A short RE-EMIT CUE prints right after the FIRST
 #             CONTEXT block and says to read pointed files only as needed.
+#             For source compact, registry files use one-line pointers and the
+#             bounded FIRST CONTEXT still carries pinned identity and communication
+#             preferences. Wake drain shortens only OPEN DECISIONS summaries.
 #
 #   --source  The native session-open source, supplied only by
 #             fm-sessionstart-run.sh. A genuine `startup` that owns the active
@@ -309,6 +316,11 @@ while [ "$#" -gt 0 ]; do
       ;;
   esac
 done
+
+COMPACT_REEMIT=0
+if [ "$REEMIT" -eq 1 ] && [ "$SESSION_SOURCE" = compact ]; then
+  COMPACT_REEMIT=1
+fi
 
 # --- 0. runtime bound ---------------------------------------------------------
 # The ordered stage list is the contract behind the truncation banner: the child
@@ -454,6 +466,7 @@ ENDPOINT_TIMEOUT=${FM_SESSION_START_ENDPOINT_TIMEOUT:-10}
 case "$ENDPOINT_TIMEOUT" in ''|*[!0-9]*) ENDPOINT_TIMEOUT=10 ;; esac
 [ "$ENDPOINT_TIMEOUT" -gt 0 ] 2>/dev/null || ENDPOINT_TIMEOUT=10
 BACKLOG_FIELDS=blocked_by,hold_kind,hold_reason
+COMPACT_HELD_LIMIT=5
 
 # Whole-digest byte budget (J4 ceiling column). Per-section overflow discloses
 # with "N more omitted - <command>"; DIGEST_CEILING_BYTES banners the total.
@@ -477,6 +490,17 @@ subsection() { printf '\n%s\n%s\n' "$1" "$SUBRULE"; }
 # in this file's header).
 print_reemit_pointer() {  # <path> <what to read it for>
   printf 'not reprinted in a context re-emit; read %s %s\n' "$1" "$2"
+}
+
+print_compact_context_pointer() {  # <path> <label>
+  local path=$1 label=$2
+  if [ ! -f "$path" ]; then
+    printf '%s: ABSENT\n' "$label"
+  elif [ ! -s "$path" ]; then
+    printf '%s: (present, empty)\n' "$label"
+  else
+    printf '%s: read %s before work it governs\n' "$label" "$path"
+  fi
 }
 
 # digest_file_mtime <path>: epoch seconds of mtime, or empty on failure.
@@ -534,6 +558,10 @@ digest_print_lines_budgeted() {
 # path. Does not edit the source file.
 print_registry_rows_budgeted() {
   local path=$1 label=$2 budget=$3 line body=''
+  if [ "$COMPACT_REEMIT" -eq 1 ]; then
+    print_compact_context_pointer "$path" "$label"
+    return 0
+  fi
   subsection "$label (full file: $path)"
   if [ ! -f "$path" ]; then
     printf 'ABSENT\n'
@@ -557,6 +585,10 @@ print_registry_rows_budgeted() {
 # print_memory_file_budgeted <path> <label> <budget>: full file under budget.
 print_memory_file_budgeted() {
   local path=$1 label=$2 budget=$3
+  if [ "$COMPACT_REEMIT" -eq 1 ]; then
+    print_compact_context_pointer "$path" "$label"
+    return 0
+  fi
   subsection "$label"
   if [ ! -f "$path" ]; then
     printf 'ABSENT\n'
@@ -678,15 +710,21 @@ cap_manual_hold_reason_line() {
   printf '%s%s%s\n' "$prefix" "$FM_LINE_CAP_LINE" "$suffix"
 }
 
-# Cap the hold_reason field (last CSV field) of tasks-axi compact task rows.
-# Non-row lines (headers, counts, help) pass through unchanged.
+# Cap hold_reason in tasks-axi compact task rows. For the held-only summary,
+# project each row to a sortable date and a short entry instead.
 cap_tasks_axi_hold_reason_stream() {
-  awk -v max="$FM_LINE_CAP_DEFAULT" -v suffix="$FM_LINE_CAP_SUFFIX" '
+  local mode=${1:-listing} max=$FM_LINE_CAP_DEFAULT
+  [ "$mode" != held ] || max=100
+  awk -v mode="$mode" -v max="$max" -v suffix="$FM_LINE_CAP_SUFFIX" '
     function split_csv(s, out,    i, n, ch, field, in_q) {
       n = 0; field = ""; in_q = 0
       for (i = 1; i <= length(s); i++) {
         ch = substr(s, i, 1)
         if (in_q) {
+          if (mode == "held" && ch == "\\" && i < length(s)) {
+            field = field ch substr(s, ++i, 1)
+            continue
+          }
           if (ch == "\"") {
             if (substr(s, i + 1, 1) == "\"") { field = field "\""; i++; continue }
             in_q = 0
@@ -716,8 +754,18 @@ cap_tasks_axi_hold_reason_stream() {
       return substr(s, 1, keep) suffix
     }
     {
-      if ($0 !~ /^[[:space:]]+[^[:space:],]+,/) { print; next }
+      if ($0 !~ /^[[:space:]]+[^[:space:],]+,/) {
+        if (mode == "listing") print
+        next
+      }
       n = split_csv($0, f)
+      if (mode == "held") {
+        if (n != 8) next
+        age = (f[6] ~ /^[0-9][0-9][0-9][0-9]-/ ? f[6] : "~")
+        sub(/^[[:space:]]+/, "", f[1])
+        printf "%s\t%s (%s, %s): %s\n", age, f[1], f[2], f[7], cap(f[8])
+        next
+      }
       if (n < 8) { print; next }
       # Leave rows whose hold_reason is already under the cap untouched so
       # tasks-axi quoting such as "-" is preserved byte-for-byte.
@@ -784,6 +832,67 @@ strip_axi_help() {
   awk '/^help\[/ { exit } { print }'
 }
 
+print_unique_held_rows() {
+  local in_flight=$1 blocked=$2
+  awk '
+    /^[[:space:]]+[^[:space:],]+,/ {
+      id = $1
+      sub(/,.*/, "", id)
+      if (FILENAME != "-") { seen[id] = 1; next }
+      if (id in seen) { duplicates++; next }
+      rows[++count] = $0
+    }
+    FILENAME == "-" && /^tasks\[/ { header = $0 }
+    END {
+      if (header != "") {
+        sub(/^tasks\[[0-9]+\]/, "tasks[" (count + 0) "]", header)
+        printf "count: %d\n%s\n", count, header
+      }
+      for (i = 1; i <= count; i++) print rows[i]
+      if (duplicates) printf "(%d held row(s) already shown in flight or blocked)\n", duplicates
+    }
+  ' <(printf '%s\n' "$in_flight" | strip_axi_help; printf '%s\n' "$blocked" | strip_axi_help) -
+}
+
+print_compact_held_summary() {
+  local path=$1 held lookup
+  if fm_tasks_axi_backend_available "$CONFIG" && \
+      held=$(tasks-axi list --file "$path" --state held --fields created,hold_kind,hold_reason 2>&1); then
+    held=$(printf '%s\n' "$held" | strip_axi_help | fm_hold_reason_decode_stream | cap_tasks_axi_hold_reason_stream held)
+    lookup='bin/fm-tasks-axi.sh list --state held'
+  else
+    [ -z "${held:-}" ] || printf 'tasks-axi held listing failed; using backlog title lines.\n'
+    held=$(awk '
+      /^##[[:space:]]/ { active = /^## (In flight|Queued)[[:space:]]*$/; next }
+      active && /^[-*] \[ \] / && /[(]hold[:-]/ {
+        age = "~"
+        if (match($0, /[(]since [0-9-]+[)]/)) age = substr($0, RSTART + 7, RLENGTH - 8)
+        print age "\t" $0
+      }
+    ' "$path")
+    lookup="read $(printf '%q' "$path")"
+  fi
+  printf '%s\n' "$held" | LC_ALL=C sort | awk -v limit="$COMPACT_HELD_LIMIT" -v lookup="$lookup" '
+    NF {
+      total++
+      if (total <= limit) {
+        sub(/^[^\t]*\t/, "")
+        print $0
+        shown++
+      }
+    }
+    END {
+      printf "Held backlog rows: shown %d of %d (oldest task dates first).\n", shown, total
+      if (total > shown) printf "For the remaining held rows: %s\n", lookup
+    }
+  ' | fm_hold_reason_decode_stream markdown | while IFS= read -r row; do
+    case "$row" in
+      'Held backlog rows:'*|'For the remaining held rows:'*) printf '%s\n' "$row" ;;
+      *) fm_cap_line_var "$row"; printf '  %s\n' "$FM_LINE_CAP_LINE" ;;
+    esac
+  done
+}
+
 # Bound the dispatchable-now listing without rewriting the tool's own rendering:
 # `tasks-axi ready` rows are the indented lines under its ready[N]{...} header,
 # and every other line it prints (its count, its public-followup line) passes
@@ -825,8 +934,9 @@ print_backlog_tasks_axi_compact() {
       "$FM_LINE_CAP_DEFAULT" "$QUEUED_LIMIT"
     printf '\nin flight:\n'
     printf '%s\n' "$in_flight" | fm_hold_reason_decode_stream | strip_axi_help | cap_tasks_axi_hold_reason_stream
-    printf '\nheld (captain- or time-gated; an in-flight item that is also held appears in both groups):\n'
-    printf '%s\n' "$held" | fm_hold_reason_decode_stream | strip_axi_help | cap_tasks_axi_hold_reason_stream
+    printf '\nheld (captain- or time-gated):\n'
+    printf '%s\n' "$held" | strip_axi_help | print_unique_held_rows "$in_flight" "$blocked" |
+      fm_hold_reason_decode_stream | cap_tasks_axi_hold_reason_stream
     printf '\nblocked queued:\n'
     printf '%s\n' "$blocked" | fm_hold_reason_decode_stream | strip_axi_help | cap_tasks_axi_hold_reason_stream
     printf '\nready queued (dispatchable now):\n'
@@ -844,6 +954,9 @@ print_backlog_compact() {
   if [ -f "$path" ]; then
     if [ -s "$path" ] && [ "$REEMIT" -eq 1 ]; then
       print_reemit_pointer "$path" "(or bin/fm-tasks-axi.sh list) when this turn needs the backlog"
+      if [ "$COMPACT_REEMIT" -eq 1 ]; then
+        print_compact_held_summary "$path"
+      fi
     elif [ -s "$path" ]; then
       body=$(
         if fm_tasks_axi_backend_available "$CONFIG"; then
@@ -1267,7 +1380,7 @@ else
       printf '%s\n' "$BRANCH_REPLAY_OUT"
     fi
   fi
-  DRAIN_OUT=$("$SCRIPT_DIR/fm-wake-drain.sh" 2>&1)
+  DRAIN_OUT=$(FM_WAKE_COMPACT_DECISIONS="$COMPACT_REEMIT" "$SCRIPT_DIR/fm-wake-drain.sh" 2>&1)
   if [ -n "$DRAIN_OUT" ]; then
     printf '%s\n' "$DRAIN_OUT"
   else

@@ -211,8 +211,8 @@
 #                          the liveness tick probed a registered secondmate's
 #                          recorded endpoint, got the recovery-grade `dead` or
 #                          `missing` verdict, and relaunched it through the
-#                          same guarded fm-spawn.sh --secondmate path the
-#                          session-start sweep uses; one wake per relaunch, and
+#                          guarded fm-spawn.sh --secondmate path. Each
+#                          relaunch generates one wake, and
 #                          state/.secondmate-relaunch-<id> keeps the durable
 #                          per-mate count (bin/fm-secondmate-liveness-lib.sh)
 #   check: secondmate <id> auto-relaunch failed after <cause>: <detail>
@@ -329,11 +329,8 @@ WATCH_HOME_EXISTED=0
 # Opt-in sub-second watcher doorbell (config/watch-fast-wake).
 # shellcheck source=bin/fm-watch-doorbell.sh
 . "$SCRIPT_DIR/fm-watch-doorbell.sh"
-# Persistent-secondmate endpoint liveness: the shared probe/relaunch library is
-# the same one bin/fm-bootstrap.sh's session-start sweep drives, so ordinary
-# supervision recovers a positively dead or missing mate through the identical
-# guarded path. The watcher contributes only the cadence, the relaunch bound,
-# and wake emission (secondmate_liveness_tick below).
+# The watcher shares the startup probe but owns automatic recovery during
+# supervision. See secondmate_liveness_tick for retry limits and wakes.
 # shellcheck source=/dev/null # Analyzed separately as a canonical lint root.
 . "$SCRIPT_DIR/fm-secondmate-liveness-lib.sh"
 
@@ -1241,8 +1238,7 @@ EOF
 # probes stay silent, and a later live probe ledgers a `rearmed` row and clears
 # the marker so a manually recovered mate rejoins the guarantee with a full
 # budget. The per-mate liveness lock serializes this tick against a concurrent
-# session-start sweep, so neither side can kill or re-probe an endpoint the
-# other is mid-relaunch on.
+# bootstrap sweep so it cannot probe an endpoint mid-relaunch.
 secondmate_liveness_tick() {
   local tick_marker="$STATE/.secondmate-liveness-tick"
   [ "$(age_of "$tick_marker")" -ge "$SECONDMATE_LIVENESS_SECS" ] || return 0

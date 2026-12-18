@@ -444,6 +444,62 @@ EOF
   pass "fm-startup-network: manual callers cannot forge mutation authority"
 }
 
+# The stage bound is configuration (docs/configuration.md: default 120s), never
+# derived from the fleet's metas or pending handoff routes, which the run itself
+# consumes. Every reader therefore judges a running record by the same bound no
+# matter what the stage has delivered since it started.
+test_the_stage_bound_is_configured_not_derived_from_live_state() {
+  local rec home root log report id
+  rec=$(new_world configured-bound)
+  IFS='|' read -r home root log <<EOF
+$rec
+EOF
+  write_running() {  # <age-seconds>
+    cat > "$home/state/.startup-network.status" <<EOF
+state=running
+pid=$$
+started=$(( $(date +%s) - $1 ))
+locked=1
+phases=probe,sweeps
+generation=configured
+lock_pid=
+EOF
+  }
+  for id in alpha bravo charlie; do
+    printf 'kind=secondmate\nhome=%s/sm-%s\nwindow=sm-%s\nremote_host=host-%s\n' "$home" "$id" "$id" "$id" \
+      > "$home/state/$id.meta"
+  done
+  mkdir -p "$home/data/handoff"
+  printf 'handoff\n' > "$home/data/handoff/route-one.outbox.md"
+  printf 'handoff\n' > "$home/data/handoff/route-two.outbox.md"
+
+  write_running 0
+  report=$(FM_STARTUP_NETWORK_TIMEOUT='' run_stage "$home" "$root" report)
+  assert_contains "$report" "bounded at 120s." \
+    "remote mates and pending handoffs changed the configured default bound: $report"
+
+  write_running 140
+  rm -f "$home/data/handoff"/*.outbox.md
+  report=$(FM_STARTUP_NETWORK_TIMEOUT='' run_stage "$home" "$root" report)
+  assert_contains "$report" "IN PROGRESS" \
+    "a live worker inside the configured bound read as abandoned once its handoffs were delivered: $report"
+  assert_contains "$report" "bounded at 120s." \
+    "delivered handoffs changed the bound a running record is judged by: $report"
+
+  printf 'handoff\n' > "$home/data/handoff/route-three.outbox.md"
+  write_running 160
+  report=$(FM_STARTUP_NETWORK_TIMEOUT='' run_stage "$home" "$root" report)
+  assert_contains "$report" "NETWORK_CHECKS: the deferred check worker stopped before publishing" \
+    "remote mates and a handoff added mid-run kept a record past the configured bound in progress: $report"
+
+  write_running 0
+  report=$(FM_STARTUP_NETWORK_TIMEOUT=45 run_stage "$home" "$root" report)
+  assert_contains "$report" "bounded at 45s." \
+    "an explicit FM_STARTUP_NETWORK_TIMEOUT was not the bound: $report"
+  unset -f write_running
+  pass "fm-startup-network: the stage bound is the configured value, stable across what the run delivers"
+}
+
 # The unbounded per-call network work is exactly what could wedge a startup. The
 # stage carries one aggregate bound, and hitting it is an actionable line.
 test_the_stage_bound_is_reported_not_swallowed() {
@@ -489,7 +545,7 @@ EOF
   report=$(run_stage "$home" "$root" report)
   assert_contains "$report" "NETWORK_CHECKS: the deferred check worker stopped before publishing" \
     "an abandoned run still read as in progress: $report"
-  assert_contains "$report" "dead-secondmate relaunch" \
+  assert_contains "$report" "dead-secondmate detection" \
     "the abandoned run did not name the checks that never completed"
 
   # A record older than the whole aggregate bound is abandoned even when its pid
@@ -869,6 +925,7 @@ test_an_actionable_successful_result_still_queues_a_wake
 test_deferred_invalid_secondmate_markers_queue_durable_findings
 test_mutating_sweeps_are_refused_when_the_lock_changed_hands
 test_the_stage_bound_is_reported_not_swallowed
+test_the_stage_bound_is_configured_not_derived_from_live_state
 test_an_abandoned_run_reads_as_needing_a_rerun
 test_locked_start_is_not_satisfied_by_an_inflight_probe
 test_start_is_single_flight

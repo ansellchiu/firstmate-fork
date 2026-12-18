@@ -17,6 +17,9 @@
 # locked drain rotates such leftovers away before doing anything else.
 # FM_STATUS_PRESENTATION_LOCK_TIMEOUT sets the positive whole-second wait for
 # presentation-path locks (default 10); queue mutation locks remain blocking.
+# FM_WAKE_COMPACT_DECISIONS=1 requests 100-character decision summaries for a
+# SessionStart compaction re-emit. The task ID, key, and verb always print in
+# full, and the underlying queue and decision fold use the same rules.
 set -u
 
 SCRIPT_DIR="$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)"
@@ -499,7 +502,7 @@ EOF
 # Bounded and silent: prints nothing when no decision is open, which is the
 # common case.
 print_open_decisions_section() {
-  local snapshot=${1:-} open task key verb note line item_bytes=220 global_bytes=4000
+  local snapshot=${1:-} open task key verb note line prefix room clipped=0 item_bytes=220 global_bytes=4000
   local output='' used=0 shown=0 omitted=0 bytes omitted_keys='' key_label
 
   if [ -n "$snapshot" ]; then
@@ -519,12 +522,19 @@ print_open_decisions_section() {
     # that is NOT the key - so the listing read as naming a key it had not
     # folded, and the advised command then refused. An entry must always carry
     # the token that closes it.
-    line="$task [key=$key] $verb: $note"
+    prefix="$task [key=$key] $verb:"
     # The shared cut counts the item's own characters; the trailing newline this
     # section's global budget also pays for is this caller's, so the per-item
     # allowance passed down is one short of the cap.
-    fm_cap_line_var "$line" $((item_bytes - 1))
-    line=$FM_LINE_CAP_LINE
+    if [ "${FM_WAKE_COMPACT_DECISIONS:-0}" = 1 ]; then
+      room=$((100 - ${#prefix} - 1))
+      [ "${#note}" -le "$room" ] || clipped=1
+      fm_cap_line_var "$note" "$room"
+      line="$prefix $FM_LINE_CAP_LINE"
+    else
+      fm_cap_line_var "$prefix $note" $((item_bytes - 1))
+      line=$FM_LINE_CAP_LINE
+    fi
     bytes=$(( ${#line} + 1 ))
     if [ $((used + bytes)) -gt "$global_bytes" ]; then
       omitted=$((omitted + 1))
@@ -557,6 +567,9 @@ EOF
     done <<EOF
 $omitted_keys
 EOF
+  fi
+  if [ "$clipped" -eq 1 ]; then
+    printf 'OPEN DECISIONS: read state/<task>.status for the full text of a truncated decision.\n' || return 1
   fi
   # Answerer-closes hint, printed at exactly the moment an answer gets written:
   # the send that answers a listed decision also closes it, so closure never
