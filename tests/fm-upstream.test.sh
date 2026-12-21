@@ -1921,7 +1921,19 @@ test_daily_upstream_review_surfaces_python_failure() {
   out=$(PYTHONPATH="$fake" "$ROOT/bin/fm-upstream-review.sh" "$w/main" 2>/dev/null) || status=$?
   [ "$status" -ne 0 ] || fail "incapable python3 unexpectedly succeeded"
   assert_contains "$out" "Firstmate upstream review failed" "incapable python3 failure wakes on stdout"
-  pass "daily review surfaces an incapable python3 on stdout"
+  # The watcher wakes on any stdout, so a repeated sweep must stay silent.
+  status=0
+  out=$(PYTHONPATH="$fake" "$ROOT/bin/fm-upstream-review.sh" "$w/main" 2>/dev/null) || status=$?
+  [ "$status" -ne 0 ] || fail "repeated incapable python3 run reported success"
+  [ -z "$out" ] || fail "unchanged incapable python3 failure woke again: $out"
+  # A capable run (unregistered home, so nothing is due) clears the failure.
+  out=$("$ROOT/bin/fm-upstream-review.sh" "$w/main") || fail "capable python3 run failed"
+  [ -z "$out" ] || fail "capable unregistered run was not silent: $out"
+  status=0
+  out=$(PYTHONPATH="$fake" "$ROOT/bin/fm-upstream-review.sh" "$w/main" 2>/dev/null) || status=$?
+  [ "$status" -ne 0 ] || fail "incapable python3 after recovery unexpectedly succeeded"
+  assert_contains "$out" "Firstmate upstream review failed" "failure after recovery wakes again"
+  pass "daily review surfaces an incapable python3 once on stdout"
 }
 
 test_daily_upstream_review_surfaces_python_failure

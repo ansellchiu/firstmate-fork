@@ -20,9 +20,18 @@ if [ "${1:-}" = --help ] || [ "${1:-}" = -h ]; then
 fi
 [ "$#" -eq 1 ] && [ -n "$1" ] || { echo 'Usage: fm-upstream-review.sh <primary-home>'; exit 2; }
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Failures python3 cannot record itself wake once per distinct message. The
+# stamp clears as soon as python3 runs the review again.
+FALLBACK="$1/state/.upstream-review.fallback"
+fallback_failure() {
+  if [ "$(cat "$FALLBACK" 2>/dev/null)" != "$1" ]; then
+    echo "$1"
+    (umask 077 && printf '%s\n' "$1" > "$FALLBACK.tmp" && mv -f "$FALLBACK.tmp" "$FALLBACK") 2>/dev/null || true
+  fi
+  exit "$2"
+}
 if ! command -v python3 >/dev/null 2>&1; then
-  echo 'Firstmate upstream review failed. python3 is unavailable.'
-  exit 1
+  fallback_failure 'Firstmate upstream review failed. python3 is unavailable.' 1
 fi
 
 status=0
@@ -193,9 +202,9 @@ except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessErr
     sys.exit(1)
 PY
 ) || status=$?
-if [ -n "$output" ]; then
-  printf '%s\n' "$output"
-elif [ "$status" -ne 0 ]; then
-  echo "Firstmate upstream review failed. python3 could not complete the review (exit $status)."
+if [ -z "$output" ] && [ "$status" -ne 0 ]; then
+  fallback_failure "Firstmate upstream review failed. python3 could not complete the review (exit $status)." "$status"
 fi
+rm -f "$FALLBACK"
+[ -z "$output" ] || printf '%s\n' "$output"
 exit "$status"
