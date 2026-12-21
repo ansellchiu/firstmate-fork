@@ -1,0 +1,14 @@
+-- public upstream becomes unreachable (fixture upstream.git moved away)
+[2026-12-30 05:00:00 SGT] exit=0 review-fetches=1 stdout=Firstmate upstream review failed. upstream-check: degraded: public upstream unreachable, public comparison did not run. Inspect with fm-upstream.sh check. Will retry after 30 minutes.
+    record: {"retry_after": 1798579800, "window": "2026-12-30", "outcome": "failure", "completed": "2026-12-29", "failure": "upstream-check: degraded: public upstream unreachable, public comparison did not run", "success": "6d9e2d7527f9197d4f1966ecf5dff60190bdb6072a61c19f54e2ccb1fe1e099c"}
+-- inside the 30-minute backoff: no attempt
+[2026-12-30 05:29:59 SGT] exit=0 review-fetches=0 stdout=<silent>
+    record: {"retry_after": 1798579800, "window": "2026-12-30", "outcome": "failure", "completed": "2026-12-29", "failure": "upstream-check: degraded: public upstream unreachable, public comparison did not run", "success": "6d9e2d7527f9197d4f1966ecf5dff60190bdb6072a61c19f54e2ccb1fe1e099c"}
+-- backoff elapsed, same failure: retries silently (identical failure not re-alerted)
+[2026-12-30 05:30:00 SGT] exit=0 review-fetches=1 stdout=<silent>
+    record: {"retry_after": 1798581600, "window": "2026-12-30", "outcome": "failure", "completed": "2026-12-29", "failure": "upstream-check: degraded: public upstream unreachable, public comparison did not run", "success": "6d9e2d7527f9197d4f1966ecf5dff60190bdb6072a61c19f54e2ccb1fe1e099c"}
+-- upstream reachable again: retry succeeds and closes the slot; revision unchanged so silent
+[2026-12-30 06:00:00 SGT] exit=0 review-fetches=1 stdout=<silent>
+    record: {"retry_after": 0, "window": "2026-12-30", "outcome": "success", "completed": "2026-12-30", "failure": "", "success": "6d9e2d7527f9197d4f1966ecf5dff60190bdb6072a61c19f54e2ccb1fe1e099c"}
+[2026-12-30 07:00:00 SGT] exit=0 review-fetches=0 stdout=<silent>
+    record: {"retry_after": 0, "window": "2026-12-30", "outcome": "success", "completed": "2026-12-30", "failure": "", "success": "6d9e2d7527f9197d4f1966ecf5dff60190bdb6072a61c19f54e2ccb1fe1e099c"}

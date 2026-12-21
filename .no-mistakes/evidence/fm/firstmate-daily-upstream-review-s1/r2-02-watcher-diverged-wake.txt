@@ -1,0 +1,27 @@
+== Lab 1 (public upstream diverged from private origin, both edited core.txt). One real bin/fm-watch.sh cycle (FM_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4uFnUH/primary, FM_CHECK_INTERVAL=0), SGT now: Mon Dec 21 22:52:07 +08 2026
+-- watcher stdout
+check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4uFnUH/primary/state/upstream-review.check.sh: Firstmate upstream 37785059b4c7 vs cached origin 3ddd6afaae8d. diverged with 2 new commits. Propose attended /updatefirstmate after reviewing the private divergence evidence. Compatibility evidence: inventory-contended: core.txt Recent upstream changes: caae4b1 public core change | 3778505 public extra feature
+watcher-exit=0
+-- state/.wake-queue (queued row the primary drains)
+1797864707	1	check	/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4uFnUH/primary/state/upstream-review.check.sh	check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4uFnUH/primary/state/upstream-review.check.sh: Firstmate upstream 37785059b4c7 vs cached origin 3ddd6afaae8d. diverged with 2 new commits. Propose attended /updatefirstmate after reviewing the private divergence evidence. Compatibility evidence: inventory-contended: core.txt Recent upstream changes: caae4b1 public core change | 3778505 public extra feature
+-- state/.upstream-review.json
+{
+    "retry_after": 0,
+    "window": "2026-12-21",
+    "outcome": "success",
+    "completed": "2026-12-21",
+    "failure": "",
+    "success": "41b9d2241b339e1693dae0cd8fb5039d371d548acb0be9f22ad2600c020353b4",
+    "last_notice": "Firstmate upstream 37785059b4c7 vs cached origin 3ddd6afaae8d. diverged with 2 new commits. Propose attended /updatefirstmate after reviewing the private divergence evidence. Compatibility evidence: inventory-contended: core.txt Recent upstream changes: caae4b1 public core change | 3778505 public extra feature"
+}
+-- fallback stamp present? no
+-- public upstream.git refs unchanged? yes
+-- private origin.git refs unchanged? yes
+-- primary ref diff (only refs/remotes/upstream/main may move):
+4,5c4,5
+< refs/remotes/upstream/HEAD 3772a5fba07fa15445c969da5a21645a4d778e3e
+< refs/remotes/upstream/main 3772a5fba07fa15445c969da5a21645a4d778e3e
+---
+> refs/remotes/upstream/HEAD 37785059b4c79aad2091da80c415e73c7b9e4554
+> refs/remotes/upstream/main 37785059b4c79aad2091da80c415e73c7b9e4554
+-- primary branches: main; worktrees: 1; status: 0 changed paths

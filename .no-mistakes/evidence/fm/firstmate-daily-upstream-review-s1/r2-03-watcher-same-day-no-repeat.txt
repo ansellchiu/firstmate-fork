@@ -1,0 +1,7 @@
+== Lab 1: second real fm-watch.sh cycle, same SGT day (Mon Dec 21 22:52:18 +08 2026), after the first wake was drained and acked
+-- watcher stdout:
+<none: no wake within 25s>
+watcher-exit=124 (timeout = still blocking, nothing actionable)
+-- .last-check exists (sweep ran): Dec 21 22:52
+-- .upstream-review.json mtime unchanged: before=1797864707 now=1797864707
+-- wake-queue rows:        0

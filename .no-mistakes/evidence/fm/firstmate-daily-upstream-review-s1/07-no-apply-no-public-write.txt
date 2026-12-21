@@ -1,0 +1,17 @@
+== Lab 1 after watcher run + 13 scheduled invocations: no auto-apply, merge, branch, or public write
+upstream.git refs CHANGED (expected only if fixture pushed)
+refs/heads/main 999a12194d6b2db97f9c906fa77fefe47ef4d8ce
+origin.git refs: unchanged (no push)
+primary HEAD: before=bb528e02d720daa336b2d1aef47cf8d5a4dad94c after=bb528e02d720daa336b2d1aef47cf8d5a4dad94c
+primary branches: main
+worktrees: 1
+status: 0 changed paths
+upstream push url: DISABLED
+primary refs diff vs before:
+4,5c4,5
+< refs/remotes/upstream/HEAD 5abee700a3f91a1bcf63a49ccdb823ac4f1d3d6f
+< refs/remotes/upstream/main 5abee700a3f91a1bcf63a49ccdb823ac4f1d3d6f
+---
+> refs/remotes/upstream/HEAD 999a12194d6b2db97f9c906fa77fefe47ef4d8ce
+> refs/remotes/upstream/main 999a12194d6b2db97f9c906fa77fefe47ef4d8ce
+note: upstream.git main 999a12194d6b is the fixture's own 'public later fix' commit pushed by the test harness in step 05 (simulating the public project); the review never pushed (push url DISABLED, origin.git unchanged).

@@ -1,0 +1,32 @@
+== Continuing Lab 1 from r2-08 (stamp currently holds the incapable-python3 message)
+
+== Sweep 7: still incapable (PYTHONTZPATH=/nonexistent) -> silent, while the check sweep demonstrably ran
+-- watcher stdout:
+<none: no wake within 25s>
+watcher-exit=124 (timeout = still blocking, nothing actionable)
+   .last-check after cycle (proves the check sweep ran): Dec 21 22:57:20
+   fallback stamp state/.upstream-review.fallback: Firstmate upstream review failed. python3 could not complete the review (exit 1).
+
+== Sweep 8: python3 now ABSENT from the watcher PATH (PATH=lab dir of system tools minus python*) -> distinct failure, wakes once
+   (watcher's own rearm-resurface notice after the previous timeout-killed cycle; drained, re-running the cycle)
+-- watcher stdout:
+check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4uFnUH/primary/state/upstream-review.check.sh: Firstmate upstream review failed. python3 is unavailable.
+watcher-exit=0
+drained+acked: --ack-through 6 --recovery-generation 66306.1797865050.5fMMAK
+   fallback stamp state/.upstream-review.fallback: Firstmate upstream review failed. python3 is unavailable.
+
+== Sweep 9: python3 still absent -> silent
+-- watcher stdout:
+<none: no wake within 25s>
+watcher-exit=124 (timeout = still blocking, nothing actionable)
+   .last-check after cycle (proves the check sweep ran): Dec 21 22:57:48
+   fallback stamp state/.upstream-review.fallback: Firstmate upstream review failed. python3 is unavailable.
+   shim exit status with python3 absent (must stay non-zero, stdout empty): exit=1 stdout-bytes=0
+
+== Sweep 10: python3 restored -> silent, stamp cleared
+   (watcher's own rearm-resurface notice after the previous timeout-killed cycle; drained, re-running the cycle)
+-- watcher stdout:
+<none: no wake within 25s>
+watcher-exit=124 (timeout = still blocking, nothing actionable)
+   .last-check after cycle (proves the check sweep ran): Dec 21 22:58:15
+   fallback stamp state/.upstream-review.fallback: <absent>

@@ -1,0 +1,9 @@
+-- new public upstream revision 92d44c588b0b lands; host asleep 12-27..12-28; wakes 2026-12-29 02:00 SGT (before that day's slot -> latest elapsed slot is 12-28)
+[2026-12-29 02:00:00 SGT] exit=0 review-fetches=1 stdout=Firstmate upstream 92d44c588b0b vs cached origin 3ddd6afaae8d. diverged with 3 new commits. Propose attended /updatefirstmate after reviewing the private divergence evidence. Compatibility evidence: inventory-contended: core.txt Recent upstream changes: caae4b1 public core change | 3778505 public extra feature
+    record: {"retry_after": 0, "window": "2026-12-28", "outcome": "success", "completed": "2026-12-28", "failure": "", "success": "6d9e2d7527f9197d4f1966ecf5dff60190bdb6072a61c19f54e2ccb1fe1e099c"}
+-- same slot a minute later: silent, no rerun
+[2026-12-29 02:01:00 SGT] exit=0 review-fetches=0 stdout=<silent>
+    record: {"retry_after": 0, "window": "2026-12-28", "outcome": "success", "completed": "2026-12-28", "failure": "", "success": "6d9e2d7527f9197d4f1966ecf5dff60190bdb6072a61c19f54e2ccb1fe1e099c"}
+-- next slot, revision unchanged: runs, silent (no repeat alert)
+[2026-12-29 04:00:00 SGT] exit=0 review-fetches=1 stdout=<silent>
+    record: {"retry_after": 0, "window": "2026-12-29", "outcome": "success", "completed": "2026-12-29", "failure": "", "success": "6d9e2d7527f9197d4f1966ecf5dff60190bdb6072a61c19f54e2ccb1fe1e099c"}

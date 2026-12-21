@@ -1,0 +1,11 @@
+== Lab 3 rollback: docs/configuration.md unregister block run from the lab primary checkout
+unregistered: state/upstream-review.check.sh
+exit=0
+-- state after rollback:
+.upstream-review.json
+.upstream-review.lock
+-- watcher sweep after rollback (.last-check Dec 21 22:39:56 2026), stdout:
+check: rearm-resurface
+watcher-exit=0
+-- review record untouched by sweep: yes
+note: 'check: rearm-resurface' is the watcher's own re-arm notice after the prior operator Ctrl-C, not review output; the review record was not touched.

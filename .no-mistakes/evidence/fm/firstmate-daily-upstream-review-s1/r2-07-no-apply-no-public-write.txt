@@ -1,0 +1,14 @@
+== Lab 1 after 2 real watcher cycles + 13 scheduled invocations: no auto-apply, merge, branch, restart, or public write
+private origin.git refs unchanged (no push): yes
+public upstream.git refs (moved only by the fixture's own 'public later fix' push in r2-05):
+92d44c588b0bcf2554a37eb4aead0f37d3727992 commit	refs/heads/main
+upstream push url: DISABLED
+primary HEAD: before=3ddd6afaae8d55373420e2afe280e5efcaebdaaf after=3ddd6afaae8d55373420e2afe280e5efcaebdaaf
+primary branches: main; worktrees: 1; tracked changes: 0
+primary refs diff vs before (only the upstream remote-tracking ref may move):
+4,5c4,5
+< refs/remotes/upstream/HEAD 3772a5fba07fa15445c969da5a21645a4d778e3e
+< refs/remotes/upstream/main 3772a5fba07fa15445c969da5a21645a4d778e3e
+---
+> refs/remotes/upstream/HEAD 92d44c588b0bcf2554a37eb4aead0f37d3727992
+> refs/remotes/upstream/main 92d44c588b0bcf2554a37eb4aead0f37d3727992

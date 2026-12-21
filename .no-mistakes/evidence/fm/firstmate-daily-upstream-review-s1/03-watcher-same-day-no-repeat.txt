@@ -1,0 +1,7 @@
+== second real fm-watch.sh run, same SGT day (Mon Dec 21 22:37:01 +08 2026), FM_CHECK_INTERVAL=0 so every poll sweeps checks
+-- .last-check mtime (proves sweeps ran): Dec 21 22:36:58 2026
+-- watcher stdout before operator Ctrl-C (empty = no wake):
+watcher-exit=1
+-- .upstream-review.json mtime unchanged since first wake: before=1797863779 now=1797863779
+-- queue rows after drain + second run:
+       1

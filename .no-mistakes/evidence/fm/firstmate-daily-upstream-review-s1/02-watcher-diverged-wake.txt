@@ -1,0 +1,32 @@
+== real bin/fm-watch.sh sweep in lab primary (FM_HOME=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.pwUXbD/primary, lab tmux socket fm-lab), SGT now: Mon Dec 21 22:36:29 +08 2026
+-- watcher stdout
+check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.pwUXbD/primary/state/upstream-review.check.sh: Firstmate upstream 7f01927d15b7 vs cached origin bb528e02d720. diverged with 2 new commits. Propose attended /updatefirstmate after reviewing the private divergence evidence. Compatibility evidence: inventory-contended: core.txt Recent upstream changes: d6a5189 public core change | 7f01927 public extra feature
+watcher-exit=0
+-- state/.wake-queue (raw queued row)
+1797863779	1	check	/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.pwUXbD/primary/state/upstream-review.check.sh	check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.pwUXbD/primary/state/upstream-review.check.sh: Firstmate upstream 7f01927d15b7 vs cached origin bb528e02d720. diverged with 2 new commits. Propose attended /updatefirstmate after reviewing the private divergence evidence. Compatibility evidence: inventory-contended: core.txt Recent upstream changes: d6a5189 public core change | 7f01927 public extra feature
+-- state/.upstream-review.json
+{
+    "retry_after": 0,
+    "window": "2026-12-21",
+    "outcome": "success",
+    "completed": "2026-12-21",
+    "failure": "",
+    "success": "c50b0bdaec1c1e478b6e28fcc0acf95346068a0c505e823f55cd4b9bc4991652",
+    "last_notice": "Firstmate upstream 7f01927d15b7 vs cached origin bb528e02d720. diverged with 2 new commits. Propose attended /updatefirstmate after reviewing the private divergence evidence. Compatibility evidence: inventory-contended: core.txt Recent upstream changes: d6a5189 public core change | 7f01927 public extra feature"
+}
+-- public upstream.git refs unchanged?
+upstream.git: unchanged
+origin.git: unchanged
+-- primary HEAD unchanged?
+HEAD unchanged bb528e02d720daa336b2d1aef47cf8d5a4dad94c
+-- primary ref changes (only the upstream remote-tracking ref may move):
+4,5c4,5
+< refs/remotes/upstream/HEAD 5abee700a3f91a1bcf63a49ccdb823ac4f1d3d6f
+< refs/remotes/upstream/main 5abee700a3f91a1bcf63a49ccdb823ac4f1d3d6f
+---
+> refs/remotes/upstream/HEAD 7f01927d15b7ab901952429f2ed2de379331b7f4
+> refs/remotes/upstream/main 7f01927d15b7ab901952429f2ed2de379331b7f4
+-- branches:
+main
+-- worktree status:
+/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.pwUXbD/primary bb528e0 [main]

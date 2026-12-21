@@ -1,0 +1,8 @@
+$ (docs/configuration.md "Daily Firstmate upstream review" activation block, run verbatim from the lab primary checkout at commit de53d7c6)
+registered: state/upstream-review.check.sh
+exit=0
+total 16
+-rw-------@ 1 achiu  staff   84 Dec 21 22:51 upstream-review.check-trust
+-rwx------@ 1 achiu  staff  209 Dec 21 22:51 upstream-review.check.sh
+#!/usr/bin/env bash
+exec /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4uFnUH/primary/bin/fm-upstream-review.sh /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4uFnUH/primary

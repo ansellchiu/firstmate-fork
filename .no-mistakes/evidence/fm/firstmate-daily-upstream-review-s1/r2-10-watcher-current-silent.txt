@@ -1,0 +1,14 @@
+== Lab 2: public upstream == private origin (f660d045547e); check registered with the docs activation block; real bin/fm-watch.sh cycle at Mon Dec 21 22:58:53 +08 2026
+-- watcher stdout:
+<none: no wake within 30s>
+watcher-exit=124 (timeout = still blocking, nothing actionable)
+-- .last-check: Dec 21 22:59:17
+-- wake queue rows: 0
+-- state/.upstream-review.json (slot completed, no notice):
+{"retry_after": 0, "window": "2026-12-21", "outcome": "success", "completed": "2026-12-21", "failure": ""}
+-- fallback stamp: <absent>
+-- direct comparison for context (fm-upstream.sh check --review):
+upstream-tip: f660d045547e7f4912290c573b4d3d5e55eead2a
+origin-tip: f660d045547e7f4912290c573b4d3d5e55eead2a
+upstream-status: current
+inventory: ok

@@ -1,0 +1,44 @@
+== Lab 1, real bin/fm-watch.sh cycles (FM_CHECK_INTERVAL=0, .last-check cleared so every cycle sweeps registered checks).
+   Incapable python3 simulated with PYTHONTZPATH=/nonexistent in the watcher env: ZoneInfo('Asia/Singapore') raises at import, before the Python handler:
+   zoneinfo._common.ZoneInfoNotFoundError: 'No time zone found with key Asia/Singapore'
+
+== Sweep 1: python3 healthy (review not due on the real clock: slot already completed) -> silent, no stamp
+-- watcher stdout:
+<none: no wake within 25s>
+watcher-exit=124 (timeout = still blocking, nothing actionable)
+   fallback stamp state/.upstream-review.fallback: <absent>
+
+== Sweep 2: python3 incapable -> wakes the primary once
+   (watcher's own rearm-resurface notice after the previous timeout-killed cycle; drained, re-running the cycle)
+-- watcher stdout:
+check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4uFnUH/primary/state/upstream-review.check.sh: Firstmate upstream review failed. python3 could not complete the review (exit 1).
+watcher-exit=0
+drained+acked: --ack-through 4 --recovery-generation 86921.1797864914.sIvRVY
+   fallback stamp state/.upstream-review.fallback: Firstmate upstream review failed. python3 could not complete the review (exit 1).
+
+== Sweep 3: same incapable python3, next sweep (production: 5 min later) -> must NOT wake again
+-- watcher stdout:
+<none: no wake within 25s>
+watcher-exit=124 (timeout = still blocking, nothing actionable)
+   fallback stamp state/.upstream-review.fallback: Firstmate upstream review failed. python3 could not complete the review (exit 1).
+   shim exit status under the same condition (must stay non-zero, stdout empty): exit=1 stdout-bytes=0
+
+== Sweep 4: still incapable -> still silent
+   (watcher's own rearm-resurface notice after the previous timeout-killed cycle; drained, re-running the cycle)
+-- watcher stdout:
+<none: no wake within 25s>
+watcher-exit=124 (timeout = still blocking, nothing actionable)
+   fallback stamp state/.upstream-review.fallback: Firstmate upstream review failed. python3 could not complete the review (exit 1).
+
+== Sweep 5: python3 healthy again -> silent, stamp cleared
+-- watcher stdout:
+<none: no wake within 25s>
+watcher-exit=124 (timeout = still blocking, nothing actionable)
+   fallback stamp state/.upstream-review.fallback: <absent>
+
+== Sweep 6: incapable again after recovery -> surfaces once more
+-- watcher stdout:
+check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4uFnUH/primary/state/upstream-review.check.sh: Firstmate upstream review failed. python3 could not complete the review (exit 1).
+watcher-exit=0
+drained+acked: --ack-through 5 --recovery-generation 88864.1797864995.1c2TRd
+   fallback stamp state/.upstream-review.fallback: Firstmate upstream review failed. python3 could not complete the review (exit 1).

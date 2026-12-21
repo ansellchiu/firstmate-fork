@@ -1,0 +1,18 @@
+== Lab 3 (current upstream). Sweep A: python3 has no usable time zone data (PYTHONTZPATH=/nonexistent -> ZoneInfoNotFoundError at import time)
+check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Mzn4d8/primary/state/upstream-review.check.sh: Firstmate upstream review failed. python3 could not complete the review (exit 1).
+watcher-exit=0
+record: ls: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Mzn4d8/primary/state/.upstream-review.json: No such file or directory
+drained+acked: --ack-through 1 --recovery-generation 43434.1797863946.7IfGaO
+== Sweep B: same broken interpreter, next sweep (5 minutes later in production; immediately here)
+check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Mzn4d8/primary/state/upstream-review.check.sh: Firstmate upstream review failed. python3 could not complete the review (exit 1).
+watcher-exit=0
+drained+acked: --ack-through 2 --recovery-generation 43434.1797863946.7IfGaO
+== Sweep C: interpreter fine, public upstream unreachable
+check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Mzn4d8/primary/state/upstream-review.check.sh: Firstmate upstream review failed. upstream-check: degraded: public upstream unreachable, public comparison did not run. Inspect with fm-upstream.sh check. Will retry after 30 minutes.
+watcher-exit=0
+record: {"retry_after": 1797865761, "window": "2026-12-21", "outcome": "failure", "failure": "upstream-check: degraded: public upstream unreachable, public comparison did not run", "last_notice": "Firstmate upstream review failed. upstream-check: degraded: public upstream unreachable, public comparison did not run. Inspect with fm-upstream.sh check. Will retry after 30 minutes."}
+drained+acked: --ack-through 3 --recovery-generation 43434.1797863946.7IfGaO
+== Sweep D: still unreachable, inside 30-minute backoff -> no wake
+watcher-exit=1
+(no wake within 25s; operator Ctrl-C)
+record: {"retry_after": 1797865761, "window": "2026-12-21", "outcome": "failure", "failure": "upstream-check: degraded: public upstream unreachable, public comparison did not run", "last_notice": "Firstmate upstream review failed. upstream-check: degraded: public upstream unreachable, public comparison did not run. Inspect with fm-upstream.sh check. Will retry after 30 minutes."}

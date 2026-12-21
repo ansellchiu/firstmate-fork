@@ -1,0 +1,16 @@
+== Lab 1 (diverged; today's 2026-12-21 slot already completed by the real watcher). Registered shim state/upstream-review.check.sh invoked as the watcher does; wall clock injected through a date +%s shim; review fetches counted by a pass-through git wrapper
+-- not due: next day 03:59:59 SGT, before that day's 04:00 slot
+[2026-12-22 03:59:59 SGT] exit=0 review-fetches=0 stdout=<silent>
+    record: {"retry_after": 0, "window": "2026-12-21", "outcome": "success", "completed": "2026-12-21", "failure": "", "success": "41b9d2241b339e1693dae0cd8fb5039d371d548acb0be9f22ad2600c020353b4"}
+-- due: 04:00:00 SGT, upstream revision unchanged -> comparison runs once, stays silent (no repeat alert)
+[2026-12-22 04:00:00 SGT] exit=0 review-fetches=1 stdout=<silent>
+    record: {"retry_after": 0, "window": "2026-12-22", "outcome": "success", "completed": "2026-12-22", "failure": "", "success": "41b9d2241b339e1693dae0cd8fb5039d371d548acb0be9f22ad2600c020353b4"}
+-- later same day: slot closed, no rerun
+[2026-12-22 09:00:00 SGT] exit=0 review-fetches=0 stdout=<silent>
+    record: {"retry_after": 0, "window": "2026-12-22", "outcome": "success", "completed": "2026-12-22", "failure": "", "success": "41b9d2241b339e1693dae0cd8fb5039d371d548acb0be9f22ad2600c020353b4"}
+-- host asleep 12-23..12-25 (three missed slots), wakes 2026-12-26 10:00 SGT: one coalesced catch-up, silent because unchanged
+[2026-12-26 10:00:00 SGT] exit=0 review-fetches=1 stdout=<silent>
+    record: {"retry_after": 0, "window": "2026-12-26", "outcome": "success", "completed": "2026-12-26", "failure": "", "success": "41b9d2241b339e1693dae0cd8fb5039d371d548acb0be9f22ad2600c020353b4"}
+-- five minutes later: no replay of the missed days
+[2026-12-26 10:05:00 SGT] exit=0 review-fetches=0 stdout=<silent>
+    record: {"retry_after": 0, "window": "2026-12-26", "outcome": "success", "completed": "2026-12-26", "failure": "", "success": "41b9d2241b339e1693dae0cd8fb5039d371d548acb0be9f22ad2600c020353b4"}

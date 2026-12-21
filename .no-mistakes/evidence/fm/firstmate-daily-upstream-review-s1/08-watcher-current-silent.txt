@@ -1,0 +1,12 @@
+== Lab 2: upstream == private origin; real fm-watch.sh sweeps in lab primary at Mon Dec 21 22:38:44 +08 2026
+-- .last-check: Dec 21 22:38:41 2026
+-- watcher stdout (only the exit line after operator Ctrl-C = no wake):
+watcher-exit=1
+-- wake queue rows: 0
+-- state/.upstream-review.json:
+{"retry_after": 0, "window": "2026-12-21", "outcome": "success", "completed": "2026-12-21", "failure": ""}
+-- direct run of comparison for context:
+upstream-tip: f99088ff1e949ce3331640223388ab7ae5710465
+origin-tip: f99088ff1e949ce3331640223388ab7ae5710465
+upstream-status: current
+inventory: ok

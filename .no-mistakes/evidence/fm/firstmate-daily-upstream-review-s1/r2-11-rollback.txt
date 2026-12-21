@@ -1,0 +1,12 @@
+== Lab 2 rollback: docs/configuration.md unregister block run verbatim from the lab primary checkout
+unregistered: state/upstream-review.check.sh
+exit=0
+-- review-related state after rollback:
+.upstream-review.json
+.upstream-review.lock
+-- real watcher cycle after rollback, with python3 made incapable (would wake if the check still ran):
+   (watcher's own rearm-resurface notice after the previous timeout-killed cycle; drained, re-running the cycle)
+-- watcher stdout:
+<none: no wake within 25s>
+watcher-exit=124 (timeout = still blocking, nothing actionable)
+-- .last-check: Dec 21 22:59:47; review record mtime unchanged: yes; fallback stamp: <absent>

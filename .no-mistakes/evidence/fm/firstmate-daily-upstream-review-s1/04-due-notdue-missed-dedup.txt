@@ -1,0 +1,17 @@
+== Lab 1 (diverged), registered shim state/upstream-review.check.sh invoked as the watcher does; wall clock injected via date +%s
+-- not due: next day before 04:00 SGT (today's slot already completed by the watcher)
+/tmp/fmrv-scripts/at.sh: line 5: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.pwUXbD/fetch.log: No such file or directory
+/tmp/fmrv-scripts/at.sh: line 7: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.pwUXbD/fetch.log: No such file or directory
+[2026-12-22 03:59:59 SGT] exit=0 upstream-fetches=0 stdout=<silent>
+    record: {"retry_after": 0, "window": "2026-12-21", "outcome": "success", "completed": "2026-12-21", "failure": "", "success": "c50b0bdaec1c1e478b6e28fcc0acf95346068a0c505e823f55cd4b9bc4991652"}
+-- due at 04:00 SGT next day; upstream revision unchanged -> runs once, silent (dedup)
+/tmp/fmrv-scripts/at.sh: line 5: /var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T//fm-lab.pwUXbD/fetch.log: No such file or directory
+[2026-12-22 04:00:00 SGT] exit=0 upstream-fetches=2 stdout=<silent>
+    record: {"retry_after": 0, "window": "2026-12-22", "outcome": "success", "completed": "2026-12-22", "failure": "", "success": "c50b0bdaec1c1e478b6e28fcc0acf95346068a0c505e823f55cd4b9bc4991652"}
+[2026-12-22 09:00:00 SGT] exit=0 upstream-fetches=0 stdout=<silent>
+    record: {"retry_after": 0, "window": "2026-12-22", "outcome": "success", "completed": "2026-12-22", "failure": "", "success": "c50b0bdaec1c1e478b6e28fcc0acf95346068a0c505e823f55cd4b9bc4991652"}
+-- sleep across several days (missed 12-23..12-26 slots): one coalesced catch-up, silent because revision unchanged
+[2026-12-26 10:00:00 SGT] exit=0 upstream-fetches=2 stdout=<silent>
+    record: {"retry_after": 0, "window": "2026-12-26", "outcome": "success", "completed": "2026-12-26", "failure": "", "success": "c50b0bdaec1c1e478b6e28fcc0acf95346068a0c505e823f55cd4b9bc4991652"}
+[2026-12-26 10:05:00 SGT] exit=0 upstream-fetches=0 stdout=<silent>
+    record: {"retry_after": 0, "window": "2026-12-26", "outcome": "success", "completed": "2026-12-26", "failure": "", "success": "c50b0bdaec1c1e478b6e28fcc0acf95346068a0c505e823f55cd4b9bc4991652"}
