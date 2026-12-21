@@ -1912,4 +1912,18 @@ SH
 
 test_daily_upstream_review
 
+test_daily_upstream_review_surfaces_python_failure() {
+  local w fake status=0 out
+  w="$TMP_ROOT/daily-review-incapable"
+  fake="$w/bad-python"
+  mkdir -p "$w/main/state" "$fake"
+  printf 'raise ImportError("zoneinfo unavailable")\n' > "$fake/zoneinfo.py"
+  out=$(PYTHONPATH="$fake" "$ROOT/bin/fm-upstream-review.sh" "$w/main" 2>/dev/null) || status=$?
+  [ "$status" -ne 0 ] || fail "incapable python3 unexpectedly succeeded"
+  assert_contains "$out" "Firstmate upstream review failed" "incapable python3 failure wakes on stdout"
+  pass "daily review surfaces an incapable python3 on stdout"
+}
+
+test_daily_upstream_review_surfaces_python_failure
+
 echo "# all fm-upstream tests passed"

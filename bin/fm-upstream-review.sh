@@ -25,7 +25,8 @@ if ! command -v python3 >/dev/null 2>&1; then
   exit 1
 fi
 
-exec python3 - "$SCRIPT_DIR" "$1" <<'PY'
+status=0
+output=$(python3 - "$SCRIPT_DIR" "$1" <<'PY'
 import fcntl
 import hashlib
 import json
@@ -191,3 +192,10 @@ except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessErr
     print("Firstmate upstream review failed. " + " ".join(str(exc).split())[:400])
     sys.exit(1)
 PY
+) || status=$?
+if [ -n "$output" ]; then
+  printf '%s\n' "$output"
+elif [ "$status" -ne 0 ]; then
+  echo "Firstmate upstream review failed. python3 could not complete the review (exit $status)."
+fi
+exit "$status"
