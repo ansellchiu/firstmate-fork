@@ -1790,4 +1790,126 @@ test_ancestry_repair_imports_a_pull_request_candidate() {
 
 test_ancestry_repair_imports_a_pull_request_candidate
 
+test_daily_upstream_review() {
+  local w state out initial public private seed attempt_count active pid i
+  w=$(new_world daily-review)
+  state="$w/main/state"
+  mkdir "$w/tools" "$state"
+  command -v git > "$w/git-path"
+  cat > "$w/tools/git" <<'SH'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  if [ "$arg" = --refmap= ]; then
+    echo fetch >> "$REVIEW_FIXTURE/fetches"
+    while [ -e "$REVIEW_FIXTURE/hold" ]; do sleep 0.05; done
+    break
+  fi
+done
+exec "$(cat "$REVIEW_FIXTURE/git-path")" "$@"
+SH
+  cat > "$w/tools/date" <<'SH'
+#!/usr/bin/env bash
+if [ "$*" = +%s ]; then printf '%s\n' "$REVIEW_NOW"; else exec /bin/date "$@"; fi
+SH
+  chmod +x "$w/tools/git" "$w/tools/date"
+  printf '#!/usr/bin/env bash\nexec %q %q\n' "$ROOT/bin/fm-upstream-review.sh" "$w/main" > "$state/upstream-review.check.sh"
+  chmod 700 "$state/upstream-review.check.sh"
+  FM_HOME="$w/main" "$ROOT/bin/fm-check-register.sh" upstream-review >/dev/null || fail "daily check registration"
+  # 2026-01-02 00:00 SGT, with the 04:00 boundary four hours later.
+  seed=1767283200
+  python3 -c 'import os,sys; os.utime(sys.argv[1], (int(sys.argv[2]),) * 2)' "$state/upstream-review.check-trust" "$seed"
+  initial=$(git -C "$w/main" rev-parse HEAD)
+  review_at() {
+    REVIEW_FIXTURE="$w" REVIEW_NOW="$1" PATH="$w/tools:$PATH" \
+      bash "$state/upstream-review.check.sh"
+  }
+  out=$(review_at "$((seed + 14400 - 1))")
+  [ -z "$out" ] && [ ! -e "$w/fetches" ] || fail "first slot ran before 04:00 SGT: $out"
+  out=$(review_at "$((seed + 14400))")
+  [ -z "$out" ] && [ "$(wc -l < "$w/fetches")" -eq 1 ] || fail "current upstream should fetch once and stay silent: $out"
+  out=$(review_at "$((seed + 15000))")
+  [ -z "$out" ] && [ "$(wc -l < "$w/fetches")" -eq 1 ] || fail "the completed slot ran again"
+
+  bump_upstream "$w" core.txt "public core" "public core"
+  public=$(git -C "$w/pub" rev-parse HEAD)
+  bump_private "$w" core.txt "private core" "private core"
+  private=$(git -C "$w/main" rev-parse HEAD)
+  git -C "$w/main" update-ref refs/heads/keep "$initial"
+  git -C "$w/main" config remote.upstream.fetch '+refs/heads/main:refs/heads/keep'
+  git -C "$w/main" config fetch.pruneTags true
+  git -C "$w/main" tag keep-tag
+  git -C "$w/main" fetch -q origin main
+  active=$(git -C "$w/main" rev-parse --git-path FETCH_HEAD)
+  cp "$w/main/$active" "$w/fetch-head.before"
+  git -C "$w/main" config --list > "$w/git-config.before"
+  attempt_count=$((seed + 4 * 86400 + 600))
+  out=$(review_at "$attempt_count")
+  assert_contains "$out" "${public:0:12}" "catch-up before 04:00 uses latest elapsed slot"
+  assert_contains "$out" "${private:0:12}" "catch-up reports private comparison tip"
+  assert_contains "$out" "inventory-contended: core.txt" "catch-up reports compatibility evidence"
+  assert_contains "$out" "Propose attended /updatefirstmate" "catch-up proposes existing workflow"
+  [ "$(wc -l < "$w/fetches")" -eq 2 ] || fail "missed slots were replayed instead of coalesced"
+  [ "$(git -C "$w/main" rev-parse HEAD)" = "$private" ] || fail "scheduled fetch moved the checkout"
+  [ "$(git -C "$w/main" rev-parse keep)" = "$initial" ] || fail "scheduled fetch used configured fetch destination"
+  [ "$(git -C "$w/main" branch --format='%(refname:short)' | sort | paste -sd, -)" = "keep,main" ] \
+    || fail "scheduled review created a reconciliation branch"
+  git -C "$w/main" rev-parse --verify refs/tags/keep-tag >/dev/null || fail "scheduled fetch pruned a local tag"
+  cmp -s "$w/main/$active" "$w/fetch-head.before" || fail "scheduled fetch rewrote FETCH_HEAD"
+  git -C "$w/main" config --list > "$w/git-config.after"
+  cmp -s "$w/git-config.before" "$w/git-config.after" || fail "scheduled fetch rewrote effective configuration"
+  out=$(review_at "$((attempt_count + 60))")
+  [ -z "$out" ] && [ "$(wc -l < "$w/fetches")" -eq 2 ] || fail "catch-up ran twice"
+  attempt_count=$((seed + 4 * 86400 + 14400))
+  out=$(review_at "$attempt_count")
+  [ -z "$out" ] && [ "$(wc -l < "$w/fetches")" -eq 3 ] || fail "unchanged public revision repeated its wake"
+
+  attempt_count=$((attempt_count + 86400))
+  mv "$w/upstream.git" "$w/unavailable.git"
+  out=$(review_at "$attempt_count")
+  assert_contains "$out" "upstream review failed" "degraded comparison wakes"
+  [ "$(wc -l < "$w/fetches")" -eq 4 ] || fail "failed comparison did not fetch"
+  out=$(review_at "$((attempt_count + 1799))")
+  [ -z "$out" ] && [ "$(wc -l < "$w/fetches")" -eq 4 ] || fail "retried inside backoff"
+  out=$(review_at "$((attempt_count + 1800))")
+  [ -z "$out" ] && [ "$(wc -l < "$w/fetches")" -eq 5 ] || fail "same failure did not retry silently"
+  mv "$w/unavailable.git" "$w/upstream.git"
+  out=$(review_at "$((attempt_count + 3600))")
+  [ -z "$out" ] && [ "$(wc -l < "$w/fetches")" -eq 6 ] || fail "successful retry repeated unchanged revision"
+  out=$(review_at "$((attempt_count + 5400))")
+  [ -z "$out" ] && [ "$(wc -l < "$w/fetches")" -eq 6 ] || fail "successful retry did not close slot"
+
+  bump_upstream "$w" next.txt "public next" "public next"
+  touch "$w/hold"
+  attempt_count=$((attempt_count + 86400))
+  review_at "$attempt_count" > "$w/concurrent.out" &
+  pid=$!
+  for ((i=0; i<200; i++)); do
+    [ "$(wc -l < "$w/fetches")" -lt 7 ] || break
+    sleep 0.05
+  done
+  [ "$(wc -l < "$w/fetches")" -eq 7 ] || fail "first concurrent review did not enter fetch"
+  # Advance past the persisted retry instant while the first process still
+  # holds the lock. A retry timestamp alone cannot pass this test.
+  out=$(review_at "$((attempt_count + 1801))")
+  rm "$w/hold"
+  wait "$pid" || fail "first concurrent review failed"
+  [ -z "$out" ] && [ "$(wc -l < "$w/fetches")" -eq 7 ] || fail "concurrent review fetched twice"
+  assert_contains "$(cat "$w/concurrent.out")" "$(git -C "$w/pub" rev-parse --short=12 HEAD)" "changed revision wakes"
+
+  attempt_count=$((attempt_count + 86400))
+  touch "$w/hold"
+  out=$(FM_CHECK_TIMEOUT=4 review_at "$attempt_count")
+  rm "$w/hold"
+  assert_contains "$out" "comparison exceeded the review time budget" "bound leaves time for a failure wake"
+  out=$(review_at "$((attempt_count + 1800))")
+  [ -z "$out" ] && [ "$(wc -l < "$w/fetches")" -eq 9 ] || fail "timed-out run did not release admission"
+
+  FM_HOME="$w/main" "$ROOT/bin/fm-check-unregister.sh" upstream-review >/dev/null || fail "daily check unregistration"
+  out=$("$ROOT/bin/fm-upstream-review.sh" "$w/main")
+  [ -z "$out" ] && [ ! -e "$state/upstream-review.check.sh" ] || fail "unregistered review stayed active"
+  pass "daily review gates time, coalesces, retries, deduplicates, locks and retires"
+}
+
+test_daily_upstream_review
+
 echo "# all fm-upstream tests passed"
