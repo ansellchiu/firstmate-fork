@@ -8,8 +8,9 @@ Must-work continuity now lives above that process boundary instead of depending 
 In this document, an arm is one run of `bin/fm-watch-arm.sh`, which starts a watcher cycle or attaches to one and returns the cycle's reason.
 
 A due check sweep can span several watcher cycles.
-An actionable check result, including a timeout, closes the current cycle after its notice is queued.
-The next arm resumes that sweep, and the interval starts over when the sweep finishes.
+When a PR poll or custom check times out, the watcher queues the timeout notice and closes the cycle.
+On re-arm, the watcher skips recorded attempts, including timeouts, so later checks can run without waiting another interval.
+The `FM_CHECK_INTERVAL` countdown starts when the sweep finishes.
 An interrupted attempt may be retried if the watcher stopped before recording its progress.
 
 | Topic | Section |
