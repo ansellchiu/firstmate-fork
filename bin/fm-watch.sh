@@ -4684,7 +4684,6 @@ lane_capacity_publish_detached() {
 if ! fm_pr_poll_retirement_recover_all "$STATE" "$SCRIPT_DIR/fm-pr-poll.sh"; then
   reason="check: rejected unauthenticated PR poll retirement receipts:$FM_PR_POLL_RETIREMENT_REJECTED"
   fm_wake_append check pr-poll-retirement "$reason" || exit 1
-  touch "$STATE/.last-check"
   wake "$reason"
 fi
 
@@ -4757,6 +4756,25 @@ signal_settle_wait() {  # <seconds>
   reconcile_overdue_pauses
   pending=$(merge_pending_signals "$pending" "$(scan_signals)")
   ready_pending=$(pending_signals_settled "$pending") || ready_pending=
+}
+
+# The singleton watcher owns this resume state. Commit a receipt only after
+# the check's durable effects, so interruption can retry unfinished work
+# without ever skipping an unqueued notice. A receipt covers one attempt in
+# this sweep (including a timeout), not a successful outcome of the check.
+CHECK_SWEEP="$STATE/.check-sweep"
+check_sweep_done() {
+  mkdir -p "$CHECK_SWEEP/$1" || exit 1
+}
+
+check_sweep_finish() {
+  # Rename away the receipts together before removing them. Interruption
+  # during removal cannot turn a completed sweep into a partially done one.
+  local retired="$CHECK_SWEEP.finished"
+  rm -rf -- "$retired" || exit 1
+  touch "$STATE/.last-check" || exit 1
+  mv -- "$CHECK_SWEEP" "$retired" || exit 1
+  rm -rf -- "$retired" || exit 1
 }
 
 LAST_INACTIVE_RECONCILE_AT=
@@ -4952,33 +4970,37 @@ while :; do
     watcher_checkpoint
   fi
 
-  # Slow per-task checks (firstmate writes these, e.g. a merged-PR poll).
-  # Time-based via .last-check mtime so the cadence survives watcher restarts.
-  # Evaluated BEFORE the signal scan: wake() exits the cycle, so a check placed
-  # after the signal scan would be starved whenever a chatty sibling crewmate
-  # keeps producing signals - the slow poll (e.g. merge detection) would then
-  # never run until the fleet went quiet. Checks are due only every
-  # CHECK_INTERVAL, so most cycles skip this block and fall straight through.
-  if [ "$(age_of "$STATE/.last-check")" -ge "$CHECK_INTERVAL" ]; then
+  # Run slow checks before scanning status signals, so a chatty worker
+  # cannot preempt every due sweep. A wake still closes this watcher cycle.
+  # Resume an unfinished sweep on re-arm, even within the usual check interval.
+  if [ -d "$CHECK_SWEEP" ] || [ "$(age_of "$STATE/.last-check")" -ge "$CHECK_INTERVAL" ]; then
+    if [ ! -d "$CHECK_SWEEP" ]; then
+      mkdir -m 700 "$CHECK_SWEEP" || exit 1
+    fi
+    [ ! -L "$CHECK_SWEEP" ] || exit 1
     rejected_checks=
     contribution_check_output=
     # Record each PR a task reported but nobody recorded, so its merge poll
     # below runs in this same sweep (bin/fm-pr-check.sh owns the scan).
     pr_register_reason=
-    if [ -e "$CONFIG/pr-register-scan" ]; then
+    if [ -e "$CONFIG/pr-register-scan" ] && [ ! -d "$CHECK_SWEEP/pr-register" ]; then
       FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" run_check_capture "$SCRIPT_DIR/fm-pr-check.sh" scan || exit 1
       # The scan queued each notice itself, before marking it as sent; only a
       # scan cut at the check bound, the line run_check_capture writes, is queued here.
       [ -z "$FM_CHECK_RESULT" ] || pr_register_reason="check: pr-register: $FM_CHECK_RESULT"
       [ -z "$FM_CHECK_CUT" ] || fm_wake_append check pr-register "check: pr-register: $FM_CHECK_CUT" || exit 1
+      check_sweep_done pr-register
     fi
     for c in "$STATE"/*.check.sh; do
       watcher_checkpoint
       [ -e "$c" ] || continue
-      is_pr_poll=0
-      if [ "$(basename "$c")" = x-watch.check.sh ]; then
+      check_name=${c##*/}
+      pr_poll_result=
+      if [ "$check_name" = x-watch.check.sh ]; then
         if fmx_poll_shim_valid "$c" "$FM_HOME" "$FM_ROOT" \
           && [ -f "$FM_ROOT/bin/fm-x-poll.sh" ] && [ ! -L "$FM_ROOT/bin/fm-x-poll.sh" ]; then
+          check_receipt="$check_name/x-watch"
+          [ ! -d "$CHECK_SWEEP/$check_receipt" ] || continue
           FM_HOME="$FM_HOME" run_check_capture "$FM_ROOT/bin/fm-x-poll.sh" || exit 1
           out=$FM_CHECK_RESULT
         else
@@ -4986,11 +5008,13 @@ while :; do
           continue
         fi
       else
-        id=$(basename "$c" .check.sh)
+        id=${check_name%.check.sh}
         if fm_pr_poll_snapshot_capture "$STATE" "$id" "$SCRIPT_DIR/fm-pr-poll.sh" \
           || { rerecord_device_shifted_pr_poll "$id" \
             && fm_pr_poll_snapshot_capture "$STATE" "$id" "$SCRIPT_DIR/fm-pr-poll.sh"; }; then
-          is_pr_poll=1
+          # A new registration can reuse the same path after a merge or re-arm.
+          check_receipt="$check_name/pr-$FM_PR_POLL_SNAPSHOT_REG_HASH"
+          [ ! -d "$CHECK_SWEEP/$check_receipt" ] || continue
           provider=$FM_PR_POLL_SNAPSHOT_PROVIDER
           url=$FM_PR_POLL_SNAPSHOT_URL
           host=$FM_PR_POLL_SNAPSHOT_HOST
@@ -5006,7 +5030,14 @@ while :; do
           run_check_capture "$SCRIPT_DIR/fm-pr-poll.sh" --validated \
             "$provider" "$url" "$host" "$path" "$number" || exit 1
           out=$FM_CHECK_RESULT
+          # Partial output from a cut cannot authorize a PR state transition.
+          [ -n "$FM_CHECK_CUT" ] || pr_poll_result=$out
         elif fm_custom_check_snapshot_prepare "$STATE" "$id"; then
+          check_receipt="$check_name/script-$FM_CUSTOM_CHECK_HASH"
+          if [ -d "$CHECK_SWEEP/$check_receipt" ]; then
+            fm_custom_check_snapshot_cleanup
+            continue
+          fi
           custom_snapshot=$FM_CUSTOM_CHECK_SNAPSHOT
           run_check_capture "$custom_snapshot" || exit 1
           out=$FM_CHECK_RESULT
@@ -5018,7 +5049,7 @@ while :; do
         fi
       fi
       if [ -n "$out" ]; then
-        if [ "$(basename "$c")" = contributions.check.sh ]; then
+        if [ "$check_name" = contributions.check.sh ]; then
           contribution_check_output=
           contribution_check_diagnostics=
           while IFS= read -r contribution_check_line; do
@@ -5034,13 +5065,14 @@ EOF
           if [ -n "$contribution_check_diagnostics" ]; then
             out=${contribution_check_diagnostics%$'\n'}
           elif [ -n "$contribution_check_output" ]; then
+            check_sweep_done "$check_receipt"
             continue
           fi
         fi
         # One line, as the queued row stores it: wake consumers keep only
         # prefixed lines, so a later output line would otherwise be dropped.
         reason="check: $c: $(printf '%s' "$out" | fm_wake_clean_field)"
-        if [ "$is_pr_poll" -eq 1 ] && [ "$out" = merged ]; then
+        if [ "$pr_poll_result" = merged ]; then
           if [ "$(fm_meta_get "$STATE/$id.meta" kind)" = secondmate ]; then
             # A merge poll armed on a secondmate is residue: the mate is a
             # persistent worker, never landed work, and the merge it detected
@@ -5048,7 +5080,7 @@ EOF
             # outcome and no wake; bin/fm-pr-check.sh refuses to arm another.
             retire_merged_pr_poll "$id"
             pr_poll_control_release || exit 1
-            touch "$STATE/.last-check"
+            check_sweep_done "$check_receipt"
             triage_log "retired a merge poll armed on secondmate $id without reporting an outcome"
             continue
           fi
@@ -5082,7 +5114,7 @@ EOF
           pr_poll_control_release || exit 1
           FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_CONFIG_OVERRIDE="$CONFIG" \
             "$SCRIPT_DIR/fm-park.sh" land "$id" --if-eligible --detach >/dev/null 2>&1 || true
-          touch "$STATE/.last-check"
+          check_sweep_done "$check_receipt"
           # A merged lane eligible for merge-time cleanup, also one
           # bin/fm-pr-merge.sh already recorded, is torn down by a detached
           # bin/fm-park.sh land that only starts here, so this iteration never
@@ -5092,13 +5124,12 @@ EOF
             continue
           fi
           wake "$reason"
-        elif [ "$is_pr_poll" -eq 1 ] \
-          && { [ "$out" = ontrain ] || [ "${out%% *}" = degraded ]; } \
+        elif { [ "$pr_poll_result" = ontrain ] || [ "${pr_poll_result%% *}" = degraded ]; } \
           && [ "$PR_DEGRADED_WATCH_ENABLED" != 1 ]; then
           pr_poll_control_release || exit 1
-          touch "$STATE/.last-check"
+          check_sweep_done "$check_receipt"
           continue
-        elif [ "$is_pr_poll" -eq 1 ] && [ "$out" = ontrain ] && [ "$PR_DEGRADED_WATCH_ENABLED" = 1 ]; then
+        elif [ "$pr_poll_result" = ontrain ] && [ "$PR_DEGRADED_WATCH_ENABLED" = 1 ]; then
           # A ready MR still on its merge train: remember it in the train
           # marker so a later drop (the car gone while the MR is still open)
           # is a transition worth a wake. The drop wake clears that marker,
@@ -5109,9 +5140,9 @@ EOF
               "$provider" "$host" "$path" "$number" train=on || exit 1
           fi
           pr_poll_control_release || exit 1
-          touch "$STATE/.last-check"
+          check_sweep_done "$check_receipt"
           continue
-        elif [ "$is_pr_poll" -eq 1 ] && [ "${out%% *}" = degraded ] && [ "$PR_DEGRADED_WATCH_ENABLED" = 1 ]; then
+        elif [ "${pr_poll_result%% *}" = degraded ] && [ "$PR_DEGRADED_WATCH_ENABLED" = 1 ]; then
           # A ready PR/MR that degraded after its ready report - a failing
           # check on GitHub, a failed head pipeline on GitLab, the readable
           # trace of a merge train dropping the merge request - would
@@ -5126,7 +5157,7 @@ EOF
           esac
           if ! fm_pr_poll_degraded_identity_valid "$degraded_identity"; then
             pr_poll_control_release || exit 1
-            touch "$STATE/.last-check"
+            check_sweep_done "$check_receipt"
             triage_log "PR poll for $id emitted an unreadable degraded result; staying silent"
             continue
           fi
@@ -5134,7 +5165,7 @@ EOF
               && fm_pr_poll_degraded_already_notified "$STATE" "$id" \
                 "$provider" "$host" "$path" "$number" "$degraded_identity"; then
             pr_poll_control_release || exit 1
-            touch "$STATE/.last-check"
+            check_sweep_done "$check_receipt"
             triage_log "absorbed duplicate degraded PR poll result for $id"
             continue
           fi
@@ -5142,7 +5173,7 @@ EOF
               && ! fm_pr_poll_degraded_already_notified "$STATE" "$id" \
                 "$provider" "$host" "$path" "$number" train=on; then
             pr_poll_control_release || exit 1
-            touch "$STATE/.last-check"
+            check_sweep_done "$check_receipt"
             triage_log "PR poll for $id reported a train drop it never saw on the train; staying silent"
             continue
           fi
@@ -5157,20 +5188,21 @@ EOF
             fm_pr_poll_train_clear "$STATE" "$id" || exit 1
           fi
           pr_poll_control_release || exit 1
-          touch "$STATE/.last-check"
+          check_sweep_done "$check_receipt"
           wake "$reason"
         fi
         pr_poll_control_release || exit 1
         fm_wake_append check "$c" "$reason" || exit 1
-        touch "$STATE/.last-check"
+        check_sweep_done "$check_receipt"
         wake "$reason"
       fi
       pr_poll_control_release || exit 1
+      check_sweep_done "$check_receipt"
     done
-    if [ -n "$rejected_checks" ]; then
+    if [ -n "$rejected_checks" ] && [ ! -d "$CHECK_SWEEP/rejected" ]; then
       reason="check: rejected unauthenticated state checks:$rejected_checks"
       fm_wake_append check unauthenticated-state-checks "$reason" || exit 1
-      touch "$STATE/.last-check"
+      check_sweep_done rejected
       wake "$reason"
     fi
     # Parked-on-review lanes, close detection, opt-in automatic parking, and
@@ -5179,12 +5211,11 @@ EOF
     # wake before printing it, so the watcher only rings).
     park_out=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_CONFIG_OVERRIDE="$CONFIG" \
       "$SCRIPT_DIR/fm-park.sh" tick 2>/dev/null) || true
+    check_sweep_finish
     if [ -n "$park_out" ]; then
       reason="check: park-on-review: $(printf '%s' "$park_out" | paste -sd ';' - | sed 's/;/; /g')"
-      touch "$STATE/.last-check"
       wake "$reason"
     fi
-    touch "$STATE/.last-check"
     [ -z "$pr_register_reason" ] || wake "$pr_register_reason"
     if [ -n "$contribution_check_output" ]; then
       wake "$contribution_check_output"

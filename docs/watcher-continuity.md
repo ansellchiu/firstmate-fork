@@ -7,6 +7,11 @@ The watcher remains intentionally one-shot: one actionable reason closes one wat
 Must-work continuity now lives above that process boundary instead of depending on the model remembering a re-arm step.
 In this document, an arm is one run of `bin/fm-watch-arm.sh`, which starts a watcher cycle or attaches to one and returns the cycle's reason.
 
+A due check sweep can span several watcher cycles.
+An actionable check result, including a timeout, closes the current cycle after its notice is queued.
+The next arm resumes that sweep, and the interval starts over when the sweep finishes.
+An interrupted attempt may be retried if the watcher stopped before recording its progress.
+
 | Topic | Section |
 | --- | --- |
 | Which component re-arms the watcher on each harness | [Ownership](#ownership) |
