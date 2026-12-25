@@ -1,0 +1,31 @@
+registered: state/0-first.check.sh
+registered: state/a-slow.check.sh
+registered: state/z-later.check.sh
+== interrupted arm: due sweep starts; TERM the watcher while a-slow runs (check timeout 30s)
+  a-slow running; TERM watcher pid=39065
+  arm> watcher: started pid=39065 (beacon fresh)
+  arm> watcher: FAILED - watcher cycle exited 143 without an actionable reason
+  first=1 slow=1 later=0 receipts=[0-first.check.sh ] last-check=2000-01-01
+== recovery arm 1
+  arm> watcher: started pid=41458 (beacon fresh)
+  arm> check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.dRhwdz/state/a-slow.check.sh: timed out after 3s
+  rc=0
+  first=1 slow=2 later=0 receipts=[0-first.check.sh a-slow.check.sh ] last-check=2000-01-01
+  queued: check	/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.dRhwdz/state/a-slow.check.sh	check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.dRhwdz/state/a-slow.check.sh: timed out after 3s|
+== recovery arm 2
+  arm> watcher: started pid=49930 (beacon fresh)
+  arm> check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.dRhwdz/state/z-later.check.sh: later finding
+  rc=0
+  first=1 slow=2 later=1 receipts=[0-first.check.sh a-slow.check.sh z-later.check.sh ] last-check=2000-01-01
+  queued: check	/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.dRhwdz/state/z-later.check.sh	check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.dRhwdz/state/z-later.check.sh: later finding|
+== recovery arm 3
+  arm> watcher: started pid=55407 (beacon fresh)
+  rc=124
+  first=1 slow=2 later=1 receipts=[no-sweep] last-check=2026-12-26
+== recovery arm 4 (expect quiet finish)
+  arm> watcher: started pid=24561 (beacon fresh)
+  arm> check: rearm-resurface
+  rc=0
+  first=1 slow=2 later=1 receipts=[no-sweep] last-check=2026-12-26
+== final
+  first=1 slow=2 later=1 receipts=[no-sweep] last-check=2026-12-26

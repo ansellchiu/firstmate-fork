@@ -1,0 +1,52 @@
+test_timeout_wake_does_not_starve_later_checks
+Before drain
+1798217269	1	check	{run-worktree}/.watchlab/fm-pr-check-security.PPxNxS/timed-out-pr-with-siblings/home/state/task-a.check.sh	check: {run-worktree}/.watchlab/fm-pr-check-security.PPxNxS/timed-out-pr-with-siblings/home/state/task-a.check.sh: timed out after 3s
+Last check Jan  1 00:00:00 2000
+Before drain
+1798217273	2	check	{run-worktree}/.watchlab/fm-pr-check-security.PPxNxS/timed-out-pr-with-siblings/home/state/z-later.check.sh	check: {run-worktree}/.watchlab/fm-pr-check-security.PPxNxS/timed-out-pr-with-siblings/home/state/z-later.check.sh: later check finding
+Last check Jan  1 00:00:00 2000
+Before drain
+Last check Dec 26 00:47:55 2026
+Before drain
+1798217283	3	check	{run-worktree}/.watchlab/fm-pr-check-security.PPxNxS/timed-out-pr-with-siblings/home/state/task-a.check.sh	check: {run-worktree}/.watchlab/fm-pr-check-security.PPxNxS/timed-out-pr-with-siblings/home/state/task-a.check.sh: timed out after 3s
+Last check Jan  1 00:00:00 2000
+Before drain
+1798217286	4	check	{run-worktree}/.watchlab/fm-pr-check-security.PPxNxS/timed-out-pr-with-siblings/home/state/z-later.check.sh	check: {run-worktree}/.watchlab/fm-pr-check-security.PPxNxS/timed-out-pr-with-siblings/home/state/z-later.check.sh: later check finding
+Last check Jan  1 00:00:00 2000
+Before drain
+Last check Dec 26 00:48:08 2026
+ok - repeated early PR timeouts keep their exact wake and later checks run once per due sweep
+later ran
+later ran
+test_custom_snapshot_cleanup_on_signal
+ok - watcher signals stop the child, clean private state and retry only incomplete checks
+check: rearm-resurface
+check: {run-worktree}/.watchlab/fm-pr-check-security.PPxNxS/custom-snapshot-signal/home/state/custom.check.sh: timed out after 1s
+quiet ran
+test_degraded_poll_wakes_once_per_transition
+Before drain
+1798217300	1	check	{run-worktree}/.watchlab/fm-pr-check-security.PPxNxS/degraded-dedupe/home/state/task-a.check.sh	check: PR https://gitlab.example/group/subgroup/project/-/merge_requests/7 degraded after ready: degraded pipeline=941 url=https://gitlab.example/group/subgroup/project/-/pipelines/941
+stat: {run-worktree}/.watchlab/fm-pr-check-security.PPxNxS/degraded-dedupe/home/state/.last-check: stat: No such file or directory
+Before drain
+Last check Dec 26 00:48:23 2026
+Before drain
+Last check Dec 26 00:48:28 2026
+Before drain
+1798217310	2	check	{run-worktree}/.watchlab/fm-pr-check-security.PPxNxS/degraded-dedupe/home/state/task-a.check.sh	check: PR https://gitlab.example/group/subgroup/project/-/merge_requests/7 degraded after ready: degraded pipeline=942 url=https://gitlab.example/group/subgroup/project/-/pipelines/942
+stat: {run-worktree}/.watchlab/fm-pr-check-security.PPxNxS/degraded-dedupe/home/state/.last-check: stat: No such file or directory
+Before drain
+Last check Dec 26 00:48:32 2026
+Before drain
+Last check Dec 26 00:48:35 2026
+Before drain
+Last check Dec 26 00:48:39 2026
+Before drain
+1798217321	3	check	{run-worktree}/.watchlab/fm-pr-check-security.PPxNxS/degraded-dedupe/home/state/task-a.check.sh	check: PR https://gitlab.example/group/subgroup/project/-/merge_requests/7 degraded after ready: degraded train=dropped url=https://gitlab.example/group/subgroup/project/-/merge_requests/7 reason=need_rebase pipeline_url=https://gitlab.example/group/subgroup/project/-/pipelines/941
+stat: {run-worktree}/.watchlab/fm-pr-check-security.PPxNxS/degraded-dedupe/home/state/.last-check: stat: No such file or directory
+Before drain
+Last check Dec 26 00:48:43 2026
+Before drain
+Last check Dec 26 00:48:47 2026
+Before drain
+Last check Dec 26 00:48:49 2026
+ok - a degraded ready PR wakes once per head/pipeline transition and stays silent on a repeat

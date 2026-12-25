@@ -1,0 +1,5 @@
+test_timeout_wake_does_not_starve_later_checks
+Before drain
+1798217292	1	check	{run-worktree}/.baseline/fm-pr-check-security.mYH9r9/timed-out-pr-with-siblings/home/state/task-a.check.sh	check: {run-worktree}/.baseline/fm-pr-check-security.mYH9r9/timed-out-pr-with-siblings/home/state/task-a.check.sh: timed out after 3s
+Last check Dec 26 00:48:12 2026
+not ok - the next arm did not reach the later check

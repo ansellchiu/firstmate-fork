@@ -1,0 +1,2 @@
+ok - repeated early PR timeouts keep their exact wake and later checks run once per due sweep
+ok - watcher signals stop the child, clean private state and retry only incomplete checks

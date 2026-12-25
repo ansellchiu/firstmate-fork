@@ -1,0 +1,61 @@
+registered: state/a-slow.check.sh
+registered: state/m-quiet.check.sh
+registered: state/z-later.check.sh
+######## due sweep 1
+== sweep1 arm1 (expect early timeout wake): arm (bound 40s)
+  arm> watcher: started pid=36884 (beacon fresh)
+  arm> check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.jb1vft/state/a-slow.check.sh: timed out after 3s
+  rc=0 slow=1 quiet=0 later=0 sweep-dir=a-slow.check.sh  last-check=set
+  drain stdout: 1798217549	1	check	/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.jb1vft/state/a-slow.check.sh	check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.jb1vft/state/a-slow.check.sh: timed out after 3s|
+  acked through 1
+== sweep1 arm2 (expect later finding wake, no interval wait): arm (bound 40s)
+  arm> watcher: started pid=46052 (beacon fresh)
+  arm> check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.jb1vft/state/z-later.check.sh: later finding: dashboard refresh due
+  rc=0 slow=1 quiet=1 later=1 sweep-dir=a-slow.check.sh m-quiet.check.sh z-later.check.sh  last-check=set
+  drain stdout: 1798217551	2	check	/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.jb1vft/state/z-later.check.sh	check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.jb1vft/state/z-later.check.sh: later finding: dashboard refresh due|
+  acked through 2
+== sweep1 arm3 (expect quiet: sweep finishes, nothing reruns): arm (bound 12s)
+  arm> watcher: started pid=51815 (beacon fresh)
+  rc=124 slow=1 quiet=1 later=1 sweep-dir=none last-check=set
+  drain stdout: 
+######## due sweep 2
+== sweep2 arm1 (expect early timeout wake): arm (bound 40s)
+  arm> check: rearm-resurface
+  rc=0 slow=1 quiet=1 later=1 sweep-dir=none last-check=set
+  drain stdout: 
+  acked through 0
+== sweep2 arm2 (expect later finding wake, no interval wait): arm (bound 40s)
+  arm> watcher: started pid=69834 (beacon fresh)
+  arm> check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.jb1vft/state/a-slow.check.sh: timed out after 3s
+  rc=0 slow=2 quiet=1 later=1 sweep-dir=a-slow.check.sh  last-check=set
+  drain stdout: 1798217572	3	check	/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.jb1vft/state/a-slow.check.sh	check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.jb1vft/state/a-slow.check.sh: timed out after 3s|
+  acked through 3
+== sweep2 arm3 (expect quiet: sweep finishes, nothing reruns): arm (bound 12s)
+  arm> watcher: started pid=81166 (beacon fresh)
+  arm> check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.jb1vft/state/z-later.check.sh: later finding: dashboard refresh due
+  rc=0 slow=2 quiet=2 later=2 sweep-dir=a-slow.check.sh m-quiet.check.sh z-later.check.sh  last-check=set
+  drain stdout: 1798217574	4	check	/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.jb1vft/state/z-later.check.sh	check: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.jb1vft/state/z-later.check.sh: later finding: dashboard refresh due|
+  acked through 4
+######## adversarial: interrupt mid-sweep while the slow check runs
+  slow check started again (runs=2); TERM watcher pid=86834
+  arm> watcher: started pid=86834 (beacon fresh)
+  arm> watcher: FAILED - watcher cycle exited 143 without an actionable reason
+  after interrupt: last-check mtime year=2026 sweep-dir=none quiet=0 later=0
+  drain stdout: 
+  acked through 0
+== post-interrupt arm A (may announce rearm recovery): arm (bound 40s)
+  arm> watcher: started pid=47279 (beacon fresh)
+  rc=124 slow=2 quiet=0 later=0 sweep-dir=none last-check=set
+  drain stdout: 
+== post-interrupt arm B: arm (bound 40s)
+  arm> watcher: started pid=21779 (beacon fresh)
+  arm> check: rearm-resurface
+  rc=0 slow=2 quiet=0 later=0 sweep-dir=none last-check=set
+  drain stdout: 
+  acked through 0
+== post-interrupt arm C: arm (bound 40s)
+  arm> watcher: started pid=26115 (beacon fresh)
+  rc=124 slow=2 quiet=0 later=0 sweep-dir=none last-check=set
+  drain stdout: 
+  totals: slow=2 quiet=0 later=0
+######## wake queue rows (check class)
