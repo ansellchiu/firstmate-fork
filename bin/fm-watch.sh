@@ -4538,8 +4538,22 @@ pr_poll_publish_release() {
   PR_POLL_PUBLISH_LOCK=
 }
 
+watcher_state_replaced() {
+  local STATE_DEVINO_NOW
+  [ ! -e "$WATCH_LOCK/pid" ] \
+    && { [ -z "$WATCH_STATE_DEVINO" ] \
+      || { STATE_DEVINO_NOW=$(stat_devino "$STATE") \
+        && [ -n "$STATE_DEVINO_NOW" ] && [ "$STATE_DEVINO_NOW" != "$WATCH_STATE_DEVINO" ]; }; }
+}
+
 watcher_cleanup() {
   local cleanup_status=0 owns_lock=0 transition=release-lock staged lock
+  # State can disappear or be recreated mid-poll, including during a sweep write.
+  if [ ! -d "$STATE" ]; then
+    echo "watcher: exiting - state directory no longer exists: $STATE" >&2
+  elif watcher_state_replaced; then
+    echo "watcher: exiting - state directory was torn down (singleton lock removed): $STATE" >&2
+  fi
   # Join any interrupted owner creation/publication before the release sweep:
   # a child must not publish a lock or staging directory after we removed ours.
   fm_lock_wait_pending_mutation
@@ -4764,7 +4778,7 @@ signal_settle_wait() {  # <seconds>
 # this sweep (including a timeout), not a successful outcome of the check.
 CHECK_SWEEP="$STATE/.check-sweep"
 check_sweep_done() {
-  mkdir -p "$CHECK_SWEEP/$1" || exit 1
+  (cd -- "$CHECK_SWEEP" && mkdir -p "./$1") || exit 1
 }
 
 check_sweep_finish() {
@@ -4813,14 +4827,7 @@ while :; do
   if [ "$WATCH_HOME_EXISTED" -eq 1 ] && [ ! -d "$FM_HOME" ]; then
     echo "watcher: exiting - home no longer exists: $FM_HOME" >&2
     exit 1
-  elif [ ! -d "$STATE" ]; then
-    echo "watcher: exiting - state directory no longer exists: $STATE" >&2
-    exit 1
-  elif [ ! -e "$WATCH_LOCK/pid" ] \
-    && { [ -z "$WATCH_STATE_DEVINO" ] \
-      || { STATE_DEVINO_NOW=$(stat_devino "$STATE") \
-        && [ -n "$STATE_DEVINO_NOW" ] && [ "$STATE_DEVINO_NOW" != "$WATCH_STATE_DEVINO" ]; }; }; then
-    echo "watcher: exiting - state directory was torn down (singleton lock removed): $STATE" >&2
+  elif [ ! -d "$STATE" ] || watcher_state_replaced; then
     exit 1
   elif [ ! -d "$SCRIPT_DIR" ]; then
     echo "watcher: exiting - code root no longer exists: $SCRIPT_DIR" >&2

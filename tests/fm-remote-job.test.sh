@@ -453,9 +453,11 @@ fm_remote_job_ensure_worker "$REMOTE_ROOT" "$ACCOUNT_HOME" || fail "$FM_REMOTE_J
 NEW_WORKER_PID=$(cat "$STATE_ROOT/worker.pid")
 pass "worker identity binds the canonical configured code root"
 
-CRASHED_WORKER_PID=$NEW_WORKER_PID
-kill -KILL "$CRASHED_WORKER_PID"
-wait "$CRASHED_WORKER_PID" 2>/dev/null || true
+# Crash the supervisor too, or it can remove the stale lock and restart
+# the worker while we construct the reused-pid fixture.
+CRASHED_WORKER_PGID=$(fm_remote_job_worker_process_group "$NEW_WORKER_PID") \
+  || fail "the crash fixture could not identify the isolated worker group"
+kill -KILL -- "-$CRASHED_WORKER_PGID" || fail "could not crash the worker group"
 assert_present "$STATE_ROOT/worker.lock" "an unclean exit did not retain the worker ownership lock"
 sleep 20 &
 OTHER_PID=$!
