@@ -1,0 +1,20 @@
+{
+  "label": "target-many-short-torn",
+  "dialog": "many-short",
+  "mainDialogMessages": 60,
+  "mainDialogBytes": 470,
+  "branchRequestMessages": 43,
+  "branchRequestBytes": 49321,
+  "approxBranchFirstTurnTokens": 12330,
+  "mirroredEntries": 40,
+  "mirroredBytes": 660,
+  "notices": [
+    "(20 earlier mirrored entries are not shown)"
+  ],
+  "firstMirrored": "[captain] short-20",
+  "lastMirrored": "[main] short-59",
+  "lastMirroredChars": 15,
+  "mirrorCursorAfter": "{\"file\":\"/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-mirror-probe.xm0sk5/home/main-sessions/2026-12-26T09-58-24-943Z_01a2b1c9-89ae-7378-8967-404fd95da036.jsonl\",\"index\":61}",
+  "extensionErrors": []
+}
+exit=0

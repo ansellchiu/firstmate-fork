@@ -1,0 +1,20 @@
+{
+  "label": "target-huge-latest-torn",
+  "dialog": "huge-latest",
+  "mainDialogMessages": 11,
+  "mainDialogBytes": 45072,
+  "branchRequestMessages": 4,
+  "branchRequestBytes": 86577,
+  "approxBranchFirstTurnTokens": 21644,
+  "mirroredEntries": 1,
+  "mirroredBytes": 40022,
+  "notices": [
+    "(10 earlier mirrored entries are not shown)"
+  ],
+  "firstMirrored": "[captain] huge-latest zzzzzzzzzzzzzzzzzz",
+  "lastMirrored": "[captain] huge-latest zzzzzzzzzzzzzzzzzz",
+  "lastMirroredChars": 40022,
+  "mirrorCursorAfter": "{\"file\":\"/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-mirror-probe.jT4R9D/home/main-sessions/2026-12-26T09-58-12-101Z_01a2b1c9-5785-7458-8911-5cb263b99da8.jsonl\",\"index\":12}",
+  "extensionErrors": []
+}
+exit=0

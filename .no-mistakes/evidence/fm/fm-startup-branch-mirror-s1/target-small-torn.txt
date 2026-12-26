@@ -1,0 +1,18 @@
+{
+  "label": "target-small-torn",
+  "dialog": "small",
+  "mainDialogMessages": 6,
+  "mainDialogBytes": 78,
+  "branchRequestMessages": 8,
+  "branchRequestBytes": 46857,
+  "approxBranchFirstTurnTokens": 11714,
+  "mirroredEntries": 6,
+  "mirroredBytes": 129,
+  "notices": [],
+  "firstMirrored": "[captain] small-0 hello",
+  "lastMirrored": "[main] small-5 hello",
+  "lastMirroredChars": 20,
+  "mirrorCursorAfter": "{\"file\":\"/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-mirror-probe.rg9PVV/home/main-sessions/2026-12-26T09-58-10-559Z_01a2b1c9-517f-7137-ab4c-ac3b3048d24a.jsonl\",\"index\":7}",
+  "extensionErrors": []
+}
+exit=0
