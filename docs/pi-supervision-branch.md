@@ -368,13 +368,14 @@ Mirroring happens at two points:
   The later persisted copy is suppressed, and older dialog entries remain bounded.
 
 The mirror cursor is durable (`state/.branch-mirror-cursor`), so within one main session only not-yet-mirrored dialog is replayed.
+When a replay starts from the beginning of the current main session (such as an absent or torn cursor, a new session file, or a main session start re-anchor), it is capped to the newest 40 messages or 32 KiB (always keeping at least the latest entry) and prepends a silent `fm-main-mirror` notice disclosing how many earlier mirrored entries were omitted.
 
 ### Re-anchoring at each main session start
 
 Every main session start re-anchors the mirror to the current main session's start, because that start also opens a new branch conversation.
 The cursor records what the PREVIOUS branch conversation received.
 Without the reset, a `/resume` or reload, which keeps main's own session file, would leave the new branch blind to dialog main itself still has.
-The reset is bounded by the current main session and costs only re-delivered read-only context.
+The reset is bounded by the replay cap above and costs only re-delivered read-only context.
 The cursor keeps advancing incrementally from there.
 
 ### Mirrored text is context, not instructions

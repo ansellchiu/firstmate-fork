@@ -165,6 +165,8 @@ const BRANCH_TOOL_NAMES = ["read", "bash", "fm_branch_report"] as const;
 const branchCacheKey = `fm-branch-${createHash("sha256").update(fmHome).digest("hex").slice(0, 24)}`;
 
 const MIRROR_MESSAGE_CAP = 4000;
+const MIRROR_REPLAY_MAX_MESSAGES = 40;
+const MIRROR_REPLAY_MAX_BYTES = 32 * 1024;
 const MERGE_NOTE_BOAT = "⛵";
 const VISIBLE_OUTCOME_ANCHOR = "⚓";
 const VISIBLE_OUTCOME_ENTRY_TYPE = "fm-branch-visible-outcome";
@@ -200,7 +202,7 @@ const PROCESSING_INSTRUCTION =
   "Write that reply as if the settled outcomes had never been listed: leave them out entirely, without naming them, summarizing them, or saying they are settled, because checking them is all the processing they need. " +
   "When every outcome below is processed, call fm_branch_processed with through={N} exactly once. " +
   "Until that call the outcomes stay open and are presented again; an answer that does not make that call never counts as processing.";
-type MirrorItem = { tag: "captain" | "main"; text: string };
+type MirrorItem = { tag: "captain" | "main" | "notice"; text: string };
 type MirrorCursor = { file: string; index: number };
 type Verdict = "routine" | "captain" | "notice";
 type LockOwnership = "owned" | "other" | "missing";
@@ -489,7 +491,8 @@ function readMirrorCursor(): MirrorCursor {
     }
   } catch {
     // Absent or torn cursor: re-mirror the current main session from its
-    // start. Idempotent context, so over-mirroring is safe; dropping is not.
+    // start, bounded by MIRROR_REPLAY_MAX_MESSAGES / MIRROR_REPLAY_MAX_BYTES
+    // with a disclosed omitted-entry count.
   }
   return { file: "", index: 0 };
 }
@@ -549,10 +552,33 @@ type MirrorCollectionState = {
   // main session ignores it and re-anchors to the current main session's
   // start; otherwise a /resume or reload, which keeps main's own session file,
   // would leave the fresh branch blind to dialog main itself still has. The
-  // reset is bounded by the current main session and costs only re-delivered
-  // read-only context, which is idempotent.
+  // reset is bounded by MIRROR_REPLAY_MAX_MESSAGES / MIRROR_REPLAY_MAX_BYTES
+  // (disclosing any omitted count) and costs only re-delivered read-only
+  // context, which is idempotent.
   reanchor: boolean;
 };
+
+function boundReplayMirrorItems(items: MirrorItem[]): MirrorItem[] {
+  if (items.length === 0) return items;
+  const kept: MirrorItem[] = [];
+  let usedBytes = 0;
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index];
+    const itemBytes = Buffer.byteLength(`[${item.tag}] ${item.text}`, "utf8");
+    if (kept.length > 0 && (kept.length >= MIRROR_REPLAY_MAX_MESSAGES || usedBytes + itemBytes > MIRROR_REPLAY_MAX_BYTES)) {
+      break;
+    }
+    kept.push(item);
+    usedBytes += itemBytes;
+  }
+  kept.reverse();
+  const omitted = items.length - kept.length;
+  if (omitted > 0) {
+    const noun = omitted === 1 ? "entry is" : "entries are";
+    return [{ tag: "notice", text: `(${omitted} earlier mirrored ${noun} not shown)` }, ...kept];
+  }
+  return kept;
+}
 
 function collectMainDialog(sessionManager: ReadonlyEntries, collection: MirrorCollectionState): MirrorItem[] {
   const file = sessionManager.getSessionFile() ?? "";
@@ -598,7 +624,7 @@ function collectMainDialog(sessionManager: ReadonlyEntries, collection: MirrorCo
   }
   collection.collectAnchor = { file, index: entries.length };
   collection.pendingCursor = collection.collectAnchor;
-  return items;
+  return start === 0 ? boundReplayMirrorItems(items) : items;
 }
 
 export default function (pi: ExtensionAPI) {
@@ -1518,8 +1544,9 @@ ${context.command}
     while (pendingMirror.length > 0) {
       const item = pendingMirror[0];
       if (!(await actingAsOwner(expectedGeneration))) throw new Error("supervision session no longer owns the fleet lock");
+      const content = item.tag === "notice" ? item.text : `[${item.tag}] ${item.text}`;
       await session.sendCustomMessage(
-        { customType: "fm-main-mirror", content: `[${item.tag}] ${item.text}`, display: false },
+        { customType: "fm-main-mirror", content, display: false },
         {},
       );
       if (!(await actingAsOwner(expectedGeneration))) throw new Error("supervision session was replaced during mirror delivery");
