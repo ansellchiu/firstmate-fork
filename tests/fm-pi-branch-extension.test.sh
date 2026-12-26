@@ -3435,6 +3435,113 @@ EOF
   pass "the dialog mirror re-anchors for each session's new branch conversation and stays incremental within it"
 }
 
+test_branch_mirror_caps_replay_on_lost_or_torn_cursor() {
+  local repo home out status
+  repo="$TMP_ROOT/mirror-cap-root"
+  home="$TMP_ROOT/mirror-cap-home"
+  mkdir -p "$home/state" "$home/config"
+  install_pi_branch_extension_fixture "$repo"
+  printf "{torn-json" > "$home/state/.branch-mirror-cursor"
+  PLUGIN="$repo/.pi/extensions/fm-branch-supervision.ts" FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" \
+    DRIVER_PRELUDE="$DRIVER_PRELUDE" node --input-type=module > "$TMP_ROOT/node-output" 2>&1 <<'EOF'
+const prelude = process.env.DRIVER_PRELUDE;
+await eval(`(async () => { ${prelude}; globalThis.__t = { fire, dispatch, settle, makeCtx, home }; })()`);
+const { fire, dispatch, settle, makeCtx, home } = globalThis.__t;
+import { readFileSync } from "node:fs";
+
+const mirrorsOf = (session) => session.ops
+  .filter((op) => op.kind === "custom" && op.message.customType === "fm-main-mirror")
+  .map((op) => op.message);
+
+// 1. Message-count cap on a torn cursor: 60 short messages -> 40 newest + 1 disclosure.
+const shortEntries = Array.from({ length: 60 }, (_, index) => ({
+  type: "message",
+  message: { role: index % 2 === 0 ? "user" : "assistant", content: `short-${index}` },
+}));
+const ctx1 = makeCtx({
+  sessionManager: { getSessionFile: () => `${home}/main-short.jsonl`, getEntries: () => shortEntries },
+});
+await fire("turn_end", {}, ctx1);
+dispatch("signal: short cap");
+await settle(() => (globalThis.__fmPrompts ?? []).length === 1, "first capped replay");
+const first = globalThis.__fmSessions[0];
+const firstMirrors = mirrorsOf(first);
+if (firstMirrors.some((m) => m.display !== false)) throw new Error("mirror notice or entry must stay silent");
+if (firstMirrors.length !== 41) throw new Error(`expected 40 entries + 1 notice, got ${firstMirrors.length}`);
+if (firstMirrors[0].content !== "(20 earlier mirrored entries are not shown)") {
+  throw new Error(`unexpected omission notice: ${firstMirrors[0].content}`);
+}
+if (firstMirrors[1].content !== "[captain] short-20" || firstMirrors[40].content !== "[main] short-59") {
+  throw new Error(`expected newest 40 entries in order, got ${firstMirrors[1].content} .. ${firstMirrors[40].content}`);
+}
+const cursor1 = JSON.parse(readFileSync(`${home}/state/.branch-mirror-cursor`, "utf8"));
+if (cursor1.file !== `${home}/main-short.jsonl` || cursor1.index !== 60) {
+  throw new Error(`cursor did not advance past capped replay: ${JSON.stringify(cursor1)}`);
+}
+
+// Incremental turn after the capped replay delivers only the new message, with no notice.
+shortEntries.push({ type: "message", message: { role: "user", content: "after-cap-turn" } });
+await fire("turn_end", {}, ctx1);
+await settle(() => mirrorsOf(first).length === 42, "incremental after cap");
+if (mirrorsOf(first)[41].content !== "[captain] after-cap-turn") {
+  throw new Error(`incremental turn after cap was wrong: ${mirrorsOf(first)[41].content}`);
+}
+
+// 2. Byte cap on re-anchor: 30 messages of ~2000 bytes (~60 KB) -> capped to <= 32 KiB.
+const bigEntries = Array.from({ length: 30 }, (_, index) => ({
+  type: "message",
+  message: { role: index % 2 === 0 ? "user" : "assistant", content: `big-${index} ` + "b".repeat(2000) },
+}));
+const ctx2 = makeCtx({
+  sessionManager: { getSessionFile: () => `${home}/main-big.jsonl`, getEntries: () => bigEntries },
+});
+await fire("session_shutdown", {});
+await fire("session_start", {}, ctx2);
+await fire("turn_end", {}, ctx2);
+dispatch("signal: byte cap");
+await settle(() => (globalThis.__fmSessions ?? []).length === 2, "second branch build");
+const second = globalThis.__fmSessions[1];
+const secondMirrors = mirrorsOf(second);
+const keptDialog = secondMirrors.slice(1);
+const keptBytes = keptDialog.reduce((sum, m) => sum + Buffer.byteLength(m.content, "utf8"), 0);
+if (keptBytes > 32 * 1024 || keptDialog.length === 0 || keptDialog.length >= 30) {
+  throw new Error(`byte cap did not bound replay: count=${keptDialog.length} bytes=${keptBytes}`);
+}
+const expectedOmitted = 30 - keptDialog.length;
+if (secondMirrors[0].content !== `(${expectedOmitted} earlier mirrored entries are not shown)`) {
+  throw new Error(`byte-capped replay had wrong notice: ${secondMirrors[0].content}`);
+}
+if (!keptDialog[keptDialog.length - 1].content.startsWith("[main] big-29 ")) {
+  throw new Error(`byte-capped replay lost the newest message: ${keptDialog[keptDialog.length - 1].content.slice(0, 40)}`);
+}
+
+// 3. Oversized latest message (> 32 KiB) is still preserved safely.
+const hugeEntries = [
+  { type: "message", message: { role: "assistant", content: "earlier-reply" } },
+  { type: "message", message: { role: "user", content: "huge-latest " + "z".repeat(40000) } },
+];
+const ctx3 = makeCtx({
+  sessionManager: { getSessionFile: () => `${home}/main-huge.jsonl`, getEntries: () => hugeEntries },
+});
+await fire("session_shutdown", {});
+await fire("session_start", {}, ctx3);
+await fire("turn_end", {}, ctx3);
+dispatch("signal: huge latest");
+await settle(() => (globalThis.__fmSessions ?? []).length === 3, "third branch build");
+const thirdMirrors = mirrorsOf(globalThis.__fmSessions[2]);
+if (thirdMirrors.length !== 2 ||
+    thirdMirrors[0].content !== "(1 earlier mirrored entry is not shown)" ||
+    !thirdMirrors[1].content.startsWith("[captain] huge-latest ")) {
+  throw new Error(`oversized latest message was not preserved with disclosure: ${JSON.stringify(thirdMirrors.map((m) => m.content.slice(0, 50)))}`);
+}
+process.exit(0);
+EOF
+  status=$?
+  out=$(cat "$TMP_ROOT/node-output")
+  expect_code 0 "$status" "re-mirror replay must cap messages and bytes with disclosed count: $out"
+  pass "the dialog mirror caps re-mirror replay by messages and bytes with a disclosed omitted count"
+}
+
 test_branch_session_is_new_at_every_main_session_start() {
   local repo home out status first_pointer
   repo="$TMP_ROOT/fresh-session-root"
@@ -6354,6 +6461,7 @@ test_main_owned_grant_result_falls_back_to_main
 test_branch_predrain_recheck_noops_already_drained_wake
 test_branch_mirror_filters_order_and_cursor
 test_branch_mirror_reanchors_for_the_new_session_branch_conversation
+test_branch_mirror_caps_replay_on_lost_or_torn_cursor
 test_branch_session_is_new_at_every_main_session_start
 test_branch_model_pin_applies_and_absent_pin_keeps_the_default
 test_unpinned_branch_follows_main_model_changes_live
