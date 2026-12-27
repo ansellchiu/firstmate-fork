@@ -3290,6 +3290,38 @@ Arm the check once per home with `bin/fm-tool-update-check.sh arm`.
 - So a budget larger than that timeout allows is cut down to what fits instead of being refused, and the cut is reported in the report line.
 - A budget that is not a whole number from 1 to 120 is still refused outright.
 
+## Daily Firstmate upstream review
+
+The primary home can opt into a report-only upstream check through its existing watcher.
+Run the following in Bash from the primary checkout after this feature is installed.
+
+```bash
+primary=$(pwd -P)
+(
+  set -e
+  set -o noclobber
+  umask 077
+  printf '#!/usr/bin/env bash\nexec %q %q\n' \
+    "$primary/bin/fm-upstream-review.sh" "$primary" > "$primary/state/upstream-review.check.sh"
+  chmod 700 "$primary/state/upstream-review.check.sh"
+  FM_HOME="$primary" FM_STATE_OVERRIDE="$primary/state" \
+    "$primary/bin/fm-check-register.sh" upstream-review
+)
+```
+
+Resume the primary's normal supervision loop if it is parked without a watcher.
+The watcher uses its normal check sweep, so a sleeping host or a stopped watcher catches up on its next sweep.
+See [`bin/fm-upstream-review.sh`](../bin/fm-upstream-review.sh) for the schedule, retry and persistence contract.
+The comparison uses the configured upstream and the cached private origin tip.
+Review findings can lead to an attended `/updatefirstmate` request under the usual approval rules.
+For rollback or a failed registration, run the following from the primary checkout.
+
+```bash
+primary=$(pwd -P)
+FM_HOME="$primary" FM_STATE_OVERRIDE="$primary/state" \
+  "$primary/bin/fm-check-unregister.sh" upstream-review
+```
+
 ## Local Claude usage warner (config/usage-warner)
 
 `config/usage-warner` is an optional local, gitignored set of Claude usage-window thresholds.

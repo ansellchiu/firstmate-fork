@@ -59,13 +59,18 @@
 # or dropped.
 #
 # Usage:
-#   fm-upstream.sh [check]
+#   fm-upstream.sh [check [--review]]
 #   fm-upstream.sh reconcile [--branch <name>] [--worktree <dir>]
 #   fm-upstream.sh cleanup --worktree <dir>
 #   fm-upstream.sh carried <head> <base> <upstream>
 #   fm-upstream.sh pr-guard --repo-url <url> --pr-ref <refname> --head <full-sha> --base <branch>
 #   fm-upstream.sh pr-landed --through <full-sha> --base <branch>
 #   fm-upstream.sh repair-ancestry [--dry-run] [--branch <name>] [--worktree <dir>]
+#
+# check --review is run only inside the daily review's whole-process timeout.
+# It uses the same configured remote
+# and comparison, but fetches only the default branch into its remote-tracking
+# ref and reports the comparison's full commit identities.
 #
 # carried, pr-guard, and pr-landed do their git work in a disposable bare
 # repository that alternates to this repo's object store. They never fetch into
@@ -138,6 +143,9 @@ STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 UPSTREAM_REMOTE="${FM_UPSTREAM_REMOTE:-upstream}"
 FETCH_TIMEOUT="${FM_UPSTREAM_FETCH_TIMEOUT:-60}"
 COMMIT_LIMIT="${FM_UPSTREAM_COMMIT_LIMIT:-20}"
+REVIEW=0
+ORIGIN_TIP=""
+UPSTREAM_TIP=""
 # shellcheck source=bin/fm-tangle-lib.sh
 . "$SCRIPT_DIR/fm-tangle-lib.sh"
 # shellcheck source=bin/fm-timeout-lib.sh
@@ -145,7 +153,7 @@ COMMIT_LIMIT="${FM_UPSTREAM_COMMIT_LIMIT:-20}"
 
 usage() {
   cat >&2 <<'USAGE'
-usage: fm-upstream.sh [check]
+usage: fm-upstream.sh [check [--review]]
        fm-upstream.sh reconcile [--branch <name>] [--worktree <dir>]
        fm-upstream.sh cleanup --worktree <dir>
        fm-upstream.sh carried <head> <base> <upstream>
@@ -256,11 +264,29 @@ report_degraded() {
   echo "reconcile-required: not-applicable"
 }
 
+# In review mode both fetches stay in the caller's bounded process group.
+run_fetch() {
+  if [ "$REVIEW" -eq 1 ]; then
+    GIT_TERMINAL_PROMPT=0 "$@"
+  else
+    fm_run_timed "$FETCH_TIMEOUT" "$@"
+  fi
+}
+
 fetch_upstream() {
   local out rc
+  local -a args
   [ "$FETCH_TIMEOUT" -gt 0 ] 2>/dev/null || FETCH_TIMEOUT=60
+  args=(fetch "$UPSTREAM_REMOTE" --prune)
+  if [ "$REVIEW" -eq 1 ]; then
+    # Keep a configured refmap, pruning policy, hooks or submodule settings
+    # from widening the unattended fetch beyond the one remote-tracking ref.
+    args=(-c core.hooksPath=/dev/null fetch --no-prune --no-prune-tags --no-tags
+      --no-recurse-submodules --no-auto-maintenance --no-write-fetch-head --refmap=
+      -- "$UPSTREAM_REMOTE" "+refs/heads/$DEFAULT_BRANCH:refs/remotes/$UPSTREAM_REMOTE/$DEFAULT_BRANCH")
+  fi
   set +e
-  out=$(fm_run_timed "$FETCH_TIMEOUT" git -C "$FM_ROOT" fetch "$UPSTREAM_REMOTE" --prune 2>&1)
+  out=$(run_fetch git -C "$FM_ROOT" "${args[@]}" 2>&1)
   rc=$?
   set -e
   if [ "$rc" -eq 124 ]; then
@@ -319,7 +345,7 @@ find_ancestry_gap() {
     return 1
   fi
   set +e
-  fetch_out=$(fm_run_timed "$FETCH_TIMEOUT" git --git-dir="$SCRATCH" fetch -q "$ORIGIN_URL" \
+  fetch_out=$(run_fetch git --git-dir="$SCRATCH" fetch -q "$ORIGIN_URL" \
     '+refs/pull/*/head:refs/cand/pull/*' \
     '+refs/merge-requests/*/head:refs/cand/mr/*' 2>&1)
   fetch_rc=$?
@@ -420,28 +446,38 @@ drop_repair_candidate_ref() {
 }
 
 classify() {
-  local origin_ref="origin/$DEFAULT_BRANCH" upstream_ref="$UPSTREAM_REMOTE/$DEFAULT_BRANCH"
+  local origin_ref="refs/remotes/origin/$DEFAULT_BRANCH" upstream_ref="refs/remotes/$UPSTREAM_REMOTE/$DEFAULT_BRANCH"
   local cherry equivalent sha
-  if ! git_root rev-parse --verify --quiet "$origin_ref^{commit}" >/dev/null; then
-    UNAVAILABLE_REASON="$origin_ref does not exist"
+  if ! ORIGIN_TIP=$(git_root rev-parse --verify --quiet "$origin_ref^{commit}"); then
+    UNAVAILABLE_REASON="origin/$DEFAULT_BRANCH does not exist"
     return 1
   fi
-  if ! git_root rev-parse --verify --quiet "$upstream_ref^{commit}" >/dev/null; then
-    UNAVAILABLE_REASON="$upstream_ref does not exist"
+  if ! UPSTREAM_TIP=$(git_root rev-parse --verify --quiet "$upstream_ref^{commit}"); then
+    UNAVAILABLE_REASON="$UPSTREAM_REMOTE/$DEFAULT_BRANCH does not exist"
     return 1
   fi
-  echo "upstream-ref: $upstream_ref $(git_root rev-parse --short "$upstream_ref")"
-  echo "origin-ref: $origin_ref $(git_root rev-parse --short "$origin_ref")"
-  cherry=$(git_root cherry "$origin_ref" "$upstream_ref" 2>/dev/null || true)
+  echo "upstream-ref: $UPSTREAM_REMOTE/$DEFAULT_BRANCH $(git_root rev-parse --short "$UPSTREAM_TIP")"
+  echo "origin-ref: origin/$DEFAULT_BRANCH $(git_root rev-parse --short "$ORIGIN_TIP")"
+  if [ "$REVIEW" -eq 1 ]; then
+    echo "upstream-tip: $UPSTREAM_TIP"
+    echo "origin-tip: $ORIGIN_TIP"
+  fi
+  if ! cherry=$(git_root cherry "$ORIGIN_TIP" "$UPSTREAM_TIP" 2>/dev/null); then
+    UNAVAILABLE_REASON="git cherry could not compare the upstream and origin tips"
+    return 1
+  fi
   NEW_COMMITS=$(printf '%s\n' "$cherry" | grep -c '^+ ' || true)
   equivalent=$(printf '%s\n' "$cherry" | grep -c '^- ' || true)
   if [ -z "$cherry" ]; then
     UPSTREAM_STATUS=current
   elif [ "$NEW_COMMITS" -eq 0 ]; then
     UPSTREAM_STATUS=contained
-  elif find_ancestry_gap "$origin_ref" "$upstream_ref"; then
+  elif find_ancestry_gap "$ORIGIN_TIP" "$UPSTREAM_TIP"; then
     UPSTREAM_STATUS=ancestry-gap
-    cherry=$(git_root cherry "$origin_ref" "$upstream_ref" "$GAP_THROUGH" 2>/dev/null || true)
+    if ! cherry=$(git_root cherry "$ORIGIN_TIP" "$UPSTREAM_TIP" "$GAP_THROUGH" 2>/dev/null); then
+      UNAVAILABLE_REASON="git cherry could not compare changes after the ancestry gap"
+      return 1
+    fi
     NEW_COMMITS=$(printf '%s\n' "$cherry" | grep -c '^+ ' || true)
     equivalent=$(printf '%s\n' "$cherry" | grep -c '^- ' || true)
   else
@@ -503,10 +539,14 @@ report_inventory() {
   upstream_arg=""
   if [ "$UPSTREAM_COMPARED" -eq 1 ]; then
     upstream_arg="$UPSTREAM_REMOTE/$DEFAULT_BRANCH"
+    if [ "$REVIEW" -eq 1 ]; then
+      upstream_arg=$UPSTREAM_TIP
+      head=$ORIGIN_TIP
+    fi
     if [ "$UPSTREAM_STATUS" = ancestry-gap ]; then
       base=$GAP_THROUGH
     else
-      base=$(git -C "$root" merge-base "origin/$DEFAULT_BRANCH" "$upstream_arg" 2>/dev/null || true)
+      base=$(git -C "$root" merge-base "$ORIGIN_TIP" "$upstream_arg" 2>/dev/null || true)
     fi
   fi
   set +e
@@ -969,11 +1009,19 @@ cmd_repair_ancestry() {
   return 0
 }
 
-"$SCRIPT_DIR/fm-guard.sh" || true
+# The watcher already owns supervision and the scheduled probe must leave its
+# guard episode records alone.
+if [ "$#" -ne 2 ] || [ "$1" != check ] || [ "$2" != --review ]; then
+  "$SCRIPT_DIR/fm-guard.sh" || true
+fi
 
 case "${1:-check}" in
   --help|-h) usage; exit 0 ;;
-  check) shift || true; [ $# -eq 0 ] || { usage; exit 1; }; cmd_check ;;
+  check)
+    shift || true
+    if [ "$#" -eq 1 ] && [ "$1" = --review ]; then REVIEW=1; shift; fi
+    [ $# -eq 0 ] || { usage; exit 1; }
+    cmd_check ;;
   reconcile) shift; cmd_reconcile "$@" ;;
   cleanup) shift; cmd_cleanup "$@" ;;
   repair-ancestry) shift; cmd_repair_ancestry "$@" ;;
