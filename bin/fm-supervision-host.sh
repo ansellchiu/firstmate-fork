@@ -1067,8 +1067,9 @@ health_record() {  # <engine-error 0|1> <reports>
 
 # record_predecision_evidence: print one "predecision=<task> <json>" line per
 # claimed task (at most 8, and at most about 2 seconds for the whole wake), each the single-line object that
-# bin/fm-repeat-notice-evidence.sh prints; a task whose snapshot is missing or
-# malformed gets no line. bin/fm-repeat-notice-evidence.sh owns the fields.
+# bin/fm-repeat-notice-evidence.sh prints; a task whose snapshot is missing,
+# malformed, or over budget gets the all-null object, and a task past the cap
+# gets no line. bin/fm-repeat-notice-evidence.sh owns the fields.
 record_predecision_evidence() {  # <space-separated tasks>
   local t snap n=0 deadline=$((SECONDS + 2))
   local nulls='{"active_pid_set_hash":null,"pr_head_sha":null,"wait_expiry_epoch":null}'

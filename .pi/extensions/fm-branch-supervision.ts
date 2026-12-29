@@ -1008,8 +1008,9 @@ export default function (pi: ExtensionAPI) {
     return generationOwnsLock(expectedGeneration);
   }
 
-  // Best-effort and bounded: a missing, late, or malformed snapshot is simply
-  // absent, and the wake is handled exactly as it was without it.
+  // Best-effort and bounded: a missing, late, or malformed snapshot becomes the
+  // all-null object, a task past the cap gets no entry, and the wake is handled
+  // exactly as it was without evidence.
   async function freezeWakeEvidence(tasks: Iterable<string>): Promise<Map<string, string>> {
     const frozen = new Map<string, string>();
     const nulls = '{"active_pid_set_hash":null,"pr_head_sha":null,"wait_expiry_epoch":null}';
