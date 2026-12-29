@@ -1066,15 +1066,15 @@ health_record() {  # <engine-error 0|1> <reports>
 }
 
 # record_predecision_evidence: print one "predecision=<task> <json>" line per
-# claimed task (at most 16), each the single-line object that
+# claimed task (at most 8, and at most about 2 seconds for the whole wake), each the single-line object that
 # bin/fm-repeat-notice-evidence.sh prints; a task whose snapshot is missing or
 # malformed gets no line. bin/fm-repeat-notice-evidence.sh owns the fields.
 record_predecision_evidence() {  # <space-separated tasks>
-  local t snap n=0
+  local t snap n=0 deadline=$((SECONDS + 2))
   for t in $1; do
     n=$((n + 1))
-    [ "$n" -le 16 ] || break
-    snap=$(fm_run_timed 5 "$SCRIPT_DIR/fm-repeat-notice-evidence.sh" snapshot "$t" 2>/dev/null) || continue
+    [ "$n" -le 8 ] && [ "$SECONDS" -lt "$deadline" ] || break
+    snap=$(fm_run_timed 1 "$SCRIPT_DIR/fm-repeat-notice-evidence.sh" snapshot "$t" 2>/dev/null) || continue
     case "$snap" in '{"active_pid_set_hash":'*'}') ;; *) continue ;; esac
     case "$snap" in *$'\n'*) continue ;; esac
     printf 'predecision=%s %s\n' "$t" "$snap"

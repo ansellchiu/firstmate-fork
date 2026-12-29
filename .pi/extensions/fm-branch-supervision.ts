@@ -1013,14 +1013,15 @@ export default function (pi: ExtensionAPI) {
   async function freezeWakeEvidence(tasks: Iterable<string>): Promise<Map<string, string>> {
     const frozen = new Map<string, string>();
     let count = 0;
+    const deadline = Date.now() + 2000;
     for (const task of tasks) {
-      if (++count > 16) break;
+      if (++count > 8 || Date.now() >= deadline) break;
       try {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const result = await Promise.race([
           runCommandAsync("bash", [repeatNoticeEvidenceScript, "snapshot", task], { cwd: fmRoot, env: scriptEnv, maxBuffer: 4096 }),
           new Promise<null>((resolve) => {
-            timer = setTimeout(() => resolve(null), 5000);
+            timer = setTimeout(() => resolve(null), 1000);
           }),
         ]);
         if (timer) clearTimeout(timer);

@@ -153,8 +153,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-send.sh`             | Steer a task via a durable inbox record plus doorbell, or send a supported key or typed harness invocation through the recorded backend |
 | `fm-branch-prompt.sh`    | Emit the shared supervision branch's byte-stable system prompt ([pi-supervision-branch.md](pi-supervision-branch.md), [supervision-host.md](supervision-host.md)) |
 | `fm-branch-outcome.sh`   | Own the supervision branch's append-only outcome store, cursors, bounded status-coverage indexes, and session-start replay |
-| `fm-repeat-notice-evidence.sh` | Snapshot the local pre-decision evidence (active-process set hash, recorded PR head, recorded wait expiry) the outcome store records beside a supervision outcome |
-| `fm-task-process-lib.sh` | Shared discovery of the processes running under a task's own directories and their pid-reuse-safe identities |
+| `fm-repeat-notice-evidence.sh` | Snapshot the local pre-decision evidence (recorded PR head, recorded wait expiry, and a process-set hash that stays null until a scoped record exists) the outcome store records beside a supervision outcome |
 | `fm-lease.sh`            | Claim, release, inspect, and sweep per-task supervision leases                       |
 | `fm-lease-lib.sh`        | One owner of the supervision lease contract and the main-only role-partition guards  |
 | `fm-control.sh`          | Agent lifecycle control plane: allowlisted `interrupt`, `exit`, and transactional `relaunch` verbs for an exact task id ([agent-control.md](agent-control.md)) |

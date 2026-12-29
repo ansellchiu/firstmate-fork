@@ -15,7 +15,6 @@ EVIDENCE="$ROOT/bin/fm-repeat-notice-evidence.sh"
 OUTCOME="$ROOT/bin/fm-branch-outcome.sh"
 REPORT="$ROOT/bin/fm-branch-report.sh"
 HEAD_A=$(printf 'a%.0s' $(seq 40))
-EMPTY_HASH=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 SHAPE='^\{"active_pid_set_hash":(null|"[0-9a-f]{64}"),"pr_head_sha":(null|"[0-9a-f]{40}"),"wait_expiry_epoch":(null|[0-9]+)\}$'
 
 new_home() {  # <name> -> home dir with state/
@@ -28,21 +27,6 @@ snapshot() {  # <home> <task> [extra env...]
   local home=$1 task=$2
   shift 2
   env "$@" FM_HOME="$home" bash "$EVIDENCE" snapshot "$task"
-}
-
-# A fake lsof listing the pids named in $FAKE_LSOF_PIDS (one per line, in the
-# given order, repeats allowed) as cwd entries under $FAKE_LSOF_DIR.
-make_fake_lsof() {  # <fakebin>
-  mkdir -p "$1"
-  cat > "$1/lsof" <<'SH'
-#!/usr/bin/env bash
-[ "${FAKE_LSOF_FAIL:-0}" != 1 ] || exit 1
-while IFS= read -r pid; do
-  [ -n "$pid" ] || continue
-  printf 'p%s\nfcwd\nn%s\n' "$pid" "$FAKE_LSOF_DIR"
-done < "$FAKE_LSOF_PIDS"
-SH
-  chmod +x "$1/lsof"
 }
 
 test_snapshot_reads_only_local_recorded_values() {
@@ -72,46 +56,25 @@ test_snapshot_reads_only_local_recorded_values() {
   pass "evidence: snapshot reads only recorded values and nulls everything unverifiable"
 }
 
-test_pid_set_hash_is_canonical_and_distinguishes_empty_from_unavailable() {
-  local home wt fakebin out_a out_b out_c out_empty out_fail pid1 pid2 pid3
+test_snapshot_never_scans_processes_and_leaves_the_pid_set_null() {
+  local home wt fakebin out pid
   home=$(new_home pids)
   wt="$TMP_ROOT/pids-wt"
-  mkdir -p "$wt"
-  printf 'kind=ship\nworktree=%s\ntasktmp=\n' "$wt" > "$home/state/t1.meta"
   fakebin="$TMP_ROOT/pids-fakebin"
-  make_fake_lsof "$fakebin"
-  sleep 60 & pid1=$!
-  sleep 60 & pid2=$!
-  sleep 60 & pid3=$!
-  # shellcheck disable=SC2064 # expand the pids now, deliberately
-  trap "kill $pid1 $pid2 $pid3 2>/dev/null || true" EXIT
-  export FAKE_LSOF_DIR="$wt" FAKE_LSOF_PIDS="$TMP_ROOT/pids-list"
-  printf '%s\n%s\n' "$pid1" "$pid2" > "$FAKE_LSOF_PIDS"
-  out_a=$(snapshot "$home" t1 PATH="$fakebin:$PATH") || fail "snapshot a failed"
-  # Reordered and duplicated input is the same set.
-  printf '%s\n%s\n%s\n%s\n' "$pid2" "$pid1" "$pid2" "$pid1" > "$FAKE_LSOF_PIDS"
-  out_b=$(snapshot "$home" t1 PATH="$fakebin:$PATH") || fail "snapshot b failed"
-  [ "$out_a" = "$out_b" ] || fail "the hash depends on order or duplicates: $out_a vs $out_b"
-  printf '%s' "$out_a" | jq -e '.active_pid_set_hash | test("^[0-9a-f]{64}$")' >/dev/null || fail "no hash for a live set: $out_a"
-  # A different set differs.
-  printf '%s\n%s\n%s\n' "$pid1" "$pid2" "$pid3" > "$FAKE_LSOF_PIDS"
-  out_c=$(snapshot "$home" t1 PATH="$fakebin:$PATH") || fail "snapshot c failed"
-  [ "$out_a" != "$out_c" ] || fail "a different pid set produced the same hash"
-  # Raw pids and identities never appear in the output.
-  case "$out_a$out_c" in *"$pid1"*|*"$pid2"*) fail "raw pid leaked into the snapshot" ;; esac
-  # A genuinely observed empty set is a hash; an unavailable scan is null.
-  : > "$FAKE_LSOF_PIDS"
-  out_empty=$(snapshot "$home" t1 PATH="$fakebin:$PATH") || fail "empty snapshot failed"
-  printf '%s' "$out_empty" | jq -e --arg h "$EMPTY_HASH" '.active_pid_set_hash == $h' >/dev/null || fail "empty set was not the empty hash: $out_empty"
-  out_fail=$(snapshot "$home" t1 PATH="$fakebin:$PATH" FAKE_LSOF_FAIL=1) || fail "failed-scan snapshot failed"
-  printf '%s' "$out_fail" | jq -e '.active_pid_set_hash == null' >/dev/null || fail "a failed scan was not null: $out_fail"
-  # No local task directory means no evidence, not an empty set.
-  printf 'kind=ship\nworktree=%s/missing\n' "$TMP_ROOT" > "$home/state/t1.meta"
-  out_fail=$(snapshot "$home" t1 PATH="$fakebin:$PATH") || fail "no-directory snapshot failed"
-  printf '%s' "$out_fail" | jq -e '.active_pid_set_hash == null' >/dev/null || fail "a missing directory was not null: $out_fail"
-  kill "$pid1" "$pid2" "$pid3" 2>/dev/null || true
-  trap - EXIT
-  pass "evidence: pid-set hash is canonical; observed-empty differs from unavailable"
+  mkdir -p "$wt" "$fakebin"
+  printf 'kind=ship\nworktree=%s\n' "$wt" > "$home/state/t1.meta"
+  # Any process scan or listing tool in the notification path is a failure.
+  for tool in lsof ps pgrep; do
+    printf '#!/usr/bin/env bash\necho called >> "%s/scan-called"\nexit 1\n' "$TMP_ROOT" > "$fakebin/$tool"
+    chmod +x "$fakebin/$tool"
+  done
+  (cd "$wt" && exec sleep 30) & pid=$!
+  out=$(snapshot "$home" t1 PATH="$fakebin:$PATH") || fail "snapshot failed"
+  kill "$pid" 2>/dev/null || true
+  [ ! -e "$TMP_ROOT/scan-called" ] || fail "the snapshot scanned processes"
+  printf '%s' "$out" | jq -e '.active_pid_set_hash == null' >/dev/null || fail "the pid set was not null: $out"
+  case "$out" in *"$pid"*) fail "a raw pid leaked into the snapshot" ;; esac
+  pass "evidence: no process scan; the pid-set hash stays null without a recorded owner"
 }
 
 test_outcome_store_keeps_old_rows_and_validates_new_ones() {
@@ -174,7 +137,7 @@ test_report_carries_the_frozen_snapshot_and_survives_its_absence() {
 
 fm_test_run \
   test_snapshot_reads_only_local_recorded_values \
-  test_pid_set_hash_is_canonical_and_distinguishes_empty_from_unavailable \
+  test_snapshot_never_scans_processes_and_leaves_the_pid_set_null \
   test_outcome_store_keeps_old_rows_and_validates_new_ones \
   test_malformed_snapshot_is_dropped_without_refusing_the_outcome \
   test_report_carries_the_frozen_snapshot_and_survives_its_absence
