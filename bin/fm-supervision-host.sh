@@ -1071,12 +1071,17 @@ health_record() {  # <engine-error 0|1> <reports>
 # malformed gets no line. bin/fm-repeat-notice-evidence.sh owns the fields.
 record_predecision_evidence() {  # <space-separated tasks>
   local t snap n=0 deadline=$((SECONDS + 2))
+  local nulls='{"active_pid_set_hash":null,"pr_head_sha":null,"wait_expiry_epoch":null}'
   for t in $1; do
     n=$((n + 1))
-    [ "$n" -le 8 ] && [ "$SECONDS" -lt "$deadline" ] || break
-    snap=$(fm_run_timed 1 "$SCRIPT_DIR/fm-repeat-notice-evidence.sh" snapshot "$t" 2>/dev/null) || continue
-    case "$snap" in '{"active_pid_set_hash":'*'}') ;; *) continue ;; esac
-    case "$snap" in *$'\n'*) continue ;; esac
+    [ "$n" -le 8 ] || break
+    snap=''
+    if [ "$SECONDS" -lt "$deadline" ]; then
+      snap=$(fm_run_timed 1 "$SCRIPT_DIR/fm-repeat-notice-evidence.sh" snapshot "$t" 2>/dev/null) || snap=''
+    fi
+    # A claimed task whose capture failed or ran out of budget keeps explicit nulls.
+    case "$snap" in '{"active_pid_set_hash":'*'}') ;; *) snap=$nulls ;; esac
+    case "$snap" in *$'\n'*) snap=$nulls ;; esac
     printf 'predecision=%s %s\n' "$t" "$snap"
   done
 }

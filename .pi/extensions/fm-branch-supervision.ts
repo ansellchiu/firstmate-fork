@@ -1012,24 +1012,30 @@ export default function (pi: ExtensionAPI) {
   // absent, and the wake is handled exactly as it was without it.
   async function freezeWakeEvidence(tasks: Iterable<string>): Promise<Map<string, string>> {
     const frozen = new Map<string, string>();
+    const nulls = '{"active_pid_set_hash":null,"pr_head_sha":null,"wait_expiry_epoch":null}';
     let count = 0;
     const deadline = Date.now() + 2000;
     for (const task of tasks) {
-      if (++count > 8 || Date.now() >= deadline) break;
-      try {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const result = await Promise.race([
-          runCommandAsync("bash", [repeatNoticeEvidenceScript, "snapshot", task], { cwd: fmRoot, env: scriptEnv, maxBuffer: 4096 }),
-          new Promise<null>((resolve) => {
-            timer = setTimeout(() => resolve(null), 1000);
-          }),
-        ]);
-        if (timer) clearTimeout(timer);
-        const line = (result?.stdout ?? "").trim();
-        if (result?.status === 0 && /^\{"active_pid_set_hash":[^\n]*\}$/.test(line)) frozen.set(task, line);
-      } catch {
-        // Evidence is optional; never let it affect wake handling.
+      if (++count > 8) break;
+      // A claimed task whose capture fails or runs out of budget keeps explicit nulls.
+      let line = nulls;
+      if (Date.now() < deadline) {
+        try {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const result = await Promise.race([
+            runCommandAsync("bash", [repeatNoticeEvidenceScript, "snapshot", task], { cwd: fmRoot, env: scriptEnv, maxBuffer: 4096 }),
+            new Promise<null>((resolve) => {
+              timer = setTimeout(() => resolve(null), 1000);
+            }),
+          ]);
+          if (timer) clearTimeout(timer);
+          const out = (result?.stdout ?? "").trim();
+          if (result?.status === 0 && /^\{"active_pid_set_hash":[^\n]*\}$/.test(out)) line = out;
+        } catch {
+          // Evidence is optional; never let it affect wake handling.
+        }
       }
+      frozen.set(task, line);
     }
     return frozen;
   }

@@ -135,9 +135,27 @@ test_report_carries_the_frozen_snapshot_and_survives_its_absence() {
   pass "evidence: report stores the frozen snapshot and tolerates a missing or bad one"
 }
 
+test_failed_capture_for_a_claimed_task_keeps_explicit_nulls() {
+  local fake out
+  fake="$TMP_ROOT/failing-capture"
+  mkdir -p "$fake"
+  printf '#!/usr/bin/env bash\necho garbage\nexit 7\n' > "$fake/fm-repeat-notice-evidence.sh"
+  chmod +x "$fake/fm-repeat-notice-evidence.sh"
+  # Run the host's own capture function against a failing snapshot owner.
+  out=$(SCRIPT_DIR="$fake" ROOT="$ROOT" bash -c '
+    . "$ROOT/bin/fm-timeout-lib.sh"
+    eval "$(sed -n "/^record_predecision_evidence() {/,/^}/p" "$ROOT/bin/fm-supervision-host.sh")"
+    record_predecision_evidence "a b"') || fail "a failed capture broke the caller"
+  [ "$out" = 'predecision=a {"active_pid_set_hash":null,"pr_head_sha":null,"wait_expiry_epoch":null}
+predecision=b {"active_pid_set_hash":null,"pr_head_sha":null,"wait_expiry_epoch":null}' ] \
+    || fail "a failed capture did not keep explicit nulls: $out"
+  pass "evidence: a failed capture keeps explicit nulls for every claimed task"
+}
+
 fm_test_run \
   test_snapshot_reads_only_local_recorded_values \
   test_snapshot_never_scans_processes_and_leaves_the_pid_set_null \
   test_outcome_store_keeps_old_rows_and_validates_new_ones \
   test_malformed_snapshot_is_dropped_without_refusing_the_outcome \
-  test_report_carries_the_frozen_snapshot_and_survives_its_absence
+  test_report_carries_the_frozen_snapshot_and_survives_its_absence \
+  test_failed_capture_for_a_claimed_task_keeps_explicit_nulls
