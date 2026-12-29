@@ -7,7 +7,13 @@
 #     object per line: {"seq":N,"epoch":N,"task":"...","wake":"...",
 #     "verdict":"routine"|"captain"|"notice","summary":"...","silent":true|false,
 #     "statusEndpoint":N,"statusIdent":"..."}. Legacy rows without `silent`
-#     or status provenance remain valid and are treated as visible. A silent
+#     or status provenance remain valid and are treated as visible. A row
+#     appended with a pre-decision snapshot (`--pre-decision`, below) also
+#     carries "active_pid_set_hash", "pr_head_sha" and "wait_expiry_epoch", each
+#     a value or an explicit null; rows appended without one omit all three, so
+#     an absent field means no decision-time snapshot was supplied and null means
+#     the snapshot could not establish the value. bin/fm-repeat-notice-evidence.sh
+#     owns the three fields' meaning. A silent
 #     row must have verdict `routine`; the branch prompt and delivery consumers
 #     own the additional no-change eligibility rule.
 #     A notice is a deterministic followed-PR outcome, rendered directly without
@@ -87,8 +93,14 @@
 #
 # Usage:
 #   fm-branch-outcome.sh append --task <id> --verdict routine|captain|notice \
-#       --summary <text> [--wake <text>] [--silent true|false]
-#     Append one outcome record; prints the assigned seq.
+#       --summary <text> [--wake <text>] [--silent true|false] \
+#       [--pre-decision <json>]
+#     Append one outcome record; prints the assigned seq. --pre-decision is the
+#     one-line object bin/fm-repeat-notice-evidence.sh printed when the wake was
+#     accepted, before the branch decided: it is stored as given (after strict
+#     re-validation) and never recomputed here, so it describes decision time.
+#     Best-effort: a missing, malformed, or oversized value is dropped with a
+#     warning and the outcome is stored without it, never refused.
 #   fm-branch-outcome.sh notices
 #     Print notices not yet displayed, independently of model-facing cursors.
 #   fm-branch-outcome.sh mark-notices --through <seq>
@@ -178,7 +190,7 @@ RECORDED_AGO_JQ='def recorded_ago: ([$now - .epoch, 0] | max) as $s
     else "\($s / 86400 | floor)d" end;'
 
 usage() {
-  echo "usage: fm-branch-outcome.sh append --task <id> --verdict routine|captain|notice --summary <text> [--wake <text>] [--silent true|false] | notices | mark-notices --through <seq> | unread | mark-read --through <seq> | unprocessed | mark-processed --through <seq> | present | processed-init [--held-lock] | list [--recent <n>] | lookup --seqs <n,...> | startup-replay | seed-tail" >&2
+  echo "usage: fm-branch-outcome.sh append --task <id> --verdict routine|captain|notice --summary <text> [--wake <text>] [--silent true|false] [--pre-decision <json>] | notices | mark-notices --through <seq> | unread | mark-read --through <seq> | unprocessed | mark-processed --through <seq> | present | processed-init [--held-lock] | list [--recent <n>] | lookup --seqs <n,...> | startup-replay | seed-tail" >&2
   exit 2
 }
 
@@ -255,7 +267,11 @@ last_seq() { # [<file> [<first expected seq, or null for a bounded suffix>]]
         keys == ["epoch", "seq", "summary", "task", "verdict", "wake"]
         or (keys == ["epoch", "seq", "silent", "summary", "task", "verdict", "wake"] and (.silent | type) == "boolean")
         or (
-          keys == ["epoch", "seq", "silent", "statusEndpoint", "statusIdent", "summary", "task", "verdict", "wake"]
+          (keys == ["epoch", "seq", "silent", "statusEndpoint", "statusIdent", "summary", "task", "verdict", "wake"]
+           or (keys == ["active_pid_set_hash", "epoch", "pr_head_sha", "seq", "silent", "statusEndpoint", "statusIdent", "summary", "task", "verdict", "wait_expiry_epoch", "wake"]
+               and (.active_pid_set_hash == null or ((.active_pid_set_hash | type) == "string" and (.active_pid_set_hash | test("^[0-9a-f]{64}$"))))
+               and (.pr_head_sha == null or ((.pr_head_sha | type) == "string" and (.pr_head_sha | test("^([0-9a-f]{40}|[0-9a-f]{64})$"))))
+               and (.wait_expiry_epoch == null or ((.wait_expiry_epoch | type) == "number" and .wait_expiry_epoch >= 0 and .wait_expiry_epoch <= 9007199254740991 and .wait_expiry_epoch == (.wait_expiry_epoch | floor)))))
           and (.silent | type) == "boolean"
           and ((.statusEndpoint | type) == "number" and .statusEndpoint >= 0 and .statusEndpoint <= 9007199254740991 and .statusEndpoint == (.statusEndpoint | floor))
           and ((.statusIdent | type) == "string" and (.statusIdent | test("[\\t\\n]") | not))
@@ -305,6 +321,18 @@ capture_status_position() { # <task>
   case "$ident" in *$'\t'*|*$'\n'*|'') return 0 ;; esac
   CAPTURED_STATUS_ENDPOINT=$size
   CAPTURED_STATUS_IDENT=$ident
+}
+
+pre_decision_fields() { # <json> -> ,"active_pid_set_hash":..,... on stdout; empty input yields nothing
+  [ -n "$1" ] || return 0
+  [ "${#1}" -le 512 ] || return 1
+  printf '%s' "$1" | jq -re '
+    select(type == "object"
+      and (keys == ["active_pid_set_hash", "pr_head_sha", "wait_expiry_epoch"])
+      and (.active_pid_set_hash == null or ((.active_pid_set_hash | type) == "string" and (.active_pid_set_hash | test("^[0-9a-f]{64}$"))))
+      and (.pr_head_sha == null or ((.pr_head_sha | type) == "string" and (.pr_head_sha | test("^([0-9a-f]{40}|[0-9a-f]{64})$"))))
+      and (.wait_expiry_epoch == null or ((.wait_expiry_epoch | type) == "number" and .wait_expiry_epoch >= 0 and .wait_expiry_epoch <= 9007199254740991 and .wait_expiry_epoch == (.wait_expiry_epoch | floor))))
+    | "," + (tojson | .[1:-1])' 2>/dev/null | grep . || return 1
 }
 
 write_outcome_index() { # <task> <seq> [<endpoint> <identity>]
@@ -518,8 +546,10 @@ case "$CMD" in
     SUMMARY=''
     WAKE=''
     SILENT=false
+    PRE_DECISION=''
     while [ "$#" -gt 0 ]; do
       case "$1" in
+        --pre-decision) PRE_DECISION=${2:-}; shift 2 || usage ;;
         --task) TASK=${2:-}; shift 2 || usage ;;
         --verdict) VERDICT=${2:-}; shift 2 || usage ;;
         --summary) SUMMARY=${2:-}; shift 2 || usage ;;
@@ -568,10 +598,14 @@ case "$CMD" in
     SEQ=$(( LAST_SEQ + 1 ))
     capture_status_position "$TASK"
     rm -f -- "$OUTCOME_INDEX_READY" || { fm_lock_release "$LOCK"; exit 1; }
-    printf '{"seq":%s,"epoch":%s,"task":"%s","wake":"%s","verdict":"%s","summary":"%s","silent":%s,"statusEndpoint":%s,"statusIdent":"%s"}\n' \
+    PRE_DECISION_FIELDS=$(pre_decision_fields "$PRE_DECISION") || {
+      echo "warning: the pre-decision snapshot was not a valid evidence object and was dropped" >&2
+      PRE_DECISION_FIELDS=''
+    }
+    printf '{"seq":%s,"epoch":%s,"task":"%s","wake":"%s","verdict":"%s","summary":"%s","silent":%s,"statusEndpoint":%s,"statusIdent":"%s"%s}\n' \
       "$SEQ" "$(date +%s)" "$(json_escape "$TASK")" "$(json_escape "$WAKE")" \
       "$VERDICT" "$(json_escape "$SUMMARY")" "$SILENT" "$CAPTURED_STATUS_ENDPOINT" \
-      "$(json_escape "$CAPTURED_STATUS_IDENT")" >> "$STORE"
+      "$(json_escape "$CAPTURED_STATUS_IDENT")" "$PRE_DECISION_FIELDS" >> "$STORE"
     write_outcome_tail || echo "warning: outcome $SEQ was stored but its display tail copy could not be refreshed" >&2
     # A task with neither a live meta nor a status log is retired: the branch
     # reports the teardown it just performed, and writing the index here would

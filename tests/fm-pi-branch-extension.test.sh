@@ -2722,6 +2722,52 @@ EOF
   pass "fm_branch_report refuses a task the wake did not name, fleet included, while a heartbeat is unscoped"
 }
 
+test_branch_outcome_records_the_evidence_frozen_at_wake_acceptance() {
+  local repo home out status
+  repo="$TMP_ROOT/predecision-root"
+  home="$TMP_ROOT/predecision-home"
+  mkdir -p "$home/state" "$home/config"
+  install_pi_branch_extension_fixture "$repo"
+  PLUGIN="$repo/.pi/extensions/fm-branch-supervision.ts" FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" \
+    DRIVER_PRELUDE="$DRIVER_PRELUDE" node --input-type=module > "$TMP_ROOT/node-output" 2>&1 <<'EOF'
+const prelude = process.env.DRIVER_PRELUDE;
+await eval(`(async () => { ${prelude}; globalThis.__t = { dispatch, fire, home, settle, approvedProject, defaultSessionCtx }; })()`);
+const { dispatch, fire, home, settle, defaultSessionCtx } = globalThis.__t;
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+
+const headA = "a".repeat(40);
+const headC = "c".repeat(40);
+appendFileSync(`${home}/state/branch-driver.meta`, `pr_head=${headA}\n`);
+appendFileSync(`${home}/state/branch-driver.status`, "paused [wait=job] [at=1]: waiting until 2030-01-01T00:00Z\n");
+await fire("session_start", {}, defaultSessionCtx);
+
+let finish;
+globalThis.__fmOnBranchPrompt = () => new Promise((resolve) => { finish = resolve; });
+if (!dispatch("signal: task-local wake").accepted) throw new Error("branch refused the task-local wake");
+await settle(() => (globalThis.__fmPrompts ?? []).length === 1, "task-local branch prompt");
+// The decision runs after acceptance: change the records it would be read from.
+appendFileSync(`${home}/state/branch-driver.meta`, `pr_head=${headC}\n`);
+appendFileSync(`${home}/state/branch-driver.status`, "paused [wait=job] [at=2]: changed until 2031-01-01T00:00Z\n");
+const session = globalThis.__fmSessions[globalThis.__fmSessions.length - 1];
+const report = session.options.customTools.find((tool) => tool.name === "fm_branch_report");
+const named = await report.execute("named", { task: "branch-driver", verdict: "routine", summary: "worker healthy" }, undefined, undefined, {});
+if (named.isError) throw new Error(`the wake's own task was refused: ${JSON.stringify(named)}`);
+finish();
+await settle(() => !existsSync(`${home}/state/.branch-eligible-rows`), "task-local grant release");
+const rows = readFileSync(`${home}/state/branch-outcomes.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+const row = rows[rows.length - 1];
+if (row.pr_head_sha !== headA || row.wait_expiry_epoch !== 1893456000 || row.active_pid_set_hash !== null) {
+  throw new Error(`the row did not keep the evidence frozen at acceptance: ${JSON.stringify(row)}`);
+}
+if (JSON.stringify(globalThis.__fmPrompts ?? []).includes("pr_head_sha")) throw new Error("the evidence reached the branch prompt");
+process.exit(0);
+EOF
+  status=$?
+  out=$(cat "$TMP_ROOT/node-output")
+  expect_code 0 "$status" "the outcome must record decision-time evidence: $out"
+  pass "Pi branch: the outcome row keeps the evidence frozen when the wake was accepted"
+}
+
 # The non-heartbeat half of the same recheck: a check-kind row that arrives
 # after a signal/stale offer is accepted must stay main-owned WITHOUT bouncing
 # the branch's own eligible row back to main
@@ -6452,6 +6498,7 @@ test_away_claimed_heartbeat_on_a_task_wake_lifts_task_scoping
 test_away_tail_names_the_standing_dispatch_only_under_the_opt_in_flag
 test_branch_predrain_recheck_keeps_a_heartbeat_a_co_present_check_arrives_under
 test_branch_report_refuses_a_task_the_wake_did_not_name
+test_branch_outcome_records_the_evidence_frozen_at_wake_acceptance
 test_branch_predrain_recheck_excludes_new_main_owned_row_without_deferring_eligible_work
 test_branch_predrain_needs_decision_keeps_routine_row_branch_eligible
 test_settled_branch_prompt_releases_unacknowledged_grant
