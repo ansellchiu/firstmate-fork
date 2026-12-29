@@ -1,0 +1,31 @@
+# claude: 2.1.358 (Claude Code)
+# wake: append a declared paused wait to demo.status
+paused [wait=job] [at=1798574219]: waiting on CI until 2030-01-01T00:00Z
+~/.no-mistakes/evidence/01MB1MRVCPT43AS1FJ0G233NXF/live-host-real-engine.sh: line 49: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.TZPmOT/fm/state/branch-outcomes.jsonl: No such file or directory
+# mutated pr_head to cccccccccccccccccccccccccccccccccccccccc after acceptance, before the engine reported (outcomes so far: 0)
+--- host turn record (.supervision-host-turn) at acceptance
+turn=host-85171-1798574217.1
+rows=1 2
+tasks=demo
+unscoped=0
+wake=signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.TZPmOT/fm/state/demo.status
+posture=away
+predecision=demo {"active_pid_set_hash":null,"pr_head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","wait_expiry_epoch":1893456000}
+--- host log
+1798574218	start	gen=host-85171-1798574217	primary=claude
+1798574247	handled	turn=host-85171-1798574217.1	posture=away	rc=0	reports=1	error=0 cost=0.110832 conversation_cost=0.110832 input=14 cache_read=115799 cache_write=20601 output=1682 turns=7	signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.TZPmOT/fm/state/demo.status
+--- host.rc (empty = main never woken): 
+--- outcome store
+{"seq":1,"epoch":1798574242,"task":"demo","wake":"signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.TZPmOT/fm/state/demo.status","verdict":"captain","summary":"The demo worker says it is paused waiting on CI until 2030-01-01, but I could not confirm that: its local copy reads as gone, its screen showed nothing, and no PR link is on record. I took no action and merged and dispatched nothing; please check on this task when you return.","silent":false,"statusEndpoint":73,"statusIdent":"strong:16777233:458029520:1798574219.260712810","active_pid_set_hash":null,"pr_head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","wait_expiry_epoch":1893456000}
+--- outcome store list (reader validates mixed rows)
+{"seq":1,"task":"demo","verdict":"captain","summary":"The demo worker says it is paused waiting on CI until 2030-01-01, but I could not confirm that: its local copy reads as gone, its screen showed nothing, and no PR link is on record. I took no action and merged and dispatched nothing; please check on this task when you return.","active_pid_set_hash":null,"pr_head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","wait_expiry_epoch":1893456000}
+list rc=0
+--- live snapshot now (append-time state)
+{"active_pid_set_hash":null,"pr_head_sha":"cccccccccccccccccccccccccccccccccccccccc","wait_expiry_epoch":1893456000}
+RESULT: PASS row carries decision-time evidence (pr_head A, wait 2030-01-01) not append-time head C
+--- engine transcript: first user message mentions evidence fields? 0
+--- engine's report command(s):
+fm-branch-report.sh command.\n\nPOSTURE: AWAY. The away-posture record state/.afk-contract exists, so the captain is not present and MAIN is parked: you take every row, including check rows and decision rows, and no outcome reaches the captain until the return brief. The record below is the captain's away words, verbatim, and the whole mandate: act on them by your own judgment where this event is the moment they name, only through the guarded scripts under MAIN's standing authority - never more - which enforce it: bin/fm-pr-merge.sh merges any pull request that is green at its live head, synchronously, and refuses a red one or --allow-red; bin/fm-spawn.sh dispatches queued work (already queued, or filed by you from the words) within the spend cap; bin/fm-send.sh --resolve-key answers a decision the words pre-answer, or one the ask-user-authority policy in your prompt lets firstmate decide; bin/fm-merge-local.sh still refuses you. Never by analogy, and hold on doubt: a sentence you cannot act on with confidence is reported with verdict captain, naming it, and left for the return. Credential entry, legal or financial acceptance, an attended prompt, any discard the captain did not name, and any destructive, irreversible, or security-sensitive action are refused for every actor in every posture, whatever the words say. Log every action taken under the words in its outcome summary, opening with \
+fm-branch-report.sh command.\n\nPOSTURE: AWAY. The away-posture record state/.afk-contract exists, so the captain is not present and MAIN is parked: you take every row, including check rows and decision rows, and no outcome reaches the captain until the return brief. The record below is the captain's away words, verbatim, and the whole mandate: act on them by your own judgment where this event is the moment they name, only through the guarded scripts under MAIN's standing authority - never more - which enforce it: bin/fm-pr-merge.sh merges any pull request that is green at its live head, synchronously, and refuses a red one or --allow-red; bin/fm-spawn.sh dispatches queued work (already queued, or filed by you from the words) within the spend cap; bin/fm-send.sh --resolve-key answers a decision the words pre-answer, or one the ask-user-authority policy in your prompt lets firstmate decide; bin/fm-merge-local.sh still refuses you. Never by analogy, and hold on doubt: a sentence you cannot act on with confidence is reported with verdict captain, naming it, and left for the return. Credential entry, legal or financial acceptance, an attended prompt, any discard the captain did not name, and any destructive, irreversible, or security-sensitive action are refused for every actor in every posture, whatever the words say. Log every action taken under the words in its outcome summary, opening with \
+fm-branch-report.sh` command), with the task id, the verdict, and a one-or-two-sentence summary; set silent true only for a routine no-change outcome as defined under \
+exit=0

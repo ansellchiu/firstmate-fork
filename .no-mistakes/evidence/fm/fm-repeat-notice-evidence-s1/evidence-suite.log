@@ -1,0 +1,10 @@
+1..6
+ok - evidence: snapshot reads only recorded values and nulls everything unverifiable
+ok - evidence: no process scan; the pid-set hash stays null without a recorded owner
+ok - evidence: legacy rows still read and new rows carry explicit nulls
+ok - evidence: a malformed snapshot is dropped and the outcome still lands
+warning: the pre-decision snapshot was not a valid evidence object and was dropped
+ok - evidence: report stores the frozen snapshot and tolerates a missing or bad one
+ok - evidence: a failed capture keeps explicit nulls for every claimed task
+FM_TEST_COMPLETE
+exit=0

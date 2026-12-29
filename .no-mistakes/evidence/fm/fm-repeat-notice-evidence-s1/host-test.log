@@ -1,0 +1,4 @@
+1..1
+ok - host: the outcome row keeps the evidence frozen at wake acceptance, not append-time state
+FM_TEST_COMPLETE
+exit=0
