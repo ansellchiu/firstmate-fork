@@ -59,7 +59,7 @@ collect() {
     fm_pr_head_valid "$head" || head=''
   fi
   if [ -f "$status" ] && [ -r "$status" ] && [ ! -L "$status" ]; then
-    line=$(tail -n 1 "$status" 2>/dev/null || true)
+    line=$(last_status_line "$status" 2>/dev/null || true)
     if [ -n "$line" ]; then
       expiry=$(status_paused_until "$line" 2>/dev/null || true)
       case "$expiry" in ''|*[!0-9]*) expiry='' ;; esac

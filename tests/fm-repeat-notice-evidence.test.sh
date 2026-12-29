@@ -39,6 +39,12 @@ test_snapshot_reads_only_local_recorded_values() {
   printf '%s' "$out" | jq -e --arg h "$HEAD_A" '.pr_head_sha == $h and .wait_expiry_epoch == 1893456000 and .active_pid_set_hash == null' >/dev/null \
     || fail "snapshot values were wrong: $out"
 
+  # Trailing blank lines and continuation prose do not hide the latest event.
+  printf 'paused [wait=job] [at=1]: waiting until 2030-01-01T00:00Z\n\ncontinuation prose\n\n' > "$home/state/t1.status"
+  out=$(snapshot "$home" t1) || fail "snapshot exited nonzero for a trailing prose status"
+  printf '%s' "$out" | jq -e --arg h "$HEAD_A" '.pr_head_sha == $h and .wait_expiry_epoch == 1893456000 and .active_pid_set_hash == null' >/dev/null \
+    || fail "trailing blank/prose hid the declared wait: $out"
+
   # Unverifiable inputs become explicit nulls, never guesses.
   printf 'kind=ship\npr_head=not-a-sha\n' > "$home/state/t1.meta"
   printf 'working [at=1]: no wait here, until 2030-01-01T00:00Z\n' > "$home/state/t1.status"
