@@ -704,6 +704,31 @@ test_away_turn_without_a_report_hands_the_wake_to_main() {
   pass "host: an engine turn that records no outcome hands its durable wake to main"
 }
 
+test_outcome_records_the_evidence_frozen_when_the_wake_was_accepted() {
+  local home head_a head_c row
+  home=$(make_home evidence-frozen attended)
+  head_a=$(printf 'a%.0s' $(seq 40))
+  head_c=$(printf 'c%.0s' $(seq 40))
+  printf 'project=demo\nwindow=fm-demo\nkind=ship\npr_head=%s\n' "$head_a" > "$home/state/demo.meta"
+  printf 'mutate\n' > "$home/stub-mode"
+  start_host "$home"
+  wait_until 150 watcher_live "$home" || fail "predecision: the host never started a watcher cycle"
+  append_status "$home" 'step one'
+  wait_until 250 handled_at_least "$home" 1 \
+    || fail "predecision: the wake was not handled on the engine: $(cat "$home/host.out"; cat "$home/state/.supervision-host.log")"
+  row=$(tail -n 1 "$home/state/branch-outcomes.jsonl")
+  # The engine rewrote the PR head and the wait AFTER the host accepted the
+  # wake; the row must still describe decision time.
+  printf '%s' "$row" | jq -e --arg a "$head_a" '.pr_head_sha == $a and .wait_expiry_epoch == null and (.active_pid_set_hash == null)' >/dev/null \
+    || fail "predecision: the row did not keep the decision-time evidence: $row"
+  grep -q "pr_head=$head_c" "$home/state/demo.meta" || fail "predecision: the fixture never mutated the metadata"
+  # Wake content and visibility are unchanged: the engine's wake carries no evidence.
+  assert_no_re 'predecision=|active_pid_set_hash|pr_head_sha|wait_expiry_epoch' "$home/engine-call.1" "the evidence must never reach the branch's wake"
+  assert_no_re 'predecision=|active_pid_set_hash' "$home/engine-drain.1" "the evidence must never reach the drained wake"
+  stop_home_processes "$home"
+  pass "host: the outcome row keeps the evidence frozen at wake acceptance, not append-time state"
+}
+
 test_return_during_an_engine_turn_hands_its_outcomes_to_main() {
   local home
   home=$(make_home away-return away)
@@ -937,6 +962,7 @@ fm_test_run \
   test_attended_wake_with_an_unreadable_mirror_reaches_main \
   test_away_wake_is_handled_on_the_engine_and_never_reaches_main \
   test_away_turn_without_a_report_hands_the_wake_to_main \
+  test_outcome_records_the_evidence_frozen_when_the_wake_was_accepted \
   test_return_during_an_engine_turn_hands_its_outcomes_to_main \
   test_silent_outcomes_are_not_relayed_when_the_captain_returns \
   test_large_turn_relays_an_early_visible_outcome \

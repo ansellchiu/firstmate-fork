@@ -1065,6 +1065,28 @@ health_record() {  # <engine-error 0|1> <reports>
   health_save
 }
 
+# record_predecision_evidence: print one "predecision=<task> <json>" line per
+# claimed task (at most 8, and at most about 2 seconds for the whole wake), each the single-line object that
+# bin/fm-repeat-notice-evidence.sh prints; a task whose snapshot is missing,
+# malformed, or over budget gets the all-null object, and a task past the cap
+# gets no line. bin/fm-repeat-notice-evidence.sh owns the fields.
+record_predecision_evidence() {  # <space-separated tasks>
+  local t snap n=0 deadline=$((SECONDS + 2))
+  local nulls='{"active_pid_set_hash":null,"pr_head_sha":null,"wait_expiry_epoch":null}'
+  for t in $1; do
+    n=$((n + 1))
+    [ "$n" -le 8 ] || break
+    snap=''
+    if [ "$SECONDS" -lt "$deadline" ]; then
+      snap=$(fm_run_timed 1 "$SCRIPT_DIR/fm-repeat-notice-evidence.sh" snapshot "$t" 2>/dev/null) || snap=''
+    fi
+    # A claimed task whose capture failed or ran out of budget keeps explicit nulls.
+    case "$snap" in '{"active_pid_set_hash":'*'}') ;; *) snap=$nulls ;; esac
+    case "$snap" in *$'\n'*) snap=$nulls ;; esac
+    printf 'predecision=%s %s\n' "$t" "$snap"
+  done
+}
+
 # Handle one close on the engine, in the posture the record gives when the
 # turn starts (TURN_POSTURE). Returns 0 when the wake is handled (or held
 # nothing the branch may claim), 2 with ATTENDED_WHY set when the turn starts
@@ -1136,6 +1158,10 @@ handle_wake() {  # <reason-lines>
   : > "$RECEIPTS"
   printf 'turn=%s\nrows=%s\ntasks=%s\nunscoped=%s\nwake=%s\nposture=%s\n' \
     "$turn" "$rows" "$tasks" "${unscoped:-0}" "$first" "$TURN_POSTURE" > "$TURN_FILE"
+  # Freeze the repeat-notice evidence for each claimed task now, before the
+  # branch decides anything; bin/fm-branch-report.sh carries it into the
+  # outcome row. Best-effort and bounded: a failure here never affects the turn.
+  record_predecision_evidence "$tasks" >> "$TURN_FILE" 2>/dev/null || true
   readback=
   if [ "$TURN_POSTURE" = away ]; then
     readback=$(mktemp "$STATE/.supervision-host-readback.XXXXXX") || readback=

@@ -149,6 +149,7 @@ const mirrorCursorFile = join(state, ".branch-mirror-cursor");
 const promptScript = join(fmRoot, "bin", "fm-branch-prompt.sh");
 const afkContractScript = join(fmRoot, "bin", "fm-afk-contract.sh");
 const outcomeScript = join(fmRoot, "bin", "fm-branch-outcome.sh");
+const repeatNoticeEvidenceScript = join(fmRoot, "bin", "fm-repeat-notice-evidence.sh");
 const leaseScript = join(fmRoot, "bin", "fm-lease.sh");
 const wakeGrantScript = join(fmRoot, "bin", "fm-wake-grant.sh");
 const loadedMarker = join(state, ".pi-branch-extension-loaded");
@@ -651,6 +652,10 @@ export default function (pi: ExtensionAPI) {
   // never named is never stored or delivered. Null outside a wake prompt and
   // during a heartbeat review, which is not scoped by task.
   let wakeTaskScope: { rows: string[]; tasks: Set<string> } | null = null;
+  // Per-task repeat-notice evidence frozen when the wake was accepted, before
+  // the branch decides (bin/fm-repeat-notice-evidence.sh owns the fields); the
+  // report appends it to the outcome row unchanged. Empty outside a wake prompt.
+  let wakeEvidence = new Map<string, string>();
   let mainStreaming = false;
   let shuttingDown = false;
   // Bumps at every session replacement so a stale chain continuation from the
@@ -1003,6 +1008,39 @@ export default function (pi: ExtensionAPI) {
     return generationOwnsLock(expectedGeneration);
   }
 
+  // Best-effort and bounded: a missing, late, or malformed snapshot becomes the
+  // all-null object, a task past the cap gets no entry, and the wake is handled
+  // exactly as it was without evidence.
+  async function freezeWakeEvidence(tasks: Iterable<string>): Promise<Map<string, string>> {
+    const frozen = new Map<string, string>();
+    const nulls = '{"active_pid_set_hash":null,"pr_head_sha":null,"wait_expiry_epoch":null}';
+    let count = 0;
+    const deadline = Date.now() + 2000;
+    for (const task of tasks) {
+      if (++count > 8) break;
+      // A claimed task whose capture fails or runs out of budget keeps explicit nulls.
+      let line = nulls;
+      if (Date.now() < deadline) {
+        try {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const result = await Promise.race([
+            runCommandAsync("bash", [repeatNoticeEvidenceScript, "snapshot", task], { cwd: fmRoot, env: scriptEnv, maxBuffer: 4096 }),
+            new Promise<null>((resolve) => {
+              timer = setTimeout(() => resolve(null), 1000);
+            }),
+          ]);
+          if (timer) clearTimeout(timer);
+          const out = (result?.stdout ?? "").trim();
+          if (result?.status === 0 && /^\{"active_pid_set_hash":[^\n]*\}$/.test(out)) line = out;
+        } catch {
+          // Evidence is optional; never let it affect wake handling.
+        }
+      }
+      frozen.set(task, line);
+    }
+    return frozen;
+  }
+
   async function runOutcomeScript(args: string[]): Promise<{ ok: boolean; stdout: string; detail: string }> {
     const result = await runCommandAsync("bash", [outcomeScript, ...args], {
       cwd: fmRoot,
@@ -1334,6 +1372,8 @@ export default function (pi: ExtensionAPI) {
         }
         const appendArgs = ["append", "--task", task, "--verdict", verdict, "--summary", summary, "--silent", String(silent)];
         if (wake) appendArgs.push("--wake", wake);
+        const frozenEvidence = wakeEvidence.get(task);
+        if (frozenEvidence) appendArgs.push("--pre-decision", frozenEvidence);
         // Ownership, the durable append, and the delivery it authorizes are
         // ONE unit of the delivery queue: store-before-visible-delivery and
         // this report's place in sequence order are exactly what another
@@ -1651,10 +1691,12 @@ ${context.command}
         // lets this prompt proceed; the guarded scripts revalidate, and the
         // durable queue keeps every row (bin/fm-lease-lib.sh role-partition).
         const postureTail = afk ? await awayPostureTail() : "";
+        wakeEvidence = wakeTaskScope ? await freezeWakeEvidence(wakeTaskScope.tasks) : new Map();
         try {
           await session.prompt(branchWakePrompt(message, "fm_branch_report", postureTail));
         } finally {
           wakeTaskScope = null;
+          wakeEvidence = new Map();
         }
         const providerError = settledPromptProviderError(sessionManager, entryOffset);
         if (providerError) {

@@ -119,6 +119,11 @@ fi
 
 set -- append --task "$TASK" --verdict "$VERDICT" --summary "$SUMMARY" --silent "$SILENT"
 [ -z "$WAKE" ] || set -- "$@" --wake "$WAKE"
+# The repeat-notice evidence the host froze when it accepted this wake, before
+# the branch decided (bin/fm-repeat-notice-evidence.sh); absent means none was
+# frozen for this task, and the outcome is then stored without it.
+PRE_DECISION=$(awk -v task="$TASK" 'index($0, "predecision=" task " ") == 1 { print substr($0, length("predecision=" task " ") + 1); exit }' "$TURN_FILE" 2>/dev/null || true)
+[ -z "$PRE_DECISION" ] || set -- "$@" --pre-decision "$PRE_DECISION"
 if ! SEQ=$("$SCRIPT_DIR/fm-branch-outcome.sh" "$@"); then
   echo "outcome store append failed (nothing recorded)" >&2
   exit 1
