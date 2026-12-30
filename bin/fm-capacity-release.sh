@@ -30,7 +30,8 @@
 #   - the agent reads idle (bin/fm-busy-lib.sh), and the steering inbox holds
 #     no unhandled message.
 # It takes the task's lifecycle lock (the one bin/fm-control.sh holds) and the
-# inbox delivery lock (the one bin/fm-send.sh holds while enqueuing), re-checks
+# inbox delivery lock (the one bin/fm-send.sh holds from its capacity check
+# through delivery on every plane: inbox records, keys, and typed text), re-checks
 # that the status log is unchanged since it was judged, the inbox is still
 # empty, and the agent still idle, and only then writes the release record.
 # Nothing else changes: no agent is stopped, no file in the worktree or task

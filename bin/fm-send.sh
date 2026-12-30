@@ -12,8 +12,9 @@
 # secondmate request delivers only marker and correlation bytes and leaves the
 # parent waiting on a reply to nothing.
 # A local worker whose project place was released (bin/fm-capacity-release.sh)
-# takes it back before anything is sent to it; when its project is full nothing
-# is sent and fm-send exits 75 with the task still released.
+# takes it back before anything is sent to it, under the delivery lock that
+# release needs, on every plane; when its project is full nothing is sent and
+# fm-send exits 75 with the task still released.
 # Special keys instead of text: fm-send.sh <target> --key Enter
 # Key support is backend-specific: tmux/herdr support Escape, Enter, and C-c;
 # Orca supports Enter and C-c only; T3 Code maps Escape and C-c to a native
@@ -912,8 +913,43 @@ fm_send_feed_resolved_holds() { # <answer-text>
 # send implementation. A failed backend send is still surfaced below as a hard
 # error with the attempted resolution attached.
 
+# Keys and typed text reach a local worker's endpoint directly, outside the
+# inbox lock the inbox plane takes. They hold that same delivery lock from the
+# capacity check through delivery instead, because bin/fm-capacity-release.sh
+# releases only under it, so no release can land between the check and the
+# send. Secondmates and remote homes never release a place and skip it.
+FM_SEND_DIRECT_LOCK=
+fm_send_direct_cleanup() {
+  if [ -n "$FM_SEND_DIRECT_LOCK" ]; then
+    fm_lock_release "$FM_SEND_DIRECT_LOCK" || true
+    FM_SEND_DIRECT_LOCK=
+  fi
+  [ -z "${LEASE_GUARD_TASK:-}" ] || fm_lease_guard_release
+}
+fm_send_hold_direct_delivery() { # <meta-file>
+  local meta=$1 id lock rc=0
+  [ -n "$meta" ] || return 0
+  [ -z "$(fm_meta_get "$meta" remote_host)" ] || return 0
+  [ "$(fm_meta_get "$meta" kind)" != secondmate ] || return 0
+  id=$(fm_send_id_from_meta "$meta")
+  lock=$(fm_task_inbox_delivery_lock_path "$STATE" "$id")
+  if ! fm_task_inbox_lock_acquire "$lock"; then
+    echo "error: nothing was sent to $id: its delivery lock could not be acquired" >&2
+    return 1
+  fi
+  FM_SEND_DIRECT_LOCK=$lock
+  trap 'fm_send_direct_cleanup' EXIT
+  fm_send_reacquire_capacity "$meta" || rc=$?
+  [ "$rc" -eq 0 ] || fm_send_direct_cleanup
+  return "$rc"
+}
+
 FM_SEND_REACQUIRE_RC=0
-fm_send_reacquire_capacity "$TARGET_META" || FM_SEND_REACQUIRE_RC=$?
+if [ "${1:-}" = "--key" ]; then
+  fm_send_hold_direct_delivery "$TARGET_META" || FM_SEND_REACQUIRE_RC=$?
+else
+  fm_send_reacquire_capacity "$TARGET_META" || FM_SEND_REACQUIRE_RC=$?
+fi
 [ "$FM_SEND_REACQUIRE_RC" -eq 0 ] || exit "$FM_SEND_REACQUIRE_RC"
 
 if [ "${1:-}" = "--key" ]; then
@@ -1045,6 +1081,14 @@ else
       \$*) [ "$TARGET_HARNESS" = codex ] || INBOX_PLANE=1 ;;
       *) INBOX_PLANE=1 ;;
       esac
+    fi
+  fi
+  if [ "$INBOX_PLANE" = 0 ]; then
+    FM_SEND_REACQUIRE_RC=0
+    fm_send_hold_direct_delivery "$TARGET_META" || FM_SEND_REACQUIRE_RC=$?
+    if [ "$FM_SEND_REACQUIRE_RC" -ne 0 ]; then
+      fm_send_known_undelivered_cleanup || true
+      exit "$FM_SEND_REACQUIRE_RC"
     fi
   fi
   if [ "$INBOX_PLANE" = 1 ] && [ "$TARGET_BACKEND" = remote ]; then

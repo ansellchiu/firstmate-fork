@@ -284,6 +284,56 @@ test_steering_a_released_worker_reacquires_its_place_first() {
   pass "a steer takes a released worker's place back first, and defers without delivering while the project is full"
 }
 
+# Keys and typed text reach the endpoint directly, so they take the place back
+# under the delivery lock too: on a full project no key is sent, and while any
+# send holds that lock a release cannot land.
+test_direct_sends_reacquire_under_the_delivery_lock() {
+  local case_dir out rc=0 before holder
+  case_dir=$(make_case direct new-a)
+  declare_capacity "$case_dir" "project 1"
+  write_worker "$case_dir" decision "$DECISION_LINE" "$DECISION_CREW"
+  out=$(run_release "$case_dir" release decision) || rc=$?
+  expect_code 0 "$rc" "a worker stopped on a decision was not released: $out"
+  rc=0
+  out=$(run_spawn "$case_dir" new-a) || rc=$?
+  expect_code 0 "$rc" "the released place did not admit a worker: $out"
+  before=$(wc -l < "$case_dir/calls.log")
+  rc=0
+  out=$(FM_ROOT_OVERRIDE='' FM_HOME="$case_dir/home" FM_STATE_OVERRIDE='' FM_CONFIG_OVERRIDE='' \
+    TMUX="fake,1,0" FM_FAKE_CALL_LOG="$case_dir/calls.log" PATH="$case_dir/fakebin:$PATH" \
+    "$SEND" decision --key Enter 2>&1) || rc=$?
+  expect_code "$DEFER_EXIT" "$rc" "a key to a released worker on a full project was sent: $out"
+  assert_not_contains "$(tail -n +"$((before + 1))" "$case_dir/calls.log")" "send-keys" \
+    "a deferred key reached the endpoint"
+  assert_present "$case_dir/home/state/decision.capacity-release" "a deferred key dropped the release"
+  assert_absent "$case_dir/home/state/.decision.inbox-delivery.lock" "a deferred key left its delivery lock held"
+
+  rm -f "$case_dir/home/state/new-a.meta"
+  rc=0
+  out=$(FM_ROOT_OVERRIDE='' FM_HOME="$case_dir/home" FM_STATE_OVERRIDE='' FM_CONFIG_OVERRIDE='' \
+    TMUX="fake,1,0" FM_FAKE_CALL_LOG="$case_dir/calls.log" PATH="$case_dir/fakebin:$PATH" \
+    "$SEND" decision --key Enter 2>&1) || rc=$?
+  expect_code 0 "$rc" "a key with a free place was not sent: $out"
+  assert_contains "$(tail -n +"$((before + 1))" "$case_dir/calls.log")" "send-keys" \
+    "the admitted key never reached the endpoint"
+  assert_absent "$case_dir/home/state/decision.capacity-release" "the key did not take the place back"
+  assert_absent "$case_dir/home/state/.decision.inbox-delivery.lock" "a sent key left its delivery lock held"
+
+  # A send in flight holds the delivery lock; a release waits it out and refuses.
+  sleep 30 &
+  holder=$!
+  mkdir "$case_dir/home/state/.decision.inbox-delivery.lock"
+  printf '%s\n' "$holder" > "$case_dir/home/state/.decision.inbox-delivery.lock/pid"
+  rc=0
+  out=$(FM_TASK_INBOX_LOCK_WAIT_SECS=1 run_release "$case_dir" release decision) || rc=$?
+  kill "$holder" 2>/dev/null || true
+  wait "$holder" 2>/dev/null || true
+  expect_code 3 "$rc" "a release landed while a send held the delivery lock: $out"
+  assert_contains "$out" "delivery lock" "the refusal did not name the in-flight delivery"
+  assert_absent "$case_dir/home/state/decision.capacity-release" "a refused release left a record"
+  pass "keys take the place back under the delivery lock, and no release lands while a send holds it"
+}
+
 # A resume and a fresh spawn racing for the last place: whichever holds the
 # shared project lock first wins, and the other never executes past capacity.
 test_concurrent_resume_and_start_cannot_both_take_the_last_place() {
@@ -511,6 +561,7 @@ test_only_pre_handoff_local_workers_release() {
 
 test_four_waits_release_only_the_provably_inactive_one
 test_steering_a_released_worker_reacquires_its_place_first
+test_direct_sends_reacquire_under_the_delivery_lock
 test_concurrent_resume_and_start_cannot_both_take_the_last_place
 test_release_survives_restart
 test_active_or_held_validation_keeps_its_place
