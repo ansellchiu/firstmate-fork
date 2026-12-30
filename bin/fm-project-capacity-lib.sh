@@ -46,9 +46,10 @@
 #     worker's PR is ready, after which the worker waits on review or merge and
 #     no longer uses local resources, and
 #   - has no capacity release that still holds (Released assignments below).
-# A place therefore frees when a PR-based ship records its ready PR, or when any
-# task is cleaned up and its record removed. A local-only ship and a scout have
-# no recorded handoff and hold their place until cleanup. A worker that is
+# A place therefore frees when a PR-based ship records its ready PR, when its
+# release holds, or when any task is cleaned up and its record removed. A
+# local-only ship and a scout have no recorded handoff and hold their place
+# until cleanup unless released. A worker that is
 # steered back into work after its PR handoff is not counted again.
 # The declaration is matched by the spawning clone's directory name, so clones
 # of one origin share the cap only when they use that same directory name. A
