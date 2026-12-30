@@ -11,6 +11,9 @@
 # before anything is marked, recorded, or submitted, because an empty marked
 # secondmate request delivers only marker and correlation bytes and leaves the
 # parent waiting on a reply to nothing.
+# A local worker whose project place was released (bin/fm-capacity-release.sh)
+# takes it back before anything is sent to it; when its project is full nothing
+# is sent and fm-send exits 75 with the task still released.
 # Special keys instead of text: fm-send.sh <target> --key Enter
 # Key support is backend-specific: tmux/herdr support Escape, Enter, and C-c;
 # Orca supports Enter and C-c only; T3 Code maps Escape and C-c to a native
@@ -286,6 +289,24 @@ fm_send_id_from_meta() { # <meta-file>
   local base
   base=${1##*/}
   printf '%s' "${base%.meta}"
+}
+
+# A worker whose project place was released (bin/fm-capacity-release.sh) takes
+# it back before anything is delivered to it, because a delivered steer, key,
+# or answer resumes it. Returns 0 when nothing is released or the place was
+# taken back; otherwise prints why nothing was sent and returns the reacquire
+# exit status (75 when the project is full, leaving the task released).
+fm_send_reacquire_capacity() { # <meta-file>
+  local meta=$1 id rc=0
+  [ -n "$meta" ] || return 0
+  id=$(fm_send_id_from_meta "$meta")
+  [ -e "$STATE/$id.capacity-release" ] || [ -L "$STATE/$id.capacity-release" ] || return 0
+  [ -z "$(fm_meta_get "$meta" remote_host)" ] || return 0
+  [ "$(fm_meta_get "$meta" kind)" != secondmate ] || return 0
+  FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE "$SCRIPT_DIR/fm-capacity-release.sh" reacquire "$id" || rc=$?
+  [ "$rc" -ne 0 ] || return 0
+  echo "error: nothing was sent to $id: its released project place could not be taken back, and delivering would resume it without one" >&2
+  return "$rc"
 }
 
 # fm_send_clear_after_interrupt: muse RESTORES the interrupted prompt back into
@@ -891,6 +912,10 @@ fm_send_feed_resolved_holds() { # <answer-text>
 # send implementation. A failed backend send is still surfaced below as a hard
 # error with the attempted resolution attached.
 
+FM_SEND_REACQUIRE_RC=0
+fm_send_reacquire_capacity "$TARGET_META" || FM_SEND_REACQUIRE_RC=$?
+[ "$FM_SEND_REACQUIRE_RC" -eq 0 ] || exit "$FM_SEND_REACQUIRE_RC"
+
 if [ "${1:-}" = "--key" ]; then
   [ -z "$FIRE_AND_FORGET_ID" ] ||
     {
@@ -1176,6 +1201,18 @@ else
       fi
       echo "error: steer not sent to $INBOX_TASK_ID: the task retired or changed endpoint during target resolution" >&2
       exit 1
+    fi
+    # A release that landed after the check above, before this lock, is taken
+    # back here, where bin/fm-capacity-release.sh cannot release it again.
+    FM_SEND_REACQUIRE_RC=0
+    fm_send_reacquire_capacity "$TARGET_META" || FM_SEND_REACQUIRE_RC=$?
+    if [ "$FM_SEND_REACQUIRE_RC" -ne 0 ]; then
+      fm_lock_release "$INBOX_META_LOCK"
+      fm_lock_release "$INBOX_DELIVERY_LOCK"
+      if [ "$PENDING_REPLY_CREATED" = 1 ] && [ -n "$PENDING_REPLY_CORR" ]; then
+        fm_pending_reply_discard_undelivered "$STATE" "$PENDING_REPLY_CORR" || true
+      fi
+      exit "$FM_SEND_REACQUIRE_RC"
     fi
     if [ "${FM_SEND_IDEMPOTENT:-0}" = 1 ]; then
       INBOX_RECORD=$(fm_task_inbox_write_idempotent "$STATE" "$INBOX_TASK_ID" "$MESSAGE" \

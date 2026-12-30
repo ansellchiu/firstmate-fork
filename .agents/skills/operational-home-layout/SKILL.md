@@ -141,6 +141,7 @@ state/               runtime records and signals; gitignored
   <id>.herdr-presentation  quarantinable attempt and restart-binding journal for Herdr's optional visual projection; never task or endpoint authority; see docs/herdr-backend.md "Presentation spaces"
   <id>.check.sh      authenticated slow poll; the watcher dispatches validated PR data and the byte-identified Relay shim through trusted repository scripts, runs registered custom checks from hash-validated private snapshots, and rejects every other state check without execution
   <id>.check-trust   private content binding created by fm-check-register.sh for an intentional custom check
+  <id>.capacity-release  proof that frees a verified-inactive worker's project-capacity place while the task keeps everything it owns; written by bin/fm-capacity-release.sh, re-proved at every count and removed on reacquire or teardown (bin/fm-project-capacity-lib.sh owns the format)
   Review-park records (`<id>.review-park` and `<id>.review-park-land`), locks, reports, and tick handoff files are owned by `bin/fm-park.sh`; see [Park on review](../../../docs/configuration.md#park-on-review) for the behavior contract.
   <id>.pr-poll       private validated data sidecar for the byte-static PR merge poll
   <id>.pr-poll-registration  private transactional provenance record binding the task, canonical metadata identity, sidecar, and static poll publication
