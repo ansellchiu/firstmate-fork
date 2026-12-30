@@ -129,7 +129,7 @@ write_worker() {  # <case-dir> <id> <status-line> <crew-line>
   git -C "$case_dir/project" worktree add --quiet -b "fm/$id" "$wt"
   printf 'work for %s\n' "$id" > "$wt/work.txt"
   git -C "$wt" add work.txt
-  git -C "$wt" commit --quiet -m "work for $id"
+  git -C "$wt" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' commit --quiet -m "work for $id"
   fm_write_meta "$home/state/$id.meta" \
     "window=firstmate:fm-$id" "endpoint_task_id=$id" "worktree=$wt" \
     "project=$case_dir/project" "harness=claude" "kind=ship" "mode=no-mistakes" \
@@ -474,7 +474,7 @@ test_uncertain_state_stays_counted() {
   assert_counted_after "$case_dir" "worktree changed" "printf 'edit\n' > '$case_dir/wt-w/scratch.txt'"
   assert_counted_after "$case_dir" "worktree changed" "printf 'edit\n' >> '$case_dir/wt-w/work.txt'"
   assert_counted_after "$case_dir" "worktree changed" \
-    "git -C '$case_dir/wt-w' commit -q --allow-empty -m more"
+    "git -C '$case_dir/wt-w' -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m more"
   assert_counted_after "$case_dir" "steering inbox" \
     "mkdir -p '$case_dir/home/state/w.inbox' && printf 'x\n' > '$case_dir/home/state/w.inbox/002.msg'"
   assert_counted_after "$case_dir" "agent or worktree was replaced" \
