@@ -261,7 +261,9 @@
 #   and an unreadable declaration refuses with exit 1.
 #   A batch reports such a pair as `batch: DEFERRED` and exits 75 when nothing
 #   else failed. A relaunch and a --secondmate spawn are never counted against
-#   either capacity.
+#   either capacity, except that a relaunch of a worker whose project place was
+#   released (bin/fm-capacity-release.sh) takes that place back first and
+#   defers with exit 75 when the project is full.
 #   With no harness arg, a crewmate/scout spawn resolves the CREW harness only when
 #   config/crew-dispatch.json is absent. When that file exists, crewmate/scout
 #   spawns require an explicit harness so firstmate cannot silently skip dispatch
@@ -4601,6 +4603,21 @@ fi
 # any brief render, endpoint, worktree, record, or backlog move exists, so the
 # deferral leaves the task exactly as queued as it was. A relaunch replaces a
 # worker that already holds a place, and a secondmate is not a worker.
+# A relaunch normally replaces a worker that already holds its place, but one
+# whose place was released (bin/fm-capacity-release.sh) must take it back under
+# the same admission before anything is launched; a full project defers it.
+if [ "$RELAUNCH" -eq 1 ] && [ "$KIND" != secondmate ] &&
+  { [ -e "$(fm_project_capacity_release_path "$STATE" "$ID")" ] || [ -L "$(fm_project_capacity_release_path "$STATE" "$ID")" ]; }; then
+  SPAWN_REACQUIRE_RC=0
+  fm_project_capacity_reacquire "$FM_HOME" "$CONFIG" "$STATE" "$ID" 60 || SPAWN_REACQUIRE_RC=$?
+  if [ "$SPAWN_REACQUIRE_RC" -eq "$FM_PROJECT_CAPACITY_DEFER_EXIT" ]; then
+    echo "deferred: task $ID stays released and was not relaunched: $FM_PROJECT_CAPACITY_ERROR; relaunch it once a place frees" >&2
+    exit "$FM_PROJECT_CAPACITY_DEFER_EXIT"
+  elif [ "$SPAWN_REACQUIRE_RC" -ne 0 ]; then
+    echo "error: relaunch refused: task $ID's released project place could not be taken back ($FM_PROJECT_CAPACITY_ERROR)" >&2
+    exit 1
+  fi
+fi
 SPAWN_PROJECT_CAPACITY=
 SPAWN_PROJECT_CAPACITY_ANY=
 if [ "$RELAUNCH" -eq 0 ] && [ "$KIND" != secondmate ]; then

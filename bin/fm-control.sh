@@ -111,6 +111,9 @@
 #              inherits the local copy but none of the conversation; a
 #              secondmate reconciles its own home's records at startup, so its
 #              standing charter is never rewritten.
+#              A worker whose project place was released
+#              (bin/fm-capacity-release.sh) takes it back first, and a full
+#              project refuses with exit 75 before anything is stopped.
 #              Records a durable checkpoint and that note, exits the old agent,
 #              then delegates the launch to its single owner,
 #              bin/fm-spawn.sh --relaunch. A failure before publication keeps
@@ -1401,6 +1404,19 @@ do_relaunch() {
       die "task $ID records kind '$KIND', which has no defined relaunch shape"
       ;;
   esac
+
+  # A worker whose project place was released takes it back before its agent
+  # is replaced; a full project refuses here, before anything is stopped
+  # (bin/fm-capacity-release.sh reacquire owns the admission and exits 75).
+  if [ "$KIND" != secondmate ] && { [ -e "$STATE/$ID.capacity-release" ] || [ -L "$STATE/$ID.capacity-release" ]; }; then
+    local reacquire_rc=0
+    FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE "$SCRIPT_DIR/fm-capacity-release.sh" reacquire "$ID" \
+      || reacquire_rc=$?
+    if [ "$reacquire_rc" -ne 0 ]; then
+      echo "fm-control: refusing to relaunch $ID: its project place could not be taken back; nothing was stopped" >&2
+      exit "$reacquire_rc"
+    fi
+  fi
 
   if [ -n "$NOTE" ]; then
     note_line="note_file=$NOTE_FILE"
