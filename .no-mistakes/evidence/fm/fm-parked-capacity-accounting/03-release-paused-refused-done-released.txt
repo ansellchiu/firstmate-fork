@@ -1,0 +1,24 @@
+### S2: a paused (attended wait) worker is refused release and keeps its place
+$ bin/fm-capacity-release.sh release lab913355ca2f2b-worker
+refused: lab913355ca2f2b-worker keeps its place: a paused worker resumes by itself when its wait clears, so no gate stands before it executes again
+exit=3
+$ ls state/lab913355ca2f2b-worker.capacity-release
+ls: /private/tmp/fmlab.6yVp2H/home/state/lab913355ca2f2b-worker.capacity-release: No such file or directory
+
+### S3: the finished local branch (done:) is released; task keeps record, worktree, branch, status
+before: status=3458481488 64 HEAD=1117550 branch=fm/crA
+$ bin/fm-capacity-release.sh release crA
+released crA: its place on notes is free while it waits; its record, worktree, branch, and open decisions are unchanged, and any resume takes the place back first
+exit=0
+after:  status=3458481488 64 HEAD=1117550 branch=fm/crA meta=/private/tmp/fmlab.6yVp2H/home/state/crA.meta brief=/private/tmp/fmlab.6yVp2H/home/data/crA/brief.md
+$ cat state/crA.capacity-release
+released_at=1798656393
+spawn_gen=s1798656323.52272.8179
+worktree=/private/tmp/fmlab.6yVp2H/treehouse/.treehouse/notes-c1186c/2/notes
+status=3458481488 64
+tree=8f6c6743dc14f463e1ae6e53b677dddf24af055f
+evidence=state: done · source: status-log · ready in branch fm/crA, nothing to change
+-rw-------@ 1 achiu  wheel  288 Dec 31 02:46 /private/tmp/fmlab.6yVp2H/home/state/crA.capacity-release
+$ bin/fm-capacity-release.sh list
+crA released 1798656393
+crA agent window still alive: fm-crA dead=0

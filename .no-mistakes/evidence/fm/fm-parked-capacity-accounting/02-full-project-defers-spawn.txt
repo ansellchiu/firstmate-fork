@@ -1,0 +1,7 @@
+### S1: full project (3 of 3 held by paused, done, needs-decision workers) defers a new approved task
+$ bin/fm-spawn.sh crC projects/notes --mode local-only ...
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+deferred: project notes admits 3 worker(s) at once on this machine (/private/tmp/fmlab.6yVp2H/home/config/project-capacity) and 3 already hold a place (crA, crB, lab913355ca2f2b-worker); task crC was not launched and its backlog item stays queued - dispatch it again once one of them records its ready PR or is cleaned up
+exit=75
+$ ls state/crC.meta
+ls: /private/tmp/fmlab.6yVp2H/home/state/crC.meta: No such file or directory

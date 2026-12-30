@@ -1,0 +1,23 @@
+### S8: a released worker that changes its worktree outside the resume gates is counted again
+$ bin/fm-capacity-release.sh list
+crB released 1798656428
+$ echo draft > <crB worktree>/scratch.txt   # simulates work resumed by typing into its window
+$ bin/fm-capacity-release.sh list
+crB counted 1798656428: its worktree changed after the release, or cannot be read
+$ bin/fm-capacity-release.sh release crB   # re-judging while the change stands
+released crB: its place on notes is free while it waits; its record, worktree, branch, and open decisions are unchanged, and any resume takes the place back first
+exit=0
+$ rm scratch.txt; bin/fm-capacity-release.sh list
+crB counted 1798656485: its worktree changed after the release, or cannot be read
+$ printf 'blocked [at=1]: lab line
+' >> state/crB.status  # worker reports again
+$ bin/fm-capacity-release.sh list
+crB counted 1798656485: its status log changed after the release
+(note: the line actually appended was 'working [at=<now>]: lab resumed line'; the echoed label above says blocked by mistake)
+
+### S8b: admission counts the re-activated crB again
+$ bin/fm-spawn.sh crD projects/notes ...
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+deferred: project notes admits 3 worker(s) at once on this machine (/private/tmp/fmlab.6yVp2H/home/config/project-capacity) and 4 already hold a place (crA, crB, crC, lab913355ca2f2b-worker); task crD was not launched and its backlog item stays queued - dispatch it again once one of them records its ready PR or is cleaned up
+exit=75
+ls: /private/tmp/fmlab.6yVp2H/home/state/crD.meta: No such file or directory

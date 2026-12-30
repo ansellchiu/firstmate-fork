@@ -1,0 +1,17 @@
+### S9: tearing down a released task removes its release record with the task
+released crC: its place on notes is free while it waits; its record, worktree, branch, and open decisions are unchanged, and any resume takes the place back first
+exit=0
+$ bin/fm-capacity-release.sh list
+crB counted 1798656485: its status log changed after the release
+crC released 1798656504
+$ bin/fm-teardown.sh crC
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+teardown: reaping leaked worktree process(es) for crC: 8001 95186
+teardown: force-killing leaked worktree process(es) for crC: 95186
+🌳 Worktree returned to pool.
+teardown crC complete (window firstmate:fm-crC, worktree /private/tmp/fmlab.6yVp2H/treehouse/.treehouse/notes-c1186c/4/notes)
+Backlog: crC is closed in /private/tmp/fmlab.6yVp2H/home/data/backlog.md. Run bin/fm-tasks-axi.sh ready for dependency-cleared candidates, check date gates, and dispatch only work whose blockers are gone and date is due.
+exit=
+state/crC.meta: gone; state/crC.capacity-release: gone
+$ bin/fm-capacity-release.sh list
+crB counted 1798656485: its status log changed after the release

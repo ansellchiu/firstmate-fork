@@ -1,0 +1,8 @@
+### S4: after crA's release, the previously deferred approved task crC starts
+$ bin/fm-spawn.sh crC projects/notes --mode local-only ...
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+spawned crC harness=claude kind=ship mode=local-only yolo=on window=firstmate:fm-crC worktree=/private/tmp/fmlab.6yVp2H/treehouse/.treehouse/notes-c1186c/4/notes
+exit=0
+$ ls state/crC.meta
+/private/tmp/fmlab.6yVp2H/home/state/crC.meta
+crA still owns its task: /private/tmp/fmlab.6yVp2H/home/state/crA.meta window=fm-crA

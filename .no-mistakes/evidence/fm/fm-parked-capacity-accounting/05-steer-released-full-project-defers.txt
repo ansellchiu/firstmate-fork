@@ -1,0 +1,16 @@
+### S5: steering released crA while notes is full (paused worker, crB, crC hold 3/3) defers and delivers nothing
+$ bin/fm-send.sh crA 'Please add a CHANGELOG line'
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+deferred: crA stays released and was not resumed: project notes admits 3 worker(s) at once on this machine and 3 already hold a place (crB, crC, lab913355ca2f2b-worker); resume it once a place frees
+error: nothing was sent to crA: its released project place could not be taken back, and delivering would resume it without one
+exit=75
+$ bin/fm-send.sh crA --key Enter
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+deferred: crA stays released and was not resumed: project notes admits 3 worker(s) at once on this machine and 3 already hold a place (crB, crC, lab913355ca2f2b-worker); resume it once a place frees
+error: nothing was sent to crA: its released project place could not be taken back, and delivering would resume it without one
+exit=75
+crA pane unchanged: yes
+crA inbox messages: 0
+marker occurrences in crA pane: 0
+$ bin/fm-capacity-release.sh list
+crA released 1798656393

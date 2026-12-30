@@ -1,0 +1,25 @@
+### S6a: the needs-decision worker crB is released
+released crB: its place on notes is free while it waits; its record, worktree, branch, and open decisions are unchanged, and any resume takes the place back first
+exit=0
+$ bin/fm-capacity-release.sh list
+crA released 1798656393
+crB released 1798656428
+
+### S6b: with a place free, steering crA takes its place back first, then delivers and it resumes
+$ bin/fm-send.sh crA 'Reply with the word CRA-STEER-MARKER ...'
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+exit=0
+crA release record present after send: no
+$ bin/fm-capacity-release.sh list
+crB released 1798656428
+--- crA pane after steer:
+❯ : Firstmate instruction waiting: list "$FM_TASK_INBOX"/*.msg in your 'crA.inbox' steering inbox, read and act on each in numeric order, then mv each into its handled/.
+  Ran 2 shell commands
+⏺ CRA-STEER-MARKER
+✻ Brewed for 4s · done 2:47 AM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Sonnet-5-6:low:thinking  5h: 2%  7d: 7%  ██░░░░░░  (50.5k/1.0M)
+  /private/tmp/fmlab.6yVp2H/treehouse/.treehouse/notes-c1186c/2/notes:fm/crA  ↑50.5k  ↓14
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 2 agents

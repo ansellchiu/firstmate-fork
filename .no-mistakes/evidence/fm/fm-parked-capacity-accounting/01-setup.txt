@@ -1,0 +1,15 @@
+### Lab: /private/tmp/fmlab.6yVp2H (real tmux server, real Claude workers, lab home at commit 058c668b)
+$ cat config/project-capacity
+notes 3
+$ tail -1 state/lab913355ca2f2b-worker.status
+paused [at=1798656272]: waiting for gate file /private/tmp/fmlab.6yVp2H/home/data/lab913355ca2f2b-worker/gate and a resume message
+$ bin/fm-crew-state.sh lab913355ca2f2b-worker
+state: paused · source: status-log · waiting for gate file /private/tmp/fmlab.6yVp2H/home/data/lab913355ca2f2b-worker/gate and a resume message
+$ tail -1 state/crA.status
+done [at=1798656334]: ready in branch fm/crA, nothing to change
+$ bin/fm-crew-state.sh crA
+state: done · source: status-log · ready in branch fm/crA, nothing to change
+$ tail -1 state/crB.status
+needs-decision [at=1798656343] [key=pick-db]: captain, should we use sqlite or postgres?
+$ bin/fm-crew-state.sh crB
+state: parked · source: status-log · captain, should we use sqlite or postgres?

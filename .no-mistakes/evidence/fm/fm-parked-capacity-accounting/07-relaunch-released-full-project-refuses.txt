@@ -1,0 +1,10 @@
+### S7: relaunching released crB while notes is full (paused worker, crC, crA) refuses before anything is stopped
+$ bin/fm-control.sh crB relaunch --note 'lab: decision is sqlite'
+deferred: crB stays released and was not resumed: project notes admits 3 worker(s) at once on this machine and 3 already hold a place (crA, crC, lab913355ca2f2b-worker); resume it once a place frees
+fm-control: refusing to relaunch crB: its project place could not be taken back; nothing was stopped
+exit=75
+crB agent processes before=[78345 ] after=[78345 ]; spawn_gen unchanged: yes
+78345 treehouse
+$ bin/fm-capacity-release.sh list
+crB released 1798656428
+crB open decision still recorded: needs-decision [at=1798656343] [key=pick-db]: captain, should we use sqlite or postgres?

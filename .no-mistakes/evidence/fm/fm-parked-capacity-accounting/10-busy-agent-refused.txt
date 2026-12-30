@@ -1,0 +1,14 @@
+### S10: a worker whose newest line is done: but whose agent is busy is refused release
+crA newest status: done [at=1798656334]: ready in branch fm/crA, nothing to change
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+send exit=0
+busy-state: v1 gen=g1798656323.65826.27552 seq=6 state=busy source=claude-hook event=user-prompt-submit ts=1798656524
+$ bin/fm-capacity-release.sh release crA
+refused: crA keeps its place: an instruction is waiting in its steering inbox
+exit=3
+crA.capacity-release: absent
+inbox pending messages now: 1; busy-state: v1 gen=g1798656323.65826.27552 seq=6 state=busy source=claude-hook event=user-prompt-submit ts=1798656524
+$ bin/fm-capacity-release.sh release crA   # message handled, sleep 45 still running
+refused: crA keeps its place: an instruction is waiting in its steering inbox
+exit=3
+crA.capacity-release: absent
