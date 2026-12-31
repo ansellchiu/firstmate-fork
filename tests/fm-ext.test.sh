@@ -342,7 +342,8 @@ head -c 9000 /dev/zero | tr '\0' 'x' > "$TMP_ROOT/acct/extensions/big/references
 out=$("$EXT" status big --home "$HOME_ACCT")
 big_resident=$(ctx_field "$out" big resident)
 big_worst=$(ctx_field "$out" big worst_case)
-[ "$big_resident" = "$mini_resident" ] || fail "an on-demand body must not change resident cost: $out"
+big_front=$(head -n 4 "$TMP_ROOT/acct/extensions/big/SKILL.md" | wc -c | tr -d '[:space:]')
+[ "$big_resident" = "$(est "$big_front")" ] || fail "resident is exactly the big SKILL.md frontmatter: $out"
 [ "$big_worst" -ge $((mini_worst + 2990)) ] || fail "an on-demand body must appear in worst_case: $out"
 pass "a large on-demand body raises worst case and leaves resident unchanged"
 
@@ -353,3 +354,30 @@ agg_worst=$(ctx_field "$out" aggregate worst_case)
 [ "$agg_resident" = "$((mini_resident + big_resident))" ] || fail "aggregate resident is the sum of resident: $out"
 [ "$agg_worst" = "$((mini_worst + big_worst))" ] || fail "aggregate worst_case is the sum of worst_case, with resident not added: $out"
 pass "the aggregate sums resident and worst case separately without double counting"
+
+# Multibyte frontmatter counts bytes, not characters, under any locale.
+fm_ext_fixture "$TMP_ROOT/acct/extensions/utf8" utf8
+cat > "$TMP_ROOT/acct/extensions/utf8/SKILL.md" <<'MD'
+---
+name: utf8
+description: café — 日本語
+---
+body
+MD
+"$EXT" install "$TMP_ROOT/acct/extensions/utf8" --home "$HOME_ACCT" >/dev/null
+out=$("$EXT" status utf8 --home "$HOME_ACCT")
+utf8_front=$(head -n 4 "$TMP_ROOT/acct/extensions/utf8/SKILL.md" | wc -c | tr -d '[:space:]')
+[ "$(ctx_field "$out" utf8 resident)" = "$(est "$utf8_front")" ] || fail "multibyte frontmatter is measured in bytes: $out"
+pass "multibyte frontmatter is measured in bytes"
+
+# Symlinks are excluded from both measurements, so resident stays a subset of worst_case.
+fm_ext_fixture "$TMP_ROOT/acct/extensions/linked" linked
+mv "$TMP_ROOT/acct/extensions/linked/SKILL.md" "$TMP_ROOT/acct/extensions/linked/examples/skill.md"
+ln -s examples/skill.md "$TMP_ROOT/acct/extensions/linked/SKILL.md"
+"$EXT" install "$TMP_ROOT/acct/extensions/linked" --home "$HOME_ACCT" >/dev/null
+out=$("$EXT" status linked --home "$HOME_ACCT")
+linked_target=$(wc -c < "$TMP_ROOT/acct/extensions/linked/examples/skill.md" | tr -d '[:space:]')
+linked_notes=$(wc -c < "$TMP_ROOT/acct/extensions/linked/examples/notes.md" | tr -d '[:space:]')
+[ "$(ctx_field "$out" linked resident)" = 0 ] || fail "a symlinked SKILL.md is not counted as resident: $out"
+[ "$(ctx_field "$out" linked worst_case)" = "$(est $((linked_target + linked_notes)))" ] || fail "worst_case counts package-owned markdown only: $out"
+pass "a symlinked SKILL.md keeps resident a subset of worst_case"

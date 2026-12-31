@@ -564,17 +564,12 @@ verify_excludes() {
 
 est_tokens() { printf '%s\n' $(( ( ${1:-0} + 2 ) / 3 )); }
 
-file_bytes() {
-  [ -f "$1" ] || { printf '0\n'; return 0; }
-  wc -c < "$1" | tr -d '[:space:]'
-}
-
 # Bytes of the YAML frontmatter block (both fences included) that opens a
 # SKILL.md: the only part of a skill an agent holds resident every turn.
 # 0 when the file has no leading frontmatter.
 frontmatter_bytes() {
-  [ -f "$1" ] || { printf '0\n'; return 0; }
-  awk 'NR==1 { if ($0 != "---") exit; n=length($0)+1; next }
+  { [ -f "$1" ] && [ ! -L "$1" ]; } || { printf '0\n'; return 0; }
+  LC_ALL=C awk 'NR==1 { if ($0 != "---") exit; n=length($0)+1; next }
        { n+=length($0)+1; if ($0 == "---") { print n; done=1; exit } }
        END { if (!done) print 0 }' "$1" | head -n 1
 }
