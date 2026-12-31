@@ -1811,8 +1811,13 @@ Beside that receipt it records `state/ext/<name>/registered-hooks`, one hook kin
 It is LOCAL and gitignored.
 A name listed there without a valid installation makes `bin/fm-ext.sh status` refuse by name rather than let the home run on quietly without the extension.
 
-`bin/fm-ext.sh status` also reports each extension's estimated context cost and their aggregate, using the same `ceil(UTF-8 bytes / 3)` estimate as the startup memory budget above.
-Extension output is not part of that budget's governed surface, so the aggregate is reported rather than enforced.
+`bin/fm-ext.sh status` estimates tokens for each extension using `ceil(UTF-8 bytes / 3)` and sums each field separately across the extensions reported.
+`resident` counts the leading `SKILL.md` frontmatter, including both fences, and is zero for a symlinked skill or one without frontmatter.
+`worst_case` includes that frontmatter and all on-demand content in regular `*.md` files throughout the package, excluding symlinks and `.git` directories.
+Moving content into Markdown references therefore leaves it in `worst_case`. Never add `resident` to that estimate.
+`trigger` estimates the tokens in the load condition printed by `bin/fm-ext.sh triggers`.
+`digest_cap` expresses the session-start hook's output cap in estimated tokens and is zero without that hook.
+Extension output is not part of the startup memory budget's governed surface, so the aggregate is reported rather than enforced.
 
 An installed extension can also wrap the launch of every verified worker this home spawns, except abacusai, whose launch template does not yet carry the wrapper placeholder and so launches unwrapped.
 The `launch-wrap` hook kind composes each contributing wrapper in extension-name order immediately in front of the agent binary, after Firstmate's own environment assignments, and a home with no wrapper or an opted-out one renders launch lines byte-identical to the unwrapped templates.

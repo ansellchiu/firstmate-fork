@@ -42,9 +42,10 @@ assert_absent "$HOME_ONE/.gitignore" "install adds no tracked ignore line for th
 
 out=$("$EXT" status --home "$HOME_ONE")
 assert_contains "$out" 'ok: hello-ext 1.0.0' "status reports a healthy installation"
-assert_contains "$out" 'context: hello-ext skill=' "status reports the extension's estimated context cost"
+assert_contains "$out" 'context: hello-ext resident=' "status reports the extension's resident and worst-case context cost"
+assert_contains "$out" 'worst_case=' "status reports worst-case agent-readable package content"
 assert_contains "$out" 'digest_cap=' "status prices the session-start hook's capped digest contribution"
-assert_contains "$out" 'context: aggregate total=' "status reports the aggregate extension context cost"
+assert_contains "$out" 'context: aggregate resident=' "status reports the aggregate extension context cost"
 assert_contains "$out" 'startup-memory-budget does not govern' \
   "status names the budget that does not cover extension output"
 
@@ -312,3 +313,71 @@ out=$("$EXT" install "$PKG" --home "$HOME_OWN" 2>&1) && fail "install refuses to
 assert_contains "$out" 'already exists without this extension' "the refusal names the unowned target"
 assert_absent "$HOME_OWN/state/ext/hello-ext" "the refused install records nothing"
 pass "install never replaces a path it does not own"
+
+# --- resident metadata is reported apart from worst-case package content ----
+est() { printf '%s\n' $(( ( $1 + 2 ) / 3 )); }
+ctx_field() { # <status-output> <line-prefix> <field>
+  printf '%s\n' "$1" | grep "^context: $2 " | head -n 1 | tr ' ' '\n' | sed -n "s/^$3=//p"
+}
+
+# Minimal manifest: only SKILL.md plus the fixture's one notes file.
+fm_ext_fixture "$TMP_ROOT/acct/extensions/mini" mini
+HOME_ACCT=$(fm_ext_home "$TMP_ROOT/home-acct")
+"$EXT" install "$TMP_ROOT/acct/extensions/mini" --home "$HOME_ACCT" >/dev/null
+front=$(head -n 4 "$TMP_ROOT/acct/extensions/mini/SKILL.md" | wc -c | tr -d '[:space:]')
+skillb=$(wc -c < "$TMP_ROOT/acct/extensions/mini/SKILL.md" | tr -d '[:space:]')
+notesb=$(wc -c < "$TMP_ROOT/acct/extensions/mini/examples/notes.md" | tr -d '[:space:]')
+out=$("$EXT" status mini --home "$HOME_ACCT")
+[ "$(ctx_field "$out" mini resident)" = "$(est "$front")" ] || fail "resident is exactly the SKILL.md frontmatter: $out"
+[ "$(ctx_field "$out" mini worst_case)" = "$(est $((skillb + notesb)))" ] || fail "worst_case counts every markdown file once: $out"
+mini_resident=$(ctx_field "$out" mini resident)
+mini_worst=$(ctx_field "$out" mini worst_case)
+pass "a minimal manifest reports frontmatter as resident and every markdown file as worst case"
+
+# Large on-demand body: worst case grows, resident does not.
+fm_ext_fixture "$TMP_ROOT/acct/extensions/big" big
+mkdir -p "$TMP_ROOT/acct/extensions/big/references"
+head -c 9000 /dev/zero | tr '\0' 'x' > "$TMP_ROOT/acct/extensions/big/references/body.md"
+"$EXT" install "$TMP_ROOT/acct/extensions/big" --home "$HOME_ACCT" >/dev/null
+out=$("$EXT" status big --home "$HOME_ACCT")
+big_resident=$(ctx_field "$out" big resident)
+big_worst=$(ctx_field "$out" big worst_case)
+big_front=$(head -n 4 "$TMP_ROOT/acct/extensions/big/SKILL.md" | wc -c | tr -d '[:space:]')
+[ "$big_resident" = "$(est "$big_front")" ] || fail "resident is exactly the big SKILL.md frontmatter: $out"
+[ "$big_worst" -ge $((mini_worst + 2990)) ] || fail "an on-demand body must appear in worst_case: $out"
+pass "a large on-demand body raises worst case and leaves resident unchanged"
+
+# Multiple extensions: the aggregate sums each bound separately.
+out=$("$EXT" status --home "$HOME_ACCT")
+agg_resident=$(ctx_field "$out" aggregate resident)
+agg_worst=$(ctx_field "$out" aggregate worst_case)
+[ "$agg_resident" = "$((mini_resident + big_resident))" ] || fail "aggregate resident is the sum of resident: $out"
+[ "$agg_worst" = "$((mini_worst + big_worst))" ] || fail "aggregate worst_case is the sum of worst_case, with resident not added: $out"
+pass "the aggregate sums resident and worst case separately without double counting"
+
+# Multibyte frontmatter counts bytes, not characters, under any locale.
+fm_ext_fixture "$TMP_ROOT/acct/extensions/utf8" utf8
+cat > "$TMP_ROOT/acct/extensions/utf8/SKILL.md" <<'MD'
+---
+name: utf8
+description: café — 日本語
+---
+body
+MD
+"$EXT" install "$TMP_ROOT/acct/extensions/utf8" --home "$HOME_ACCT" >/dev/null
+out=$("$EXT" status utf8 --home "$HOME_ACCT")
+utf8_front=$(head -n 4 "$TMP_ROOT/acct/extensions/utf8/SKILL.md" | wc -c | tr -d '[:space:]')
+[ "$(ctx_field "$out" utf8 resident)" = "$(est "$utf8_front")" ] || fail "multibyte frontmatter is measured in bytes: $out"
+pass "multibyte frontmatter is measured in bytes"
+
+# Symlinks are excluded from both measurements, so resident stays a subset of worst_case.
+fm_ext_fixture "$TMP_ROOT/acct/extensions/linked" linked
+mv "$TMP_ROOT/acct/extensions/linked/SKILL.md" "$TMP_ROOT/acct/extensions/linked/examples/skill.md"
+ln -s examples/skill.md "$TMP_ROOT/acct/extensions/linked/SKILL.md"
+"$EXT" install "$TMP_ROOT/acct/extensions/linked" --home "$HOME_ACCT" >/dev/null
+out=$("$EXT" status linked --home "$HOME_ACCT")
+linked_target=$(wc -c < "$TMP_ROOT/acct/extensions/linked/examples/skill.md" | tr -d '[:space:]')
+linked_notes=$(wc -c < "$TMP_ROOT/acct/extensions/linked/examples/notes.md" | tr -d '[:space:]')
+[ "$(ctx_field "$out" linked resident)" = 0 ] || fail "a symlinked SKILL.md is not counted as resident: $out"
+[ "$(ctx_field "$out" linked worst_case)" = "$(est $((linked_target + linked_notes)))" ] || fail "worst_case counts package-owned markdown only: $out"
+pass "a symlinked SKILL.md keeps resident a subset of worst_case"

@@ -564,9 +564,23 @@ verify_excludes() {
 
 est_tokens() { printf '%s\n' $(( ( ${1:-0} + 2 ) / 3 )); }
 
-file_bytes() {
-  [ -f "$1" ] || { printf '0\n'; return 0; }
-  wc -c < "$1" | tr -d '[:space:]'
+# Bytes of the YAML frontmatter block (both fences included) that opens a
+# SKILL.md: the only part of a skill an agent holds resident every turn.
+# 0 when the file has no leading frontmatter.
+frontmatter_bytes() {
+  { [ -f "$1" ] && [ ! -L "$1" ]; } || { printf '0\n'; return 0; }
+  LC_ALL=C awk 'NR==1 { if ($0 != "---") exit; n=length($0)+1; next }
+       { n+=length($0)+1; if ($0 == "---") { print n; done=1; exit } }
+       END { if (!done) print 0 }' "$1" | head -n 1
+}
+
+# Total bytes of every agent-readable markdown file in a package (symlinks are
+# not followed, so only content the package itself owns is counted). This is the
+# worst case an agent can load if it reads the whole package; the resident
+# frontmatter is a subset of it, never an addition to it.
+package_markdown_bytes() {
+  find "$1" -type f -name '*.md' -not -path '*/.git/*' -exec cat {} + 2>/dev/null \
+    | wc -c | tr -d '[:space:]'
 }
 
 # --- commands ---------------------------------------------------------------
@@ -875,7 +889,7 @@ cmd_hooks() {
 }
 
 status_one() {
-  local home=$1 name=$2 rc=0 bytes skill trigger digest total pkg
+  local home=$1 name=$2 rc=0 resident worst trigger digest pkg
   if ! read_receipt "$home" "$name"; then
     printf 'not-installed: %s in %s\n' "$name" "$home"
     return 1
@@ -883,21 +897,23 @@ status_one() {
   verify_links "$home" "$name" || rc=3
   verify_excludes "$home" "$name" || rc=3
   pkg=$(jq -r '.source_path' "$RECEIPT")
-  bytes=$(file_bytes "$pkg/SKILL.md")
-  skill=$(est_tokens "$bytes")
+  resident=$(est_tokens "$(frontmatter_bytes "$pkg/SKILL.md")")
+  worst=$(est_tokens "$(package_markdown_bytes "$pkg")")
   trigger=$(est_tokens "$(jq -r '.trigger' "$RECEIPT" | wc -c | tr -d '[:space:]')")
   if [ -n "$(jq -r '.hooks["session-start"] // ""' "$RECEIPT")" ]; then
     digest=$(est_tokens "$FM_EXT_DIGEST_BYTE_CAP")
   else
     digest=0
   fi
-  total=$((skill + trigger + digest))
   if [ "$rc" -eq 0 ]; then
     printf 'ok: %s %s in %s\n' "$name" "$(jq -r '.version' "$RECEIPT")" "$home"
   fi
-  printf 'context: %s skill=%s trigger=%s digest_cap=%s total=%s estimated tokens\n' \
-    "$name" "$skill" "$trigger" "$digest" "$total"
-  FM_EXT_STATUS_TOTAL=$((${FM_EXT_STATUS_TOTAL:-0} + total))
+  printf 'context: %s resident=%s worst_case=%s trigger=%s digest_cap=%s estimated tokens (resident is part of worst_case, not added to it)\n' \
+    "$name" "$resident" "$worst" "$trigger" "$digest"
+  FM_EXT_STATUS_RESIDENT=$((${FM_EXT_STATUS_RESIDENT:-0} + resident))
+  FM_EXT_STATUS_WORST=$((${FM_EXT_STATUS_WORST:-0} + worst))
+  FM_EXT_STATUS_TRIGGER=$((${FM_EXT_STATUS_TRIGGER:-0} + trigger))
+  FM_EXT_STATUS_DIGEST=$((${FM_EXT_STATUS_DIGEST:-0} + digest))
   return "$rc"
 }
 
@@ -906,7 +922,7 @@ cmd_status() {
   [ "$PARSED_REST_COUNT" -le 1 ] || die "status takes at most one extension name"
   local home=$PARSED_HOME rc=0 name one=
   [ "$PARSED_REST_COUNT" -eq 0 ] || one=${PARSED_REST[0]}
-  FM_EXT_STATUS_TOTAL=0
+  FM_EXT_STATUS_RESIDENT=0 FM_EXT_STATUS_WORST=0 FM_EXT_STATUS_TRIGGER=0 FM_EXT_STATUS_DIGEST=0
   if [ -n "$one" ]; then
     status_one "$home" "$one" || rc=$?
   else
@@ -925,8 +941,8 @@ cmd_status() {
       rc=4
     fi
   done < <(required_names "$home")
-  printf 'context: aggregate total=%s estimated tokens (config/startup-memory-budget does not govern extension output)\n' \
-    "${FM_EXT_STATUS_TOTAL:-0}"
+  printf 'context: aggregate resident=%s worst_case=%s trigger=%s digest_cap=%s estimated tokens (resident and worst_case are separate bounds, never summed; config/startup-memory-budget does not govern extension output)\n' \
+    "${FM_EXT_STATUS_RESIDENT:-0}" "${FM_EXT_STATUS_WORST:-0}" "${FM_EXT_STATUS_TRIGGER:-0}" "${FM_EXT_STATUS_DIGEST:-0}"
   return "$rc"
 }
 
