@@ -46,7 +46,7 @@ Pi treats an arm child whose process is already gone as an empty slot even while
 The actionable restoration path applies the same live-child check after readiness, so output retained by a dead child's descendant cannot satisfy successor verification.
 Pi also settles an arm child on its process exit event, not only on stdio close, so a child that dies while a descendant still holds its pipes takes the same bounded retry.
 Exit settlement counts only newline-terminated lines, so a wake line cut off at exit takes that retry instead of being delivered.
-If a complete actionable line arrives while those pipes drain after exit, it replaces the provisional failure retry and takes the ordinary actionable restoration path, so the wake is delivered once with the full line.
+If a complete actionable line arrives while those pipes drain after exit, it replaces the provisional failure retry and takes the ordinary actionable restoration path, so the full line enters the normal wake delivery path.
 A failed follow-up never cancels continuity restoration.
 
 ### Pi session replacement
@@ -60,16 +60,17 @@ Pi same-process session replacement follows the generation-owner contract in `.p
 
 A state-scoped replacement handoff carries every actionable close whose delivery overlapped `session_shutdown`, including:
 
-- A main follow-up Pi accepted but had not yet consumed.
+- A wake held for an idle main or a follow-up Pi accepted but had not yet consumed.
 - Branch handling.
 - A retiring child that reports after the successor claim.
 
 A handoff marker never satisfies the extension-ownership tolerance.
 So a running Pi process whose replacement did not load this extension is reported as missing, rather than borrowing stale load evidence from its predecessor.
 
-A main follow-up counts as delivered once Pi accepts it, never once the model reads it.
-The reason is that a follow-up queued while main is streaming joins the running run without a `before_agent_start`.
-The extension header owns how consumption is observed and why it only decides what a replacement replays.
+While main is busy, the extension holds ordinary wakes without delaying watcher rearming.
+When main returns to idle, the extension releases one wake at a time and skips wakes only if it can prove their queue rows were handled.
+Watcher failure alarms bypass both checks.
+The [Pi extension header](../.pi/extensions/fm-primary-pi-watch.ts) defines the read-only queue check and how follow-up acceptance and consumption affect replay.
 
 ### omp session replacement
 
@@ -356,7 +357,7 @@ An acknowledgement can remove none of the actor's rows while a presented row abo
 Such an acknowledgement is reported as having acknowledged nothing, together with the exact `--ack-through` and `--recovery-generation` command for that presented row.
 The presented set is read before any re-claim, so a row that arrived after presentation is never named for unseen acknowledgement.
 
-If a branch offer loses the claim race to main, it rejects its settlement so the watcher retains the actionable close until Pi accepts its main follow-up.
+If a branch offer loses the claim race to main, it rejects its settlement so the watcher resumes [delivery to main](#pi-session-replacement).
 
 ### Branch eligibility and check rows
 
@@ -482,6 +483,7 @@ It then simulates actionable and empty child closes against the actual Pi and Op
 - Lets a Pi successor's descendant print readiness after the arm exits to prove restoration retries until a live successor exists before delivery.
 - Lets a verified Pi successor exit after delivery while a descendant holds its pipes to prove the exit alone schedules the bounded retry.
 - Delays a Pi arm's actionable line behind a descendant-held pipe until after its exit to prove that line still becomes the wake instead of a retry.
+- Holds Pi wakes behind a busy main, with rows appended and acknowledged by the real queue scripts, to prove handled wakes open no turn, an outstanding burst opens one, and new, unacknowledged, unproved, alarm, and replacement-replayed wakes still arrive.
 
 The same suite covers ordinary same-process session replacement for `/new`, `/resume`, `/fork`, and reload, plus:
 
