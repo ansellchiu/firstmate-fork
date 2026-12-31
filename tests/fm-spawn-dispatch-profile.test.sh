@@ -102,19 +102,27 @@ make_spawn_case() {
 
 enable_dispatch_profile() {
   local home=$1
-  printf '%s\n' '{"rules":[{"when":"current events","use":{"harness":"grok","model":"grok-4","effort":"high"}}],"default":{"harness":"codex","model":"gpt-5","effort":"medium"}}' \
+  printf '%s\n' '{"rules":[{"when":"current events","use":{"harness":"grok","model":"grok-4","effort":"high"}},{"when":"native ultra","use":{"harness":"pi","model":"codex-native/gpt-6-astra","effort":"ultra"}},{"when":"hard claude","use":[{"harness":"claude","model":"opus","effort":"high"},{"harness":"claude","model":"haiku","effort":"low"}]}],"default":{"harness":"codex","model":"gpt-5"}}' \
     > "$home/config/crew-dispatch.json"
 }
 
 # Writes the task record bin/fm-dispatch-resolve.sh leaves in data/<id>/ (its
-# documented shape: task, status, and profile with null for an unset axis).
+# documented shape: task, status, profile with null for an unset axis, and
+# rules_sha256 bound to the home's current config/crew-dispatch.json).
 record_dispatch() {  # <home> <id> <status> [<harness> <model> <effort>]
-  local home=$1 id=$2 status=$3
+  local home=$1 id=$2 status=$3 sha=''
   mkdir -p "$home/data/$id"
-  jq -cn --arg id "$id" --arg status "$status" --arg h "${4:-}" --arg m "${5:-}" --arg e "${6:-}" '
+  if [ -f "$home/config/crew-dispatch.json" ]; then
+    sha=$(shasum -a 256 "$home/config/crew-dispatch.json" 2>/dev/null | awk '{print $1}' \
+      || sha256sum "$home/config/crew-dispatch.json" 2>/dev/null | awk '{print $1}')
+  fi
+  jq -cn --arg id "$id" --arg status "$status" --arg h "${4:-}" --arg m "${5:-}" --arg e "${6:-}" --arg sha "$sha" '
     def opt: if . == "" then null else . end;
     {task: $id, status: $status,
-     profile: (if $status == "clear" then {harness: $h, model: ($m | opt), effort: ($e | opt)} else null end)}' \
+     profile: (if $status == "clear" then {harness: $h, model: ($m | opt), effort: ($e | opt)} else null end),
+     rules_sha256: ($sha | opt),
+     routing_authority: (if $sha == "" then "absent" else "local" end),
+     inherit_generation: null}' \
     > "$home/data/$id/dispatch-resolution.json"
 }
 
@@ -738,9 +746,16 @@ test_active_dispatch_profile_allows_raw_launch_command() {
   record_dispatch "$HOME_DIR" "$id" off
 
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" \
-    "$id" "$PROJ_DIR" "custom-agent --flag")
+    "$id" "$PROJ_DIR" "custom-agent --flag" 2>&1)
   status=$?
-  expect_code 0 "$status" "raw launch command should satisfy active dispatch-profile requirement"
+  expect_code 1 "$status" "raw launch command without override under active routing profiles should be refused"
+  assert_contains "$out" "raw launch command cannot be verified against active config/crew-dispatch.json" \
+    "raw refusal did not explain active routing verification"
+
+  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" \
+    "$id" "$PROJ_DIR" "custom-agent --flag" --dispatch-override 'unverified adapter escape hatch')
+  status=$?
+  expect_code 0 "$status" "raw launch command with explicit override should satisfy active dispatch-profile requirement"
   assert_contains "$out" "spawned $id harness=custom-agent" "spawn did not report raw command harness"
   assert_meta_profile "$HOME_DIR/state/$id.meta" custom-agent default default
   launch=$(fm_test_launch_unframe "$(cat "$LAUNCH_LOG")")
@@ -748,7 +763,7 @@ test_active_dispatch_profile_allows_raw_launch_command() {
   # so it carries the compact-adviser floor and the AI-trailer strip; nothing
   # else may rewrite the captain's own command.
   [ "$launch" = "export COMPACT_ADVISER_DISABLE=1; $(task_inbox_export "$HOME_DIR" "$id")$(fm_test_launch_git_prefix "$launch")export FM_HOME='$HOME_DIR'; custom-agent --flag" ] || fail "raw launch command changed"$'\n'"actual: $launch"
-  pass "active crew-dispatch profile allows the raw launch-command escape hatch"
+  pass "active crew-dispatch profile allows the raw launch-command escape hatch with explicit override"
 }
 
 # A raw launch may end in a shell separator or a comment. The staged launch

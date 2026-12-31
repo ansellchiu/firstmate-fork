@@ -213,6 +213,8 @@ DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 . "$SCRIPT_DIR/fm-tangle-lib.sh"
 # shellcheck source=bin/fm-ff-lib.sh disable=SC1091
 . "$SCRIPT_DIR/fm-ff-lib.sh"
+# shellcheck source=bin/fm-dispatch-provenance-lib.sh disable=SC1091
+. "$SCRIPT_DIR/fm-dispatch-provenance-lib.sh"
 # shellcheck source=bin/fm-cursor-lib.sh disable=SC1091
 . "$SCRIPT_DIR/fm-cursor-lib.sh"
 # shellcheck source=bin/fm-config-inherit-lib.sh disable=SC1091
@@ -1258,6 +1260,12 @@ EOF
 crew_dispatch_validate() {
   local file cred err verified_harnesses typed_key typed_active=false
   file="$CONFIG/crew-dispatch.json"
+  if [ -e "$FM_HOME/.fm-secondmate-home" ] || [ -L "$FM_HOME/.fm-secondmate-home" ]; then
+    if ! fm_dispatch_authority_resolve "$FM_HOME" "$CONFIG"; then
+      echo "CREW_DISPATCH: invalid config/crew-dispatch.json - $FM_DISPATCH_AUTH_REASON"
+      return 0
+    fi
+  fi
   [ -f "$file" ] || return 0
   if ! command -v jq >/dev/null 2>&1; then
     echo "MISSING: jq (install: $(install_cmd jq))"
