@@ -1,0 +1,18 @@
+ok - the install, status, update, and uninstall loop runs against a synthetic package
+ok - a missing symlink is a loud, named, actionable failure
+ok - a forced uninstall refuses a traversing extension name without touching the target
+ok - a forced uninstall ignores link paths the extension could not have placed in the home
+ok - a forced uninstall retires every link the damaged record still names
+ok - a stale receipt is a loud, named, actionable failure
+ok - a lost per-clone exclude entry is a loud, named, actionable failure
+ok - an absent-but-enabled extension refuses loudly with a named remedy
+ok - the ../ escape lint catches a violating package and blocks its install
+ok - a manifest requiring an unavailable capability refuses by name
+ok - a manifest requiring a provided capability installs
+ok - manifest validation refuses rather than defaulting
+ok - install never replaces a path it does not own
+ok - a minimal manifest reports frontmatter as resident and every markdown file as worst case
+ok - a large on-demand body raises worst case and leaves resident unchanged
+ok - the aggregate sums resident and worst case separately without double counting
+ok - multibyte frontmatter is measured in bytes
+ok - a symlinked SKILL.md keeps resident a subset of worst_case

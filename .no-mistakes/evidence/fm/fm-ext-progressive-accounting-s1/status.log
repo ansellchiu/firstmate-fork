@@ -1,0 +1,51 @@
+{run-worktree}/.acct.bYCFua/home
+installed: mini 1.0.0 in {run-worktree}/.acct.bYCFua/home (package {run-worktree}/.acct.bYCFua/extensions/mini)
+note: the skill becomes invocable at the next skill-registry scan, not necessarily this turn
+next: configure it with bin/fm-mini-report.sh configure in {run-worktree}/.acct.bYCFua/extensions/mini
+frontmatter_bytes
+     101
+      14 {run-worktree}/.acct.bYCFua/extensions/mini/examples/notes.md
+     248 {run-worktree}/.acct.bYCFua/extensions/mini/SKILL.md
+ok: mini 1.0.0 in {run-worktree}/.acct.bYCFua/home
+context: mini resident=34 worst_case=88 trigger=24 digest_cap=1334 estimated tokens (resident is part of worst_case, not added to it)
+context: aggregate resident=34 worst_case=88 trigger=24 digest_cap=1334 estimated tokens (resident and worst_case are separate bounds, never summed; config/startup-memory-budget does not govern extension output)
+installed: utf8 1.0.0 in {run-worktree}/.acct.bYCFua/home (package {run-worktree}/.acct.bYCFua/extensions/utf8)
+note: the skill becomes invocable at the next skill-registry scan, not necessarily this turn
+next: configure it with bin/fm-utf8-report.sh configure in {run-worktree}/.acct.bYCFua/extensions/utf8
+frontmatter_bytes
+      52
+      14 {run-worktree}/.acct.bYCFua/extensions/utf8/examples/notes.md
+      57 {run-worktree}/.acct.bYCFua/extensions/utf8/SKILL.md
+ok: utf8 1.0.0 in {run-worktree}/.acct.bYCFua/home
+context: utf8 resident=18 worst_case=24 trigger=24 digest_cap=1334 estimated tokens (resident is part of worst_case, not added to it)
+context: aggregate resident=18 worst_case=24 trigger=24 digest_cap=1334 estimated tokens (resident and worst_case are separate bounds, never summed; config/startup-memory-budget does not govern extension output)
+installed: linked 1.0.0 in {run-worktree}/.acct.bYCFua/home (package {run-worktree}/.acct.bYCFua/extensions/linked)
+note: the skill becomes invocable at the next skill-registry scan, not necessarily this turn
+next: configure it with bin/fm-linked-report.sh configure in {run-worktree}/.acct.bYCFua/extensions/linked
+      14 {run-worktree}/.acct.bYCFua/extensions/linked/examples/notes.md
+     252 {run-worktree}/.acct.bYCFua/extensions/linked/examples/skill.md
+     266 total
+     252 {run-worktree}/.acct.bYCFua/extensions/linked/SKILL.md
+ok: linked 1.0.0 in {run-worktree}/.acct.bYCFua/home
+context: linked resident=0 worst_case=89 trigger=26 digest_cap=1334 estimated tokens (resident is part of worst_case, not added to it)
+context: aggregate resident=0 worst_case=89 trigger=26 digest_cap=1334 estimated tokens (resident and worst_case are separate bounds, never summed; config/startup-memory-budget does not govern extension output)
+Added reference
+    9000 {run-worktree}/.acct.bYCFua/extensions/mini/references/body.md
+ok: mini 1.0.0 in {run-worktree}/.acct.bYCFua/home
+context: mini resident=34 worst_case=3088 trigger=24 digest_cap=1334 estimated tokens (resident is part of worst_case, not added to it)
+context: aggregate resident=34 worst_case=3088 trigger=24 digest_cap=1334 estimated tokens (resident and worst_case are separate bounds, never summed; config/startup-memory-budget does not govern extension output)
+Moved inline body to reference
+     101 {run-worktree}/.acct.bYCFua/extensions/mini/SKILL.md
+      14 {run-worktree}/.acct.bYCFua/extensions/mini/examples/notes.md
+    9147 {run-worktree}/.acct.bYCFua/extensions/mini/references/body.md
+    9262 total
+ok: linked 1.0.0 in {run-worktree}/.acct.bYCFua/home
+context: linked resident=0 worst_case=89 trigger=26 digest_cap=1334 estimated tokens (resident is part of worst_case, not added to it)
+ok: mini 1.0.0 in {run-worktree}/.acct.bYCFua/home
+context: mini resident=34 worst_case=3088 trigger=24 digest_cap=1334 estimated tokens (resident is part of worst_case, not added to it)
+ok: utf8 1.0.0 in {run-worktree}/.acct.bYCFua/home
+context: utf8 resident=18 worst_case=24 trigger=24 digest_cap=1334 estimated tokens (resident is part of worst_case, not added to it)
+context: aggregate resident=52 worst_case=3201 trigger=74 digest_cap=4002 estimated tokens (resident and worst_case are separate bounds, never summed; config/startup-memory-budget does not govern extension output)
+- linked - load when config/linked.json opts the home in, and on any linked check wake
+- mini - load when config/mini.json opts the home in, and on any mini check wake
+- utf8 - load when config/utf8.json opts the home in, and on any utf8 check wake

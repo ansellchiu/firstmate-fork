@@ -1,0 +1,43 @@
+===== new (02266a87) : fm-ext.sh status --home <lab-home> =====
+$ fm-ext.sh status --home $LAB_HOME
+ok: mono 1.0.0 in /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-ext-drive.SmGsAb/home-new
+context: mono resident=34 worst_case=3526 trigger=24 digest_cap=1334 estimated tokens (resident is part of worst_case, not added to it)
+ok: split 1.0.0 in /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-ext-drive.SmGsAb/home-new
+context: split resident=34 worst_case=3544 trigger=25 digest_cap=1334 estimated tokens (resident is part of worst_case, not added to it)
+context: aggregate resident=68 worst_case=7070 trigger=49 digest_cap=2668 estimated tokens (resident and worst_case are separate bounds, never summed; config/startup-memory-budget does not govern extension output)
+rc=0
+===== base (base) : fm-ext.sh status --home <lab-home> =====
+$ fm-ext.sh status --home $LAB_HOME
+ok: mono 1.0.0 in /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-ext-drive.SmGsAb/home-base
+context: mono skill=3521 trigger=24 digest_cap=1334 total=4879 estimated tokens
+ok: split 1.0.0 in /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-ext-drive.SmGsAb/home-base
+context: split skill=56 trigger=25 digest_cap=1334 total=1415 estimated tokens
+context: aggregate total=6294 estimated tokens (config/startup-memory-budget does not govern extension output)
+rc=0
+
+===== independent byte oracle (wc -c) =====
+mono: frontmatter_bytes=101 -> ceil/3=34  all_md_bytes=10576 -> ceil/3=3526
+split: frontmatter_bytes=102 -> ceil/3=34  all_md_bytes=10632 -> ceil/3=3544
+
+===== adversarial: SKILL.md without frontmatter =====
+$ fm-ext.sh status nofm
+ok: nofm 1.0.0 in /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-ext-drive.SmGsAb/home-nofm
+context: nofm resident=0 worst_case=21 trigger=24 digest_cap=1334 estimated tokens (resident is part of worst_case, not added to it)
+context: aggregate resident=0 worst_case=21 trigger=24 digest_cap=1334 estimated tokens (resident and worst_case are separate bounds, never summed; config/startup-memory-budget does not govern extension output)
+rc=0
+oracle all_md_bytes=61 -> 21
+
+===== adversarial: unclosed frontmatter fence =====
+$ fm-ext.sh status open
+ok: open 1.0.0 in /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-ext-drive.SmGsAb/home-open
+context: open resident=0 worst_case=21 trigger=24 digest_cap=1334 estimated tokens (resident is part of worst_case, not added to it)
+context: aggregate resident=0 worst_case=21 trigger=24 digest_cap=1334 estimated tokens (resident and worst_case are separate bounds, never summed; config/startup-memory-budget does not govern extension output)
+rc=0
+
+===== adversarial: multibyte frontmatter under a UTF-8 locale =====
+$ LC_ALL=en_US.UTF-8 fm-ext.sh status u8
+ok: u8 1.0.0 in /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-ext-drive.SmGsAb/home-u8
+context: u8 resident=24 worst_case=31 trigger=23 digest_cap=1334 estimated tokens (resident is part of worst_case, not added to it)
+context: aggregate resident=24 worst_case=31 trigger=23 digest_cap=1334 estimated tokens (resident and worst_case are separate bounds, never summed; config/startup-memory-budget does not govern extension output)
+rc=0
+oracle: frontmatter bytes=72 -> 24 ; chars=53 -> 18 (wrong answer if counted chars)
