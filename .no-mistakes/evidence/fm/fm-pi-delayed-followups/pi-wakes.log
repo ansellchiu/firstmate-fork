@@ -1,0 +1,73 @@
+Pi RPC | local streaming endpoint
+1798686206226 busy main
+{"type":"agent_settled","aborted":false}
+1798686238342 ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: fresh.status
+{"type":"agent_settled","aborted":false}
+1798686265485 ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: one.status
+{"type":"agent_settled","aborted":false}
+1798686265490 ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: two.status
+{"type":"agent_settled","aborted":false}
+1798686265494 ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: three.status
+{"type":"agent_settled","aborted":false}
+1798686265499 ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: four.status
+{"type":"agent_settled","aborted":false}
+1798686286645 ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: second.status
+{"type":"agent_settled","aborted":false}
+1798686299140 ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: red.status
+{"type":"agent_settled","aborted":false}
+1798686314225 ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: guard.status
+{"type":"agent_settled","aborted":false}
+1798686323147 ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: uncertain.status
+{"type":"queue_update","steering":[],"followUp":["⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: alarm.status\n\nwatcher: FAILED - Pi extension cannot restore continuity because this session no longer owns the lock\nwatcher: not armed - no live session holds the lock; run bin/fm-session-start.sh to reclaim it, then call fm_watch_arm_pi to re-arm\nwatcher: FAILED - Pi extension could not restore watcher continuity after 5 retries\n\nRun bin/fm-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned."]}
+{"type":"queue_update","steering":[],"followUp":[]}
+1798686331744 ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: alarm.status
+
+watcher: FAILED - Pi extension cannot restore continuity because this session no longer owns the lock
+watcher: not armed - no live session holds the lock; run bin/fm-session-start.sh to reclaim it, then call fm_watch_arm_pi to re-arm
+watcher: FAILED - Pi extension could not restore watcher continuity after 5 retries
+{"type":"agent_settled","aborted":false}
+Watcher deliveries
+signal: alpha.status
+signal: fresh.status
+signal: one.status
+signal: two.status
+signal: three.status
+signal: four.status
+signal: second.status
+signal: red.status
+signal: green.status
+signal: blue.status
+signal: guard.status
+signal: uncertain.status
+signal: alarm.status
+Drain receipts and queue byte counts after ack
+1798686214	2	signal	alpha.status	signal: alpha.status
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 2 --recovery-generation 91567.1798686214.KaP0Eo
+0 .wake-queue (manual wc -c)
+1798686237	4	signal	fresh.status	signal: fresh.status
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 4 --recovery-generation 5363.1798686237.7Q3XpJ
+       0 .wake-queue
+1798686249	6	signal	one.status	signal: one.status
+1798686252	8	signal	two.status	signal: two.status
+1798686257	10	signal	three.status	signal: three.status
+1798686260	12	signal	four.status	signal: four.status
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 12 --recovery-generation 47178.1798686249.BD61XJ
+       0 .wake-queue
+1798686284	14	signal	second.status	signal: second.status
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 14 --recovery-generation 90628.1798686284.aEYR5C
+       0 .wake-queue
+1798686291	16	signal	red.status	signal: red.status
+1798686293	18	signal	green.status	signal: green.status
+1798686296	20	signal	blue.status	signal: blue.status
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 20 --recovery-generation 43975.1798686291.LkPuDG
+       0 .wake-queue
+1798686312	22	signal	guard.status	signal: guard.status
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 22 --recovery-generation 71967.1798686312.wZJ3xc
+       0 .wake-queue
+1798686319	24	signal	uncertain.status	signal: uncertain.status
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 24 --recovery-generation 3220.1798686319.O2J1hZ
+       0 .wake-queue
+1798686331	26	signal	alarm.status	signal: alarm.status
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 26 --recovery-generation 20401.1798686331.7KFHw7
+       0 .wake-queue
+Manual boundaries: alpha acknowledged during initial turn. one through four left unacknowledged across turns. red through blue acknowledged during red. Queue absent at uncertain release, then restored. Lock removed for alarm, restored and rows acknowledged before main settled.

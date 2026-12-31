@@ -1,0 +1,13 @@
+== CONTRAST: same scenario A flow against BASE extension (edbe70c2), live Pi
+03:22:34Z BUSY_START
+03:22:34Z wrote labt6.status
+03:22:42Z wrote labt7.status
+03:23:03Z acked (--ack-through 14 --recovery-generation 63208.1798687316.1CNxJk); queue now: []
+03:23:03Z main still busy at ack
+03:23:18Z sleep finished
+03:24:18Z observation ended
+== Pi session user turns (base build): two wake turns open AFTER their rows were acknowledged (queue empty at 03:23:03Z)
+2026-12-31T03:22:03.996Z  USER TURN: ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: check: rearm-resurface
+2026-12-31T03:22:23.628Z  USER TURN: New task: use your bash tool to run exactly this one command: sleep 45 . After it finishes, reply with only the word SLEPT. Do not run any other command in this turn.
+2026-12-31T03:23:22.202Z  USER TURN: ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Uzr0lJ/state/labt6.status
+2026-12-31T03:23:58.276Z  USER TURN: ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Uzr0lJ/state/labt7.status

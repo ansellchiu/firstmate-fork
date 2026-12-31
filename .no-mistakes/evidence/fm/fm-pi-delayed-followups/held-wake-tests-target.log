@@ -1,0 +1,9 @@
+ok - Pi wakes held behind a busy main: handled
+ok - Pi wakes held behind a busy main: burst
+ok - Pi wakes held behind a busy main: concurrent
+ok - Pi wakes held behind a busy main: unacknowledged
+ok - Pi wakes held behind a busy main: uncertain
+ok - Pi wakes held behind a busy main: alarm
+ok - Pi wakes held behind a busy main: unsettled
+ok - Pi wakes held behind a busy main: restart
+ok - Pi suite leaves no orphaned process from its temporary root

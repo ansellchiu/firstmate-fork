@@ -1,0 +1,31 @@
+== Scenario A timeline
+11:10:51 BUSY_START
+11:10:57 wrote labt1.status
+11:11:16 wrote labt2.status
+11:11:43 acked rows (--ack-through 4 --recovery-generation 10153.1798686671.P41huZ)
+11:11:47 acked rows through 4
+11:12:02 sleep finished
+11:12:04 main idle (no Working spinner)
+11:12:50 observation window (45s) ended
+== .watch-deliveries.log
+10153	Thu Dec 31 03:10:05 2026     bash {run-worktree}/bin/fm-watch.sh	signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Uzr0lJ/state/labt1.status
+31539	Thu Dec 31 03:11:12 2026     bash {run-worktree}/bin/fm-watch.sh	signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Uzr0lJ/state/labt2.status
+== .watch-cycle-exits.log
+arm_pid=10022	watcher_pid=10153	origin=started	started_at=1798686605	ended_at=1798686672	exit_code=0	signal=none	reason=actionable-signal	beacon_age=5	lock_before=pid:10153|identity:Thu Dec 31 03:10:05 2026     bash {run-worktree}/bin/fm-watch.sh	lock_after=pid:none|identity:none	successor=started:31539
+arm_pid=31423	watcher_pid=31539	origin=started	started_at=1798686672	ended_at=1798686692	exit_code=0	signal=none	reason=actionable-signal	beacon_age=4	lock_before=pid:31539|identity:Thu Dec 31 03:11:12 2026     bash {run-worktree}/bin/fm-watch.sh	lock_after=pid:none|identity:none	successor=started:71843
+== queue after ack (empty)
+== pane after settle + 45s
+ Use your bash tool to run exactly this one command: sleep 70 . After it finishes, reply with only the word SLEPT. Do not run any other command in this turn.
+ Thinking...
+ $ sleep 70 (timeout 120s)
+ (no output)
+ Took 1m 10s
+ Thinking...
+ SLEPT
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/.no-mistakes/worktrees/d9c8a3404af5/01MB50B2EG9N4C915V5E3DZKEX (detached)
+↑13 ↓374 R44k W394 CH98.4% 2.2%/1.0M (auto)                                                                                                                            (alibaba-plan) qwen4-max • medium
+think:medium
+== Pi session user turns, scenario A session (target build): only the operator prompt, no wake turns
+2026-12-31T03:10:44.881Z  USER TURN: Use your bash tool to run exactly this one command: sleep 70 . After it finishes, reply with only the word SLEPT. Do not run any other command in this turn.

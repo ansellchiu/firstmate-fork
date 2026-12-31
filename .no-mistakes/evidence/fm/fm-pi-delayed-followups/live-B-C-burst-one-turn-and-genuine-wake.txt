@@ -1,0 +1,46 @@
+== Scenario B timeline (target build)
+11:14:04 BUSY_START (sleep 50 pid 78861)
+11:14:04 wrote labt3.status
+11:14:13 wrote labt4.status
+11:14:33 queue before settle (unacknowledged):
+1798686848	5	signal	labt3.status	signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Uzr0lJ/state/labt3.status
+1798686848	6	signal	labt3.status	signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Uzr0lJ/state/labt3.status
+1798686869	7	signal	labt4.status	signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Uzr0lJ/state/labt4.status
+1798686869	8	signal	labt4.status	signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Uzr0lJ/state/labt4.status
+11:19:03 sleep finished
+11:20:33 observation window ended
+== .watch-extension.log
+2026-12-31T03:13:17.849Z pid=44337 restore attempt=0 predecessor=44807 start=ok pid=45322
+2026-12-31T03:13:18.485Z pid=44337 confirm generation=71843.1798686792.ARo5CO watcherPid=45351 result=confirmed
+2026-12-31T03:14:09.275Z pid=44337 restore attempt=0 predecessor=45322 start=ok pid=30717
+2026-12-31T03:14:09.904Z pid=44337 confirm generation=71843.1798686792.ARo5CO watcherPid=30798 result=confirmed
+2026-12-31T03:14:30.191Z pid=44337 restore attempt=0 predecessor=30717 start=ok pid=77130
+2026-12-31T03:14:30.871Z pid=44337 confirm generation=71843.1798686792.ARo5CO watcherPid=77204 result=confirmed
+2026-12-31T03:16:27.185Z pid=44337 drop token=44337-1798686870188-3 reason=rows-handled
+2026-12-31T03:21:20.472Z pid=44337 restore attempt=0 predecessor=77130 start=ok pid=63143
+2026-12-31T03:21:21.102Z pid=44337 confirm generation=77204.1798687280.AzTxKf watcherPid=63208 result=confirmed
+== .watch-deliveries.log
+10153	Thu Dec 31 03:10:05 2026     bash {run-worktree}/bin/fm-watch.sh	signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Uzr0lJ/state/labt1.status
+31539	Thu Dec 31 03:11:12 2026     bash {run-worktree}/bin/fm-watch.sh	signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Uzr0lJ/state/labt2.status
+44837	Thu Dec 31 03:13:17 2026     bash {run-worktree}/bin/fm-watch.sh	check: rearm-resurface
+45351	Thu Dec 31 03:13:17 2026     bash {run-worktree}/bin/fm-watch.sh	signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Uzr0lJ/state/labt3.status
+30798	Thu Dec 31 03:14:09 2026     bash {run-worktree}/bin/fm-watch.sh	signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Uzr0lJ/state/labt4.status
+77204	Thu Dec 31 03:14:30 2026     bash {run-worktree}/bin/fm-watch.sh	signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Uzr0lJ/state/labt5.status
+== Pi session user turns (restart session; rearm-resurface is the startup downtime recovery wake; labt5 is scenario C, genuine idle wake written at 03:21:11Z)
+2026-12-31T03:13:18.516Z  USER TURN: ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: check: rearm-resurface
+2026-12-31T03:14:04.919Z  USER TURN: New task: use your bash tool to run exactly this one command: sleep 50 . After it finishes, reply with only the word SLEPT. Do not run any other command in this turn.
+2026-12-31T03:15:14.501Z  USER TURN: ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Uzr0lJ/state/labt3.status
+2026-12-31T03:21:21.136Z  USER TURN: ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.Uzr0lJ/state/labt5.status
+== pane tail
+ Thinking...
+ $ bin/fm-wake-drain.sh --ack-through 10 --recovery-generation 77204.1798687280.AzTxKf
+ (no output)
+ Took 0.3s
+ Thinking...
+ Captain, lab task five reports finished. Like the earlier lab tasks, there's no project change, PR, or deliverable attached to it in this lab home, so there's nothing to review or merge — it's
+ simply complete. The fleet is idle again.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/.no-mistakes/worktrees/d9c8a3404af5/01MB50B2EG9N4C915V5E3DZKEX (detached)
+↑164 ↓6.6k R732k W18k CH99.7% 4.0%/1.0M (auto)                                                                                                                         (alibaba-plan) qwen4-max • medium
+think:medium

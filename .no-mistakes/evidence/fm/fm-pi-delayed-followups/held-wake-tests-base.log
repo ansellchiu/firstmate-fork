@@ -1,0 +1,10 @@
+not ok - Pi wakes held behind a busy main (handled): file://{run-worktree}/[eval1]:86
+    throw new Error(`${label}: expected turns ${JSON.stringify(expected)}, got ${JSON.stringify(names)}`);
+          ^
+
+Error: handled wakes: expected turns [], got ["check: one","check: rearm-resurface","check: rearm-resurface"]
+    at expectTurns (file://{run-worktree}/[eval1]:86:11)
+    at Object.handled (file://{run-worktree}/[eval1]:108:5)
+    at async file://{run-worktree}/[eval1]:214:1
+
+Node.js v26.3.0: expected exit 0, got 1

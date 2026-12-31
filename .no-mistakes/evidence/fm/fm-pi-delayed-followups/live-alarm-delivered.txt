@@ -1,0 +1,2 @@
+== First lab attempt: watcher-failure alarm delivered as a turn
+2026-12-31T03:09:39.644Z  USER TURN: ⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: watcher: FAILED - Pi extension could not restore watcher continuity after 5 retries
