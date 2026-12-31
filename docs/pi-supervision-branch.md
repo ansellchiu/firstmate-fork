@@ -176,7 +176,7 @@ Those checks and the store calls around them are awaited rather than synchronous
 An explicit queue inside the extension is what keeps them serialized (see "Off-thread delivery" below).
 
 Every accepted path that cannot reach a working branch rejects its settlement to the watcher.
-The watcher retains delivery ownership and routes the wake to main as a follow-up, which counts as delivered once Pi accepts it.
+The watcher retains ownership of [delivery to main](watcher-continuity.md#pi-session-replacement).
 A broken branch declines later offers, so they take that path directly.
 
 After wake rows are claimed, a branch prompt counts as handled only when `fm_branch_report` appends a durable outcome before that prompt settles.

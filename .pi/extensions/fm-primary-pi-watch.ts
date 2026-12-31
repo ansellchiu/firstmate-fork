@@ -21,8 +21,8 @@
 // The successor pipeline never waits for the model to read it: a follow-up
 // queued while main is streaming joins the running run without ever raising
 // before_agent_start, so waiting on that event stalls every later close.
-// Consumption is tracked only so a replacement can replay a follow-up Pi had
-// not consumed. An idle main consumes at a prompt-bearing before_agent_start;
+// Consumption ends the grace period for a turn to start and prevents replay
+// on replacement. An idle main consumes at a prompt-bearing before_agent_start;
 // a streaming main consumes at the user message_start carrying the exact wake
 // text. A no-prompt custom trigger cannot consume it, even with equal content.
 // Either user boundary finishes the pending record, and a still-unconsumed
@@ -1148,8 +1148,8 @@ export default function (pi: ExtensionAPI) {
             surfaceCleanupFailure(owner, error);
           }
         }
-        // A record Pi has accepted but not consumed is neither redelivered
-        // nor finished here: consumption finishes it, replacement replays it.
+        // Held and sent wakes stay eligible for replacement replay until
+        // proved handled or consumed. This pump must not send them twice.
         const pending = owner.pendingActionables.find(
           (item) => !item.delivered && !owner.unconsumedWakes.has(item.token),
         );
@@ -1203,7 +1203,7 @@ export default function (pi: ExtensionAPI) {
           }
           settleClaim("delivered");
           if (!awaitingConsumption) {
-            // The branch handled it, or Pi consumed it before this ran.
+            // The branch handled it, its rows were handled, or Pi consumed it.
             pending.delivered = true;
             try {
               finishPendingActionable(owner, pending);
