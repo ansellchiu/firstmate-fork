@@ -1,0 +1,59 @@
+Lab wake 1	1	check	mail:9	check: mail 9 - review required
+
+fm-sessionstart-run.sh --source startup --pi-prerequisite exit 3
+silent
+Pi provider request 1 {'role': 'user', 'content': [{'type': 'text', 'text': '/bearings'}]} pending None
+Local provider input to Pi 'Status only'
+127.0.0.1 - - [31/Dec/2026 11:04:22] "POST /v1/chat/completions HTTP/1.1" 200 -
+Status only
+ exit 0
+ pending after None
+unrelated
+Pi provider request 1 {'role': 'user', 'content': [{'type': 'text', 'text': 'status'}]} pending None
+Local provider input to Pi 'Ready'
+127.0.0.1 - - [31/Dec/2026 11:04:23] "POST /v1/chat/completions HTTP/1.1" 200 -
+Ready
+ exit 0
+ pending after None
+immediate
+Pi provider request 1 {'role': 'user', 'content': [{'type': 'text', 'text': '/bearings'}]} pending None
+Injected synthetic pending state {"request": "/bearings", "resumes": 0}
+Local provider input to Pi '1. **Captain’s Call** - None\n2. **Recently Landed** - Lab work complete\n3. **Underway** - None\n4. **Charted Next** - None'
+127.0.0.1 - - [31/Dec/2026 11:04:25] "POST /v1/chat/completions HTTP/1.1" 200 -
+1. **Captain’s Call** - None
+2. **Recently Landed** - Lab work complete
+3. **Underway** - None
+4. **Charted Next** - None
+ exit 0
+ pending after None
+resume
+Pi provider request 1 {'role': 'user', 'content': [{'type': 'text', 'text': '/bearings'}]} pending None
+Injected synthetic pending state {"request": "/bearings", "resumes": 0}
+Local provider input to Pi "Wake handled. I will cover Captain's Call, Recently Landed, Underway, Charted Next."
+127.0.0.1 - - [31/Dec/2026 11:04:26] "POST /v1/chat/completions HTTP/1.1" 200 -
+Pi provider request 2 {'role': 'user', 'content': [{'type': 'text', 'text': "\u2063FIRSTMATE_OP: v1 turn-end-guard: PENDING CAPTAIN REQUEST - the captain's initiating `/bearings` request was displaced by session-start work and has not been answered. Startup recovery was a prerequisite, not a replacement: now load the bearings skill and complete the captain's original request in its original invocation mode (plain, `file`, or `lavish`), including any report artifact or board and answer binding that mode requires, and render its four-section digest as your response."}]} pending {"request":"/bearings","resumes":1}
+Local provider input to Pi '1. **Captain’s Call** - None\n2. **Recently Landed** - Lab work complete\n3. **Underway** - None\n4. **Charted Next** - None'
+127.0.0.1 - - [31/Dec/2026 11:04:26] "POST /v1/chat/completions HTTP/1.1" 200 -
+1. **Captain’s Call** - None
+2. **Recently Landed** - Lab work complete
+3. **Underway** - None
+4. **Charted Next** - None
+ exit 0
+ pending after None
+limit
+Pi provider request 1 {'role': 'user', 'content': [{'type': 'text', 'text': '/bearings file'}]} pending None
+Injected synthetic pending state {"request": "/bearings file", "resumes": 0}
+Local provider input to Pi 'Status only'
+127.0.0.1 - - [31/Dec/2026 11:04:28] "POST /v1/chat/completions HTTP/1.1" 200 -
+Pi provider request 2 {'role': 'user', 'content': [{'type': 'text', 'text': "\u2063FIRSTMATE_OP: v1 turn-end-guard: PENDING CAPTAIN REQUEST - the captain's initiating `/bearings file` request was displaced by session-start work and has not been answered. Startup recovery was a prerequisite, not a replacement: now load the bearings skill and complete the captain's original request in its original invocation mode (plain, `file`, or `lavish`), including any report artifact or board and answer binding that mode requires, and render its four-section digest as your response."}]} pending {"request":"/bearings file","resumes":1}
+Local provider input to Pi 'Status only'
+127.0.0.1 - - [31/Dec/2026 11:04:28] "POST /v1/chat/completions HTTP/1.1" 200 -
+Pi provider request 3 {'role': 'user', 'content': [{'type': 'text', 'text': "\u2063FIRSTMATE_OP: v1 turn-end-guard: PENDING CAPTAIN REQUEST - the captain's initiating `/bearings file` request was displaced by session-start work and has not been answered. Startup recovery was a prerequisite, not a replacement: now load the bearings skill and complete the captain's original request in its original invocation mode (plain, `file`, or `lavish`), including any report artifact or board and answer binding that mode requires, and render its four-section digest as your response."}]} pending {"request":"/bearings file","resumes":2}
+Local provider input to Pi 'Status only'
+127.0.0.1 - - [31/Dec/2026 11:04:28] "POST /v1/chat/completions HTTP/1.1" 200 -
+Pi provider request 4 {'role': 'user', 'content': [{'type': 'text', 'text': "\u2063FIRSTMATE_OP: v1 turn-end-guard: PENDING CAPTAIN REQUEST - the captain's initiating `/bearings file` request was displaced by session-start work and has not been answered. Startup recovery was a prerequisite, not a replacement: now load the bearings skill and complete the captain's original request in its original invocation mode (plain, `file`, or `lavish`), including any report artifact or board and answer binding that mode requires, and render its four-section digest as your response."}]} pending {"request":"/bearings file","resumes":3}
+Local provider input to Pi 'Status only'
+127.0.0.1 - - [31/Dec/2026 11:04:28] "POST /v1/chat/completions HTTP/1.1" 200 -
+Status only
+ exit 0
+ pending after None

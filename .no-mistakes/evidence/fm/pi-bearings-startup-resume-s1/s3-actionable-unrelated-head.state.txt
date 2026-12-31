@@ -1,0 +1,5 @@
+pending-record-after-settle:
+(none)
+
+runner-calls:
+startup-run --source startup --pi-prerequisite

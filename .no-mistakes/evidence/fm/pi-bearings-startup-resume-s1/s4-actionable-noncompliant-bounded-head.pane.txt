@@ -1,0 +1,50 @@
+technical-doc-writing, tetra-docs, to-questionnaire, to-spec, to-tickets, triage, visual-writing-style, wait-what, wayfinder, wizard, writing-beats,
+writing-for-agents, writing-fragments, writing-shape
+
+[Extensions]
+  fm-primary-turnend-guard.ts, lab-local-provider.ts
+
+
+ Warning: fd not found. Offline mode enabled, skipping download.
+ Warning: ripgrep not found. Offline mode enabled, skipping download.
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+
+ /bearings
+
+
+ I will render Captain's Call, Recently Landed, Underway, Charted Next next.
+
+
+ ⁣FIRSTMATE_OP: v1 turn-end-guard: PENDING CAPTAIN REQUEST - the captain's initiating /bearings request was displaced by session-start work and has not been
+ answered. Startup recovery was a prerequisite, not a replacement: now load the bearings skill and complete the captain's original request in its original
+ invocation mode (plain, file, or lavish), including any report artifact or board and answer binding that mode requires, and render its four-section digest as
+ your response.
+
+
+ I will render Captain's Call, Recently Landed, Underway, Charted Next next.
+
+
+ ⁣FIRSTMATE_OP: v1 turn-end-guard: PENDING CAPTAIN REQUEST - the captain's initiating /bearings request was displaced by session-start work and has not been
+ answered. Startup recovery was a prerequisite, not a replacement: now load the bearings skill and complete the captain's original request in its original
+ invocation mode (plain, file, or lavish), including any report artifact or board and answer binding that mode requires, and render its four-section digest as
+ your response.
+
+
+ I will render Captain's Call, Recently Landed, Underway, Charted Next next.
+
+
+ ⁣FIRSTMATE_OP: v1 turn-end-guard: PENDING CAPTAIN REQUEST - the captain's initiating /bearings request was displaced by session-start work and has not been
+ answered. Startup recovery was a prerequisite, not a replacement: now load the bearings skill and complete the captain's original request in its original
+ invocation mode (plain, file, or lavish), including any report artifact or board and answer binding that mode requires, and render its four-section digest as
+ your response.
+
+
+ I will render Captain's Call, Recently Landed, Underway, Charted Next next.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.fepKRQ/run-s4-actionable-noncompliant-bounded-head/project (main)
+6.7%/66k (auto)                                                                                                                                    deterministic

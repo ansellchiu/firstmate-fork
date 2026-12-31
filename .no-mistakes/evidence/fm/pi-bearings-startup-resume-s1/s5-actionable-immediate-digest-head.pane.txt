@@ -1,0 +1,50 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Skills]
+  adhd-mode, ask-matt, code-review, codebase-design, diagnosing-bugs, domain-modeling, find-skills, grill-with-docs, grilling, handoff, hex, impeccable,
+implement, implement-spec, improve-codebase-architecture, loop-me, lost-the-plot, maze-study-review, maze-study-setup, no-mistakes, pr, prototype, quill,
+research, research-plan, resolving-merge-conflicts, retro, rex, session-close, setup-matt-pocock-skills, setup-ts-deep-modules, tailscale-serve, tdd, teach,
+technical-doc-writing, tetra-docs, to-questionnaire, to-spec, to-tickets, triage, visual-writing-style, wait-what, wayfinder, wizard, writing-beats,
+writing-for-agents, writing-fragments, writing-shape
+
+[Extensions]
+  fm-primary-turnend-guard.ts, lab-local-provider.ts
+
+
+ Warning: fd not found. Offline mode enabled, skipping download.
+ Warning: ripgrep not found. Offline mode enabled, skipping download.
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+
+ /bearings
+
+
+ BEARINGS_DIGEST
+ 1. Captain's Call - Nothing needs your action right now.
+ 2. Recently Landed - scout-x completed its survey.
+ 3. Underway - Nothing is underway.
+ 4. Charted Next - Nothing is queued.
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.fepKRQ/run-s5-actionable-immediate-digest-head/project (main)
+6.1%/66k (auto)                                                                                                                                    deterministic

@@ -1,0 +1,1 @@
+{"call":2,"startupInContext":true,"followUp":false,"followUpNames":"","lastUser":"⁣FIRSTMATE_OP: v1 session-start: STARTUP_DIGEST session-start complete.\nWAKE QUEUE: 1 actionable wake\n[seq 7] scout-x: survey complete, ready for review\nWAKE_ACK_REQUIRED bin/fm-wake-drain.sh --ack-through 7","reply":"Captain, shipshape."}
