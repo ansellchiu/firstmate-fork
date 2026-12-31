@@ -71,6 +71,17 @@ A re-emit (`--reemit`) reprints a compact digest, with bulky sections as pointer
 | `resume`, `reload`, `fork` | Delegate to the nudge wrapper | Prior context is restored, so re-running is redundant when the lock is still ours and an instruction is enough when a new process resumed an old session. |
 | unreadable or unrecognized | Full digest | Taking the helm redundantly is cheap and idempotent; not taking it is the bug this tier exists to fix. |
 
+### Displaced `/bearings` resumption (Pi)
+
+The Pi guard records the initiating `/bearings` request in `state/.pi-pending-bearings-request` only when the first provider turn also receives a [startup message](#pi-message-delivery).
+A silent resume or an unrelated first prompt records nothing.
+The guard clears the record as soon as the turn's assistant replies contain all four Bearings section names at the start of separate lines, allowing heading, list, or emphasis markup.
+An immediate digest therefore needs no follow-up, even when startup work was actionable.
+
+If the request remains pending at `agent_settled`, the guard sends one operational follow-up asking the agent to complete the original invocation mode.
+Only successful sends count toward the three-follow-up limit.
+The guard clears the record on abort, on the next settlement after the third follow-up, or at any new `session_start`.
+
 ### Change from the previous nudge matcher
 
 This routing deliberately inverts the previous nudge matcher, which fired on `startup|resume|clear` and excluded `compact`.
