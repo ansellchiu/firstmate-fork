@@ -27,28 +27,43 @@ const pendingRequestResumeLimit = 3;
 const bearingsHeadings = ["Captain's Call", "Recently Landed", "Underway", "Charted Next"];
 const extensionVersion = `sha256:${createHash("sha256").update(readFileSync(extensionFile)).digest("hex")}`;
 
-function isBearingsRequest(prompt: unknown): boolean {
-  if (typeof prompt !== "string") return false;
-  const text = prompt.trimStart();
-  return /^\/bearings(\s|$)/.test(text) || /^<skill name="bearings"[\s>]/.test(text);
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function readPendingRequest(): { session: string; resumes: number } | null {
+function bearingsRequest(prompt: unknown): string | null {
+  if (typeof prompt !== "string") return null;
+  const text = prompt.trimStart();
+  if (/^\/bearings(\s|$)/.test(text)) return text.split(/\r?\n/, 1)[0].trim();
+  if (/^<skill name="bearings"[\s>]/.test(text)) {
+    const match = /\/bearings(?:[^\r\n<]*)/.exec(text);
+    return match ? match[0].trim() : "/bearings";
+  }
+  return null;
+}
+
+function readPendingRequest(): { request: string; resumes: number } | null {
   try {
     const record = JSON.parse(readFileSync(pendingRequestFile, "utf8"));
-    if (typeof record?.session !== "string" || typeof record?.resumes !== "number") return null;
+    if (typeof record?.request !== "string" || !record.request || typeof record?.resumes !== "number") return null;
     return record;
   } catch {
     return null;
   }
 }
 
-function writePendingRequest(session: string, resumes: number): void {
+function writePendingRequest(request: string, resumes: number): void {
   try {
     mkdirSync(state, { recursive: true });
-    writeFileSync(pendingRequestFile, JSON.stringify({ session, resumes }));
+    writeFileSync(pendingRequestFile, JSON.stringify({ request, resumes }));
   } catch {
   }
+}
+
+function hasBearingsHeadings(text: string): boolean {
+  return bearingsHeadings.every((heading) =>
+    new RegExp(`^#{1,6}[ \\t]+${escapeRegExp(heading)}[ \\t]*#*[ \\t]*$`, "m").test(text),
+  );
 }
 
 function clearPendingRequest(): void {
@@ -584,6 +599,7 @@ export default function (pi: ExtensionAPI) {
   if (process.env.FM_TASK_ID) return;
   let sessionstartGeneration: SessionstartGeneration | null = null;
   let sessionstartExitListenerRegistered = false;
+  let bearingsTurnText = "";
   const cleanupSessionstartOnProcessExit = (): void => {
     const generation = sessionstartGeneration;
     if (!generation) return;
@@ -620,6 +636,7 @@ export default function (pi: ExtensionAPI) {
       : { new: "clear", resume: "resume", fork: "fork" }[reason];
     markLoaded();
     clearPendingRequest();
+    bearingsTurnText = "";
     if (!source) return;
     registerSessionstartExitListener();
     sessionstartGeneration = createSessionstartGeneration(
@@ -632,16 +649,19 @@ export default function (pi: ExtensionAPI) {
     const generation = sessionstartGeneration;
     if (!generation) return;
     const message = await claimSessionstartMessage(generation, ctx);
+    bearingsTurnText = "";
     // Startup work shares this first provider turn with the captain's prompt.
     // Record a displaced Bearings request durably so agent_settled can force
     // its resumption; an unrelated prompt never records one.
-    if (message && isBearingsRequest((_event as { prompt?: unknown }).prompt)) {
-      writePendingRequest(sessionIdFromContext(ctx), 0);
+    const request = bearingsRequest((_event as { prompt?: unknown }).prompt);
+    if (message && request) {
+      writePendingRequest(request, 0);
     }
     return message ? { message } : undefined;
   });
 
-  // The digest is rendered once an assistant reply carries all four headings.
+  // The digest is rendered once the turn's assistant replies carry all four
+  // section headings.
   pi.on?.("message_end", (event) => {
     const message = (event as { message?: { role?: string; content?: unknown } }).message;
     if (message?.role !== "assistant" || !Array.isArray(message.content) || !readPendingRequest()) return;
@@ -649,29 +669,35 @@ export default function (pi: ExtensionAPI) {
       .filter((part: { type?: string }) => part?.type === "text")
       .map((part: { text?: string }) => part.text ?? "")
       .join("\n");
-    if (bearingsHeadings.every((heading) => text.includes(heading))) clearPendingRequest();
+    bearingsTurnText += `${bearingsTurnText ? "\n" : ""}${text}`;
+    if (hasBearingsHeadings(bearingsTurnText)) clearPendingRequest();
   });
 
   pi.on?.("agent_settled", async (event) => {
     const pending = readPendingRequest();
-    if (!pending) return;
-    if ((event as { aborted?: boolean }).aborted || pending.resumes >= pendingRequestResumeLimit) {
-      clearPendingRequest();
+    if (!pending) {
+      bearingsTurnText = "";
       return;
     }
-    writePendingRequest(pending.session, pending.resumes + 1);
+    if ((event as { aborted?: boolean }).aborted || pending.resumes >= pendingRequestResumeLimit) {
+      clearPendingRequest();
+      bearingsTurnText = "";
+      return;
+    }
     try {
       await pi.sendUserMessage(
         encodeFirstmateOperationalInput(
           "turn-end-guard",
-          "PENDING CAPTAIN REQUEST - the initiating `/bearings` request was displaced by session-start work and has not been answered. " +
-            "Startup recovery was a prerequisite, not a replacement: now load the bearings skill, take a fresh snapshot, and render the four-section digest " +
-            "(Captain's Call, Recently Landed, Underway, Charted Next) as your response.",
+          `PENDING CAPTAIN REQUEST - the captain's initiating \`${pending.request}\` request was displaced by session-start work and has not been answered. ` +
+            "Startup recovery was a prerequisite, not a replacement: now load the bearings skill and complete the captain's original request in its original invocation mode " +
+            "(plain, `file`, or `lavish`), including any report artifact or board and answer binding that mode requires, and render its four-section digest as your response.",
         ),
         { deliverAs: "followUp" },
       );
+      writePendingRequest(pending.request, pending.resumes + 1);
     } catch {
     }
+    bearingsTurnText = "";
   });
 
   // Pi's compaction equivalent. Manual compaction is idle and auto-compaction

@@ -24,17 +24,24 @@ chmod +x "$fixture/bin/"*.sh
 EXT="$fixture/.pi/extensions/fm-primary-turnend-guard.ts" FM_HOME="$fixture" \
   FM_ROOT_OVERRIDE="$fixture" node --input-type=module <<'JS'
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const state = `${process.env.FM_HOME}/state`;
 const marker = `${state}/.pi-pending-bearings-request`;
 const handlers = new Map();
 const followUps = [];
+let failSends = 0;
 const pi = {
   on(event, handler) { handlers.set(event, [...(handlers.get(event) ?? []), handler]); },
   sendMessage() {},
-  async sendUserMessage(content, options) { followUps.push({ content, options }); },
+  async sendUserMessage(content, options) {
+    if (failSends > 0) {
+      failSends -= 1;
+      throw new Error("send failed");
+    }
+    followUps.push({ content, options });
+  },
 };
 (await import(pathToFileURL(process.env.EXT).href)).default(pi);
 process.argv.splice(1, process.argv.length, "pi");
@@ -63,14 +70,37 @@ await start("actionable", "actionable", '<skill name="bearings" location="x">\n/
 assert.ok(existsSync(marker), "displaced Bearings request is durably recorded");
 emit("message_end", assistant("Captain, the scout completed."));
 assert.ok(existsSync(marker), "an unrelated reply does not satisfy the request");
+emit("message_end", assistant("I will render Captain's Call, Recently Landed, Underway, Charted Next next."));
+assert.ok(existsSync(marker), "naming the headings inline does not satisfy the request");
 await emit("agent_settled", {});
 assert.equal(followUps.length, 1, "next boundary forces exactly one resumption");
 assert.match(followUps[0].content, /bearings/);
 assert.equal(followUps[0].options.deliverAs, "followUp");
-emit("message_end", assistant(digest));
-assert.ok(!existsSync(marker), "rendered digest clears the pending request");
+emit("message_end", assistant("## Captain's Call\nNone\n## Recently Landed"));
+assert.ok(existsSync(marker), "a partial digest does not satisfy the request");
+emit("message_end", assistant("## Underway\nNone\n## Charted Next\nNone"));
+assert.ok(!existsSync(marker), "a digest split across assistant messages clears the pending request");
 await emit("agent_settled", {});
 assert.equal(followUps.length, 1, "exactly one resumption, no duplicate digest request");
+
+// The original invocation mode is preserved in the resumption follow-up.
+await start("file-mode", "actionable", "/bearings file");
+assert.ok(existsSync(marker), "file-mode request is recorded");
+await emit("agent_settled", {});
+assert.equal(followUps.length, 1, "file-mode request is resumed");
+assert.match(followUps[0].content, /\/bearings file/, "follow-up preserves the original invocation mode");
+await emit("message_end", assistant(digest));
+
+// A failed send does not consume the resume budget.
+await start("send-failure", "actionable", "/bearings");
+failSends = 1;
+await emit("agent_settled", {});
+assert.equal(followUps.length, 0, "failed send delivers nothing");
+assert.ok(existsSync(marker), "failed send keeps the request pending");
+await emit("agent_settled", {});
+assert.equal(followUps.length, 1, "failed send does not consume the resume budget");
+assert.equal(JSON.parse(readFileSync(marker, "utf8")).resumes, 1, "successful send counts one resume");
+await emit("message_end", assistant(digest));
 
 // Empty queue: the agent renders the digest in its first turn; nothing is added.
 await start("empty", "empty", "/bearings");
