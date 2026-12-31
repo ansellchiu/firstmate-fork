@@ -1,0 +1,3 @@
+ok - watch-arm: an already-acknowledged handling confirmation succeeds as a no-op
+ok - watch-arm: a churned generation's handling confirmation reports a mismatch and an arm check keeps it
+ok - watch-arm: a handling confirmation after its successor closed is a no-op or superseded, while dead owners, mismatches, and malformed markers stay rejected

@@ -1,0 +1,83 @@
+### case: wake-close  (script: BASE edbe70c2 bin/fm-watch-arm.sh swapped in)
+== arm a first real watcher cycle, then stop it (publishes downtime)
+watcher: started pid=44110 (beacon fresh)
+watcher: stopped pid=44110
+  marker: pending:downtime:44110.1798684936.7YtcRX | lock pid: <no lock>
+== re-arm the successor as Pi's restoration does
+  watcher: started pid=46800 (beacon fresh) recovery-generation=44110.1798684936.7YtcRX
+  marker: announced:downtime:44110.1798684936.7YtcRX | lock pid: 46800
+== successor delivers a real wake and closes
+  arm2 exit=0
+    watcher: started pid=46800 (beacon fresh) recovery-generation=44110.1798684936.7YtcRX
+    signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.3NxJcK/state/labtask-1.status
+  successor alive? no
+  marker: pending:downtime:46800.1798684983.6hPVnu | lock pid: <no lock>
+== Pi confirmation: --handling-delivered 44110.1798684936.7YtcRX --watcher-pid 46800
+  RESULT exit=1 stderr=[]
+  marker before=pending:downtime:46800.1798684983.6hPVnu after=pending:downtime:46800.1798684983.6hPVnu (unchanged)
+  Pi routes: REJECTED - appends 'watcher: FAILED - handling delivery confirmation was rejected (status=1 ...)'
+driver rc=0
+
+### case: stop-close-ack  (script: BASE edbe70c2 bin/fm-watch-arm.sh swapped in)
+== arm a first real watcher cycle, then stop it (publishes downtime)
+watcher: started pid=50803 (beacon fresh)
+watcher: stopped pid=50803
+  marker: pending:downtime:50803.1798684985.k7ELgU | lock pid: <no lock>
+== re-arm the successor as Pi's restoration does
+  watcher: started pid=52100 (beacon fresh) recovery-generation=50803.1798684985.k7ELgU
+  marker: announced:downtime:50803.1798684985.k7ELgU | lock pid: 52100
+== successor cycle closes (owner stop)
+watcher: stopped pid=52100
+  successor alive? no
+  marker: announced:downtime:50803.1798684985.k7ELgU | lock pid: <no lock>
+== drain acknowledges that same generation G
+  marker: acked:handling:50803.1798684985.k7ELgU | lock pid: <no lock>
+== Pi confirmation: --handling-delivered 50803.1798684985.k7ELgU --watcher-pid 52100
+  RESULT exit=1 stderr=[]
+  marker before=acked:handling:50803.1798684985.k7ELgU after=acked:handling:50803.1798684985.k7ELgU (unchanged)
+  Pi routes: REJECTED - appends 'watcher: FAILED - handling delivery confirmation was rejected (status=1 ...)'
+driver rc=0
+
+### case: ack-then-wake  (script: BASE edbe70c2 bin/fm-watch-arm.sh swapped in)
+== arm a first real watcher cycle, then stop it (publishes downtime)
+watcher: started pid=54603 (beacon fresh)
+watcher: stopped pid=54603
+  marker: pending:downtime:54603.1798684988.x6hoqm | lock pid: <no lock>
+== re-arm the successor as Pi's restoration does
+  watcher: started pid=56181 (beacon fresh) recovery-generation=54603.1798684988.x6hoqm
+  marker: announced:downtime:54603.1798684988.x6hoqm | lock pid: 56181
+== drain presents and acknowledges G while the successor is live
+  marker: acked:handling:54603.1798684988.x6hoqm | lock pid: 56181
+== successor delivers a real wake and closes
+  arm2 exit=0
+    watcher: started pid=56181 (beacon fresh) recovery-generation=54603.1798684988.x6hoqm
+    signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.cCf0tX/state/labtask-2.status
+  successor alive? no
+  marker: pending:downtime:56181.1798685035.mMMQYG | lock pid: <no lock>
+== Pi confirmation: --handling-delivered 54603.1798684988.x6hoqm --watcher-pid 56181
+  RESULT exit=1 stderr=[]
+  marker before=pending:downtime:56181.1798685035.mMMQYG after=pending:downtime:56181.1798685035.mMMQYG (unchanged)
+  Pi routes: REJECTED - appends 'watcher: FAILED - handling delivery confirmation was rejected (status=1 ...)'
+driver rc=0
+
+### case: newer-holder  (script: BASE edbe70c2 bin/fm-watch-arm.sh swapped in)
+== arm a first real watcher cycle, then stop it (publishes downtime)
+watcher: started pid=34752 (beacon fresh)
+watcher: stopped pid=34752
+  marker: pending:downtime:34752.1798685037.xcSskl | lock pid: <no lock>
+== re-arm the successor as Pi's restoration does
+  watcher: started pid=37823 (beacon fresh) recovery-generation=34752.1798685037.xcSskl
+  marker: announced:downtime:34752.1798685037.xcSskl | lock pid: 37823
+== successor cycle closes (owner stop)
+watcher: stopped pid=37823
+  successor alive? no
+  marker: announced:downtime:34752.1798685037.xcSskl | lock pid: <no lock>
+== a newer successor now holds the lock
+    watcher: started pid=39735 (beacon fresh)
+  marker: announced:downtime:34752.1798685037.xcSskl | lock pid: 39735
+== Pi confirmation: --handling-delivered 34752.1798685037.xcSskl --watcher-pid 37823
+  RESULT exit=1 stderr=[]
+  marker before=announced:downtime:34752.1798685037.xcSskl after=announced:downtime:34752.1798685037.xcSskl (unchanged)
+  Pi routes: REJECTED - appends 'watcher: FAILED - handling delivery confirmation was rejected (status=1 ...)'
+driver rc=0
+

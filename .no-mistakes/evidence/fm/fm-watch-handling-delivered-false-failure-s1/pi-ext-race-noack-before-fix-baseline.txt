@@ -1,0 +1,28 @@
+### Pi extension race drive (noack); real arm script: BASE edbe70c2 swapped in
+tool result: "watcher: started Pi extension arm child 1; future ordinary re-arms are automatic; call fm_watch_arm_pi again only after a later notification says the cycle is missing, failed, or unhealthy"
+prompts delivered to main: 2
+--- prompt 1 ---
+⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.JOHl3Z/state/labtask.status
+
+watcher: FAILED - handling delivery confirmation was rejected (status=1 generation=83753.1798685547.efg9OY watcherPid=66555)
+
+Run bin/fm-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned.
+--- prompt 2 ---
+⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.JOHl3Z/state/race.status
+
+Run bin/fm-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned.
+HARD FAILURE APPENDIX PRESENT: YES
+host exit=0
+--- race log (wrapper + real confirmation) ---
+confirm requested generation=83753.1798685547.efg9OY watcherPid=66555 marker=announced:downtime:83753.1798685547.efg9OY lockpid=66555
+successor closed first: alive=no lockpid=none marker=pending:downtime:66555.1798685594.kZioRU
+confirm rc=1
+later confirmation (not forced) generation=83753.1798685547.efg9OY watcherPid=66555
+later confirmation (not forced) generation=66555.1798685594.kZioRU watcherPid=47101
+--- Pi extension diagnostic log (state/.watch-extension.log) ---
+2026-12-31T02:52:27.985Z pid=83591 restore attempt=0 predecessor=83602 start=ok pid=66457
+2026-12-31T02:53:15.308Z pid=83591 confirm generation=83753.1798685547.efg9OY watcherPid=66555 result=rejected
+2026-12-31T02:53:15.309Z pid=83591 retire pid=66555 reason=confirm-failure
+2026-12-31T02:53:15.311Z pid=83591 restore attempt=0 predecessor=66457 start=ok pid=46976
+2026-12-31T02:53:16.332Z pid=83591 confirm generation=66555.1798685594.kZioRU watcherPid=47101 result=confirmed
+teardown: no leftover lab processes

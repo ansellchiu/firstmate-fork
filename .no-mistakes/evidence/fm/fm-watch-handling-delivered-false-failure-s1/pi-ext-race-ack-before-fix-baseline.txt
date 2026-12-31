@@ -1,0 +1,29 @@
+### Pi extension race drive (ack); real arm script: BASE edbe70c2 swapped in
+tool result: "watcher: started Pi extension arm child 1; future ordinary re-arms are automatic; call fm_watch_arm_pi again only after a later notification says the cycle is missing, failed, or unhealthy"
+prompts delivered to main: 2
+--- prompt 1 ---
+⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.H1g9wK/state/labtask.status
+
+watcher: FAILED - handling delivery confirmation was rejected (status=1 generation=57018.1798685648.9TgBi5 watcherPid=34175)
+
+Run bin/fm-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned.
+--- prompt 2 ---
+⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.H1g9wK/state/race.status
+
+Run bin/fm-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned.
+HARD FAILURE APPENDIX PRESENT: YES
+host exit=0
+--- race log (wrapper + real confirmation) ---
+confirm requested generation=57018.1798685648.9TgBi5 watcherPid=34175 marker=announced:downtime:57018.1798685648.9TgBi5 lockpid=34175
+drain acknowledged generation while successor live: marker=acked:handling:57018.1798685648.9TgBi5
+successor closed first: alive=no lockpid=none marker=pending:downtime:34175.1798685695.sEpU2S
+confirm rc=1
+later confirmation (not forced) generation=57018.1798685648.9TgBi5 watcherPid=34175
+later confirmation (not forced) generation=34175.1798685695.sEpU2S watcherPid=11361
+--- Pi extension diagnostic log (state/.watch-extension.log) ---
+2026-12-31T02:54:08.926Z pid=56547 restore attempt=0 predecessor=56618 start=ok pid=34052
+2026-12-31T02:54:56.224Z pid=56547 confirm generation=57018.1798685648.9TgBi5 watcherPid=34175 result=rejected
+2026-12-31T02:54:56.225Z pid=56547 retire pid=34175 reason=confirm-failure
+2026-12-31T02:54:56.231Z pid=56547 restore attempt=0 predecessor=34052 start=ok pid=11145
+2026-12-31T02:54:57.588Z pid=56547 confirm generation=34175.1798685695.sEpU2S watcherPid=11361 result=confirmed
+teardown: no leftover lab processes

@@ -1,0 +1,25 @@
+### Pi extension race drive (ack); real arm script: HEAD 418f71fc
+tool result: "watcher: started Pi extension arm child 1; future ordinary re-arms are automatic; call fm_watch_arm_pi again only after a later notification says the cycle is missing, failed, or unhealthy"
+prompts delivered to main: 2
+--- prompt 1 ---
+⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.FbTsUm/state/labtask.status
+
+Run bin/fm-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned.
+--- prompt 2 ---
+⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.FbTsUm/state/race.status
+
+Run bin/fm-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned.
+HARD FAILURE APPENDIX PRESENT: no
+host exit=0
+--- race log (wrapper + real confirmation) ---
+confirm requested generation=91969.1798685440.5qpmC9 watcherPid=69997 marker=announced:downtime:91969.1798685440.5qpmC9 lockpid=69997
+drain acknowledged generation while successor live: marker=acked:handling:91969.1798685440.5qpmC9
+successor closed first: alive=no lockpid=none marker=pending:downtime:69997.1798685487.uyDSSw
+confirm rc=3
+later confirmation (not forced) generation=69997.1798685487.uyDSSw watcherPid=58718
+--- Pi extension diagnostic log (state/.watch-extension.log) ---
+2026-12-31T02:50:40.490Z pid=91157 restore attempt=0 predecessor=91292 start=ok pid=69959
+2026-12-31T02:51:27.760Z pid=91157 confirm generation=91969.1798685440.5qpmC9 watcherPid=69997 result=superseded
+2026-12-31T02:51:28.144Z pid=91157 restore attempt=0 predecessor=69959 start=ok pid=58590
+2026-12-31T02:51:29.024Z pid=91157 confirm generation=69997.1798685487.uyDSSw watcherPid=58718 result=confirmed
+teardown: no leftover lab processes

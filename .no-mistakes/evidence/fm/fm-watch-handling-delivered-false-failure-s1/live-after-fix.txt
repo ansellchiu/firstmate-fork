@@ -1,0 +1,153 @@
+### case: wake-close  (script: 418f71fc clean)
+== arm a first real watcher cycle, then stop it (publishes downtime)
+watcher: started pid=5112 (beacon fresh)
+watcher: stopped pid=5112
+  marker: pending:downtime:5112.1798684820.PPXQm5 | lock pid: <no lock>
+== re-arm the successor as Pi's restoration does
+  watcher: started pid=7442 (beacon fresh) recovery-generation=5112.1798684820.PPXQm5
+  marker: announced:downtime:5112.1798684820.PPXQm5 | lock pid: 7442
+== successor delivers a real wake and closes
+  arm2 exit=0
+    watcher: started pid=7442 (beacon fresh) recovery-generation=5112.1798684820.PPXQm5
+    signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.DdDce8/state/labtask-1.status
+  successor alive? no
+  marker: pending:downtime:7442.1798684851.HzP65y | lock pid: <no lock>
+== Pi confirmation: --handling-delivered 5112.1798684820.PPXQm5 --watcher-pid 7442
+  RESULT exit=3 stderr=[]
+  marker before=pending:downtime:7442.1798684851.HzP65y after=pending:downtime:7442.1798684851.HzP65y (unchanged)
+  Pi routes: superseded - no failure appendix
+driver rc=0
+
+### case: stop-close-ack  (script: 418f71fc clean)
+== arm a first real watcher cycle, then stop it (publishes downtime)
+watcher: started pid=84735 (beacon fresh)
+watcher: stopped pid=84735
+  marker: pending:downtime:84735.1798684854.gcJjIN | lock pid: <no lock>
+== re-arm the successor as Pi's restoration does
+  watcher: started pid=88864 (beacon fresh) recovery-generation=84735.1798684854.gcJjIN
+  marker: announced:downtime:84735.1798684854.gcJjIN | lock pid: 88864
+== successor cycle closes (owner stop)
+watcher: stopped pid=88864
+  successor alive? no
+  marker: announced:downtime:84735.1798684854.gcJjIN | lock pid: <no lock>
+== drain acknowledges that same generation G
+  marker: acked:handling:84735.1798684854.gcJjIN | lock pid: <no lock>
+== Pi confirmation: --handling-delivered 84735.1798684854.gcJjIN --watcher-pid 88864
+  RESULT exit=0 stderr=[]
+  marker before=acked:handling:84735.1798684854.gcJjIN after=acked:handling:84735.1798684854.gcJjIN (unchanged)
+  Pi routes: confirmed - no failure appendix
+driver rc=0
+
+### case: ack-then-wake  (script: 418f71fc clean)
+== arm a first real watcher cycle, then stop it (publishes downtime)
+watcher: started pid=95717 (beacon fresh)
+watcher: stopped pid=95717
+  marker: pending:downtime:95717.1798684857.T84uAt | lock pid: <no lock>
+== re-arm the successor as Pi's restoration does
+  watcher: started pid=99935 (beacon fresh) recovery-generation=95717.1798684857.T84uAt
+  marker: announced:downtime:95717.1798684857.T84uAt | lock pid: 99935
+== drain presents and acknowledges G while the successor is live
+  marker: acked:handling:95717.1798684857.T84uAt | lock pid: 99935
+== successor delivers a real wake and closes
+  arm2 exit=0
+    watcher: started pid=99935 (beacon fresh) recovery-generation=95717.1798684857.T84uAt
+    signal: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.I7mVkh/state/labtask-2.status
+  successor alive? no
+  marker: pending:downtime:99935.1798684904.0P51Qs | lock pid: <no lock>
+== Pi confirmation: --handling-delivered 95717.1798684857.T84uAt --watcher-pid 99935
+  RESULT exit=3 stderr=[]
+  marker before=pending:downtime:99935.1798684904.0P51Qs after=pending:downtime:99935.1798684904.0P51Qs (unchanged)
+  Pi routes: superseded - no failure appendix
+driver rc=0
+
+### case: newer-holder  (script: 418f71fc clean)
+== arm a first real watcher cycle, then stop it (publishes downtime)
+watcher: started pid=88878 (beacon fresh)
+watcher: stopped pid=88878
+  marker: pending:downtime:88878.1798684906.ROIAUQ | lock pid: <no lock>
+== re-arm the successor as Pi's restoration does
+  watcher: started pid=91593 (beacon fresh) recovery-generation=88878.1798684906.ROIAUQ
+  marker: announced:downtime:88878.1798684906.ROIAUQ | lock pid: 91593
+== successor cycle closes (owner stop)
+watcher: stopped pid=91593
+  successor alive? no
+  marker: announced:downtime:88878.1798684906.ROIAUQ | lock pid: <no lock>
+== a newer successor now holds the lock
+    watcher: started pid=93286 (beacon fresh)
+  marker: announced:downtime:88878.1798684906.ROIAUQ | lock pid: 93286
+== Pi confirmation: --handling-delivered 88878.1798684906.ROIAUQ --watcher-pid 91593
+  RESULT exit=3 stderr=[]
+  marker before=announced:downtime:88878.1798684906.ROIAUQ after=announced:downtime:88878.1798684906.ROIAUQ (unchanged)
+  Pi routes: superseded - no failure appendix
+driver rc=0
+
+### case: live-happy  (script: 418f71fc clean)
+== arm a first real watcher cycle, then stop it (publishes downtime)
+watcher: started pid=95856 (beacon fresh)
+watcher: stopped pid=95856
+  marker: pending:downtime:95856.1798684910.sYDMvT | lock pid: <no lock>
+== re-arm the successor as Pi's restoration does
+  watcher: started pid=98433 (beacon fresh) recovery-generation=95856.1798684910.sYDMvT
+  marker: announced:downtime:95856.1798684910.sYDMvT | lock pid: 98433
+  successor alive? yes
+  marker: announced:downtime:95856.1798684910.sYDMvT | lock pid: 98433
+== Pi confirmation: --handling-delivered 95856.1798684910.sYDMvT --watcher-pid 98433
+  RESULT exit=0 stderr=[]
+  marker before=announced:downtime:95856.1798684910.sYDMvT after=announced:handling:95856.1798684910.sYDMvT (CHANGED)
+  Pi routes: confirmed - no failure appendix
+driver rc=0
+
+### case: dead-holder  (script: 418f71fc clean)
+== arm a first real watcher cycle, then stop it (publishes downtime)
+watcher: started pid=3450 (beacon fresh)
+watcher: stopped pid=3450
+  marker: pending:downtime:3450.1798684913.hHy22l | lock pid: <no lock>
+== re-arm the successor as Pi's restoration does
+  watcher: started pid=7106 (beacon fresh) recovery-generation=3450.1798684913.hHy22l
+  marker: announced:downtime:3450.1798684913.hHy22l | lock pid: 7106
+== successor watcher SIGKILLed (dies holding the lock)
+  successor alive? no
+  marker: announced:downtime:3450.1798684913.hHy22l | lock pid: 7106
+== Pi confirmation: --handling-delivered 3450.1798684913.hHy22l --watcher-pid 7106
+  RESULT exit=1 stderr=[watcher: handling successor pid=7106 died still holding the watcher lock ]
+  marker before=announced:downtime:3450.1798684913.hHy22l after=announced:downtime:3450.1798684913.hHy22l (unchanged)
+  Pi routes: REJECTED - appends 'watcher: FAILED - handling delivery confirmation was rejected (status=1 ...)'
+driver rc=0
+
+### case: identity-mismatch  (script: 418f71fc clean)
+== arm a first real watcher cycle, then stop it (publishes downtime)
+watcher: started pid=11349 (beacon fresh)
+watcher: stopped pid=11349
+  marker: pending:downtime:11349.1798684916.XVdVGm | lock pid: <no lock>
+== re-arm the successor as Pi's restoration does
+  watcher: started pid=14278 (beacon fresh) recovery-generation=11349.1798684916.XVdVGm
+  marker: announced:downtime:11349.1798684916.XVdVGm | lock pid: 14278
+== lock re-stamped with a foreign identity for the live successor
+  successor alive? yes
+  marker: announced:downtime:11349.1798684916.XVdVGm | lock pid: 14278
+== Pi confirmation: --handling-delivered 11349.1798684916.XVdVGm --watcher-pid 14278
+  RESULT exit=1 stderr=[watcher: the watcher lock does not match successor pid=14278 (home, path, or identity differ) ]
+  marker before=announced:downtime:11349.1798684916.XVdVGm after=announced:downtime:11349.1798684916.XVdVGm (unchanged)
+  Pi routes: REJECTED - appends 'watcher: FAILED - handling delivery confirmation was rejected (status=1 ...)'
+driver rc=0
+
+### case: garbage-marker  (script: 418f71fc clean)
+== arm a first real watcher cycle, then stop it (publishes downtime)
+watcher: started pid=16948 (beacon fresh)
+watcher: stopped pid=16948
+  marker: pending:downtime:16948.1798684919.3bTWwv | lock pid: <no lock>
+== re-arm the successor as Pi's restoration does
+  watcher: started pid=19170 (beacon fresh) recovery-generation=16948.1798684919.3bTWwv
+  marker: announced:downtime:16948.1798684919.3bTWwv | lock pid: 19170
+== successor cycle closes (owner stop)
+watcher: stopped pid=19170
+  successor alive? no
+  marker: announced:downtime:16948.1798684919.3bTWwv | lock pid: <no lock>
+== marker becomes unreadable
+  marker: garbage | lock pid: <no lock>
+== Pi confirmation: --handling-delivered 16948.1798684919.3bTWwv --watcher-pid 19170
+  RESULT exit=1 stderr=[watcher: recovery marker is unreadable after successor pid=19170 closed ]
+  marker before=garbage after=garbage (unchanged)
+  Pi routes: REJECTED - appends 'watcher: FAILED - handling delivery confirmation was rejected (status=1 ...)'
+driver rc=0
+
