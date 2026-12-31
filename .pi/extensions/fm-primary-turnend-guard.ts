@@ -63,7 +63,10 @@ function writePendingRequest(request: string, resumes: number): void {
 
 function hasBearingsHeadings(text: string): boolean {
   return bearingsHeadings.every((heading) =>
-    new RegExp(`^#{1,6}[ \\t]+${escapeRegExp(heading)}[ \\t]*#*[ \\t]*$`, "m").test(text),
+    new RegExp(
+      `^[ \\t]*(?:(?:#{1,6}|\\d+[.)]|[-+*])[ \\t]+|\\*\\*|__|\\*|_)*${escapeRegExp(heading).replace("'", "['\u2019]")}(?![A-Za-z0-9])`,
+      "m",
+    ).test(text),
   );
 }
 

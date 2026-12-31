@@ -85,6 +85,19 @@ assert.ok(!existsSync(marker), "a digest split across assistant messages clears 
 await emit("agent_settled", {});
 assert.equal(followUps.length, 1, "exactly one resumption, no duplicate digest request");
 
+// The skill's chat-response contract fixes section names and order, not markup:
+// its own numbered bold-label form, and a curly apostrophe, render the digest.
+for (const [id, rendered] of [
+  ["numbered-bold", "1. **Captain's Call** - Nothing needs your action right now.\n2. **Recently Landed** - No recent completions are in the current baseline.\n3. **Underway** - Nothing is underway.\n4. **Charted Next** - Nothing is queued."],
+  ["underscore-curly", "- __Captain\u2019s Call__\nNone\n\n**Recently Landed**\nNone\n\n**Underway**\nNone\n\n**Charted Next**\nNone"],
+]) {
+  await start(id, "actionable", "/bearings");
+  emit("message_end", assistant(rendered));
+  assert.ok(!existsSync(marker), `${id} digest clears the pending request`);
+  await emit("agent_settled", {});
+  assert.equal(followUps.length, 0, `${id} digest gets no duplicate resumption`);
+}
+
 // The original invocation mode is preserved in the resumption follow-up.
 await start("file-mode", "actionable", "/bearings file");
 assert.ok(existsSync(marker), "file-mode request is recorded");
