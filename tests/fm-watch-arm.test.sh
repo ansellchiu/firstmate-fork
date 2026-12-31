@@ -1717,7 +1717,8 @@ test_reaper_stops_a_tracked_watcher() {
 # A handling-delivery confirmation for an episode the drain already
 # acknowledged must succeed as a no-op when the generation matches: the pid is
 # alive and holds the lock, so the handling is already retired, not rejected.
-# A mismatched generation, a dead pid, and a lock mismatch stay rejections.
+# A mismatched generation, a dead pid the lock still names, and a lock
+# mismatch stay rejections.
 test_handling_delivered_accepts_already_acked_generation() {
   local dir home state pid identity generation status dead
   dir=$(make_case handling-delivered-acked)
@@ -1728,6 +1729,7 @@ test_handling_delivered_accepts_already_acked_generation() {
   pid=$!
   identity=$(bash -c '. "$1"; fm_pid_identity "$2"' _ "$ROOT/bin/fm-wake-lib.sh" "$pid") \
     || fail "could not read the fixture watcher identity"
+  printf '%s\n' "$pid" > "$state/.watch.lock/pid"
   printf '%s' "$home" > "$state/.watch.lock/fm-home"
   printf '%s' "$WATCH" > "$state/.watch.lock/watcher-path"
   printf '%s' "$identity" > "$state/.watch.lock/pid-identity"
@@ -1754,9 +1756,12 @@ test_handling_delivered_accepts_already_acked_generation() {
   sleep 0 &
   dead=$!
   wait "$dead" 2>/dev/null || true
+  printf '%s\n' "$dead" > "$state/.watch.lock/pid"
   FM_HOME="$home" FM_STATE_OVERRIDE="$state" "$WATCH_ARM" --handling-delivered "$generation" \
     --watcher-pid "$dead" 2>/dev/null
-  expect_code 1 "$?" "a dead watcher pid must stay rejected"
+  status=$?
+  printf '%s\n' "$pid" > "$state/.watch.lock/pid"
+  expect_code 1 "$status" "a dead watcher pid the lock still names must stay rejected"
   printf 'foreign-identity\n' > "$state/.watch.lock/pid-identity"
   FM_HOME="$home" FM_STATE_OVERRIDE="$state" "$WATCH_ARM" --handling-delivered "$generation" \
     --watcher-pid "$pid" 2>/dev/null
@@ -1826,6 +1831,147 @@ test_handling_delivered_rejects_a_superseded_generation() {
   kill -KILL "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
   pass "watch-arm: a churned generation's handling confirmation reports a mismatch and an arm check keeps it"
+}
+
+# Point this home's watcher lock at <pid>, as a live watcher's claim does.
+claim_fixture_watch_lock() {  # <home> <state> <pid> [identity]
+  local home=$1 state=$2 pid=$3 identity=${4:-}
+  mkdir -p "$state/.watch.lock"
+  if [ -z "$identity" ]; then
+    identity=$(bash -c '. "$1"; fm_pid_identity "$2"' _ "$ROOT/bin/fm-wake-lib.sh" "$pid") \
+      || fail "could not read the fixture watcher identity"
+  fi
+  printf '%s\n' "$pid" > "$state/.watch.lock/pid"
+  printf '%s' "$home" > "$state/.watch.lock/fm-home"
+  printf '%s' "$WATCH" > "$state/.watch.lock/watcher-path"
+  printf '%s' "$identity" > "$state/.watch.lock/pid-identity"
+}
+
+# Close a fixture successor the way an ordinary watcher close does: the
+# process exits, its close republishes downtime, and it releases the lock.
+close_fixture_successor() {  # <state> <pid>
+  local state=$1 pid=$2
+  kill -KILL "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  FM_STATE_OVERRIDE="$state" bash -c '. "$1"; fm_recovery_marker_publish "$2" downtime' \
+    _ "$ROOT/bin/fm-wake-lib.sh" "$state/.watcher-down" \
+    || fail "the fixture successor close could not republish downtime"
+  rm -rf -- "$state/.watch.lock"
+}
+
+# A handling confirmation can run after its named successor already closed:
+# the successor delivered its own wake and released the lock before the
+# confirmation was spawned. That is a healthy cycle, not a rejection. Both
+# orders are forced: the drain acknowledging the generation before the
+# confirmation runs (a retired episode, confirmed as a no-op) and the
+# confirmation running first (the closed successor's own close now carries
+# the episode, so it reports superseded and writes no handling state). A
+# successor that died still holding the lock, a lock that names the
+# successor under another identity, and an unreadable marker stay distinct
+# rejections.
+test_handling_delivered_after_its_successor_closed() {
+  local dir home state pid newer generation err status
+  dir=$(make_case handling-delivered-closed-successor)
+  home="$dir/home"
+  state="$dir/state"
+  err="$dir/confirm.err"
+  mkdir -p "$home/data" "$state"
+
+  # Order 1: the successor closes, then the drain acknowledges, then the
+  # confirmation runs.
+  sleep 60 &
+  pid=$!
+  claim_fixture_watch_lock "$home" "$state" "$pid"
+  FM_STATE_OVERRIDE="$state" bash -c '. "$1"; fm_recovery_marker_publish "$2" downtime' \
+    _ "$ROOT/bin/fm-wake-lib.sh" "$state/.watcher-down" \
+    || fail "could not publish the fixture downtime episode"
+  generation=$(recovery_marker_generation "$state/.watcher-down")
+  [ -n "$generation" ] || fail "published episode left no recovery generation"
+  close_fixture_successor "$state" "$pid"
+  FM_STATE_OVERRIDE="$state" bash -c '. "$1"; fm_recovery_marker_begin_handling "$2" && fm_recovery_marker_ack "$2" "$3"' \
+    _ "$ROOT/bin/fm-wake-lib.sh" "$state/.watcher-down" "$generation" \
+    || fail "the fixture drain could not acknowledge the episode"
+  FM_HOME="$home" FM_STATE_OVERRIDE="$state" "$WATCH_ARM" --handling-delivered "$generation" \
+    --watcher-pid "$pid" 2>"$err"
+  expect_code 0 "$?" "an acknowledged episode whose successor already closed must confirm as a no-op ($(cat "$err"))"
+  case "$(cat "$state/.watcher-down")" in
+    acked:*:"$generation") ;;
+    *) fail "the no-op confirmation changed the retired episode: $(cat "$state/.watcher-down")" ;;
+  esac
+
+  # Order 2: the successor closes, the confirmation runs before any drain,
+  # and a newer successor holds the lock by then.
+  FM_STATE_OVERRIDE="$state" bash -c '. "$1"; fm_recovery_marker_publish "$2" downtime' \
+    _ "$ROOT/bin/fm-wake-lib.sh" "$state/.watcher-down" \
+    || fail "could not publish the second fixture episode"
+  generation=$(recovery_marker_generation "$state/.watcher-down")
+  sleep 60 &
+  pid=$!
+  claim_fixture_watch_lock "$home" "$state" "$pid"
+  close_fixture_successor "$state" "$pid"
+  FM_HOME="$home" FM_STATE_OVERRIDE="$state" "$WATCH_ARM" --handling-delivered "$generation" \
+    --watcher-pid "$pid" 2>"$err"
+  expect_code 3 "$?" "a confirmation after its successor closed must report superseded, not rejected ($(cat "$err"))"
+  case "$(cat "$state/.watcher-down")" in
+    pending:downtime:"$generation") ;;
+    *) fail "a closed successor's confirmation must not begin handling: $(cat "$state/.watcher-down")" ;;
+  esac
+  sleep 60 &
+  newer=$!
+  claim_fixture_watch_lock "$home" "$state" "$newer"
+  FM_HOME="$home" FM_STATE_OVERRIDE="$state" "$WATCH_ARM" --handling-delivered "$generation" \
+    --watcher-pid "$pid" 2>"$err"
+  expect_code 3 "$?" "a confirmation whose successor a newer watcher replaced must report superseded ($(cat "$err"))"
+  case "$(cat "$state/.watcher-down")" in
+    pending:downtime:"$generation") ;;
+    *) fail "a replaced successor's confirmation must not begin handling: $(cat "$state/.watcher-down")" ;;
+  esac
+  FM_STATE_OVERRIDE="$state" bash -c '. "$1"; fm_recovery_marker_begin_handling "$2" && fm_recovery_marker_ack "$2" "$3"' \
+    _ "$ROOT/bin/fm-wake-lib.sh" "$state/.watcher-down" "$generation" \
+    || fail "the episode a closed successor left must still be acknowledgeable"
+
+  # A successor that died still holding the lock is a genuinely dead owner.
+  FM_STATE_OVERRIDE="$state" bash -c '. "$1"; fm_recovery_marker_publish "$2" downtime' \
+    _ "$ROOT/bin/fm-wake-lib.sh" "$state/.watcher-down" \
+    || fail "could not publish the third fixture episode"
+  generation=$(recovery_marker_generation "$state/.watcher-down")
+  sleep 60 &
+  pid=$!
+  claim_fixture_watch_lock "$home" "$state" "$pid"
+  kill -KILL "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  FM_HOME="$home" FM_STATE_OVERRIDE="$state" "$WATCH_ARM" --handling-delivered "$generation" \
+    --watcher-pid "$pid" 2>"$err"
+  expect_code 1 "$?" "a successor that died holding the lock must stay rejected"
+  grep -q "pid=$pid died still holding the watcher lock" "$err" \
+    || fail "a dead-owner rejection must say so: $(cat "$err")"
+
+  # A lock that names a live successor under another identity is a mismatch.
+  claim_fixture_watch_lock "$home" "$state" "$newer" foreign-identity
+  FM_HOME="$home" FM_STATE_OVERRIDE="$state" "$WATCH_ARM" --handling-delivered "$generation" \
+    --watcher-pid "$newer" 2>"$err"
+  expect_code 1 "$?" "a lock identity mismatch must stay rejected"
+  grep -q "does not match successor pid=$newer" "$err" \
+    || fail "a mismatch rejection must say so: $(cat "$err")"
+
+  # An unreadable marker is rejected whether or not the successor is live.
+  claim_fixture_watch_lock "$home" "$state" "$newer"
+  printf 'garbage\n' > "$state/.watcher-down"
+  FM_HOME="$home" FM_STATE_OVERRIDE="$state" "$WATCH_ARM" --handling-delivered "$generation" \
+    --watcher-pid "$newer" 2>"$err"
+  status=$?
+  expect_code 1 "$status" "a malformed marker with a live successor must stay rejected"
+  grep -q "recovery marker is unreadable" "$err" \
+    || fail "a malformed-marker rejection must say so: $(cat "$err")"
+  rm -rf -- "$state/.watch.lock"
+  FM_HOME="$home" FM_STATE_OVERRIDE="$state" "$WATCH_ARM" --handling-delivered "$generation" \
+    --watcher-pid "$pid" 2>"$err"
+  expect_code 1 "$?" "a malformed marker after the successor closed must stay rejected"
+  grep -q "recovery marker is unreadable" "$err" \
+    || fail "a malformed-marker rejection must say so: $(cat "$err")"
+  kill -KILL "$newer" 2>/dev/null || true
+  wait "$newer" 2>/dev/null || true
+  pass "watch-arm: a handling confirmation after its successor closed is a no-op or superseded, while dead owners, mismatches, and malformed markers stay rejected"
 }
 
 # The OpenCode arm plugin must decide whether to arm with the shared supervision
@@ -1993,6 +2139,7 @@ test_downtime_marker_does_not_follow_symlink
 test_stop_ends_the_home_watcher_and_publishes_downtime
 test_handling_delivered_accepts_already_acked_generation
 test_handling_delivered_rejects_a_superseded_generation
+test_handling_delivered_after_its_successor_closed
 test_take_over_attaches_to_a_cycle_the_named_arm_does_not_own
 test_take_over_owns_a_fresh_cycle_and_keeps_queued_work_surfacing
 test_take_over_preserves_downtime_from_watcher_self_exit

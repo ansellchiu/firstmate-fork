@@ -97,6 +97,18 @@
 # Any other watcher, or one that outlives the stop,
 # is attached to exactly as a plain arm attaches.
 #
+# --handling-delivered <generation> --watcher-pid <pid>: confirm that recovery
+# episode <generation> was handed to handling while successor <pid> runs. It
+# begins handling and exits 0 while <pid> is alive and holds this home's lock;
+# an episode the drain already acknowledged confirms as a no-op (0). When the
+# lock no longer names <pid> because that successor's cycle already closed,
+# it writes nothing and reports the episode against the marker: 0 for that
+# generation acknowledged, 3 for it still open (the close carries it forward)
+# or for a newer generation. Exit 3 likewise reports a live successor's
+# generation mismatch. It exits 1 with a typed stderr line for a successor
+# that died still holding the lock, a lock that names <pid> under another
+# home, path, or identity, or an unreadable marker.
+#
 # --stop: the same home-scoped stop without re-arming, for an owner that ends
 # its own supervision cycle on purpose (the supervision host's park boundary,
 # bin/fm-supervision-host.sh). The stopped watcher publishes downtime exactly
@@ -610,10 +622,44 @@ case "${1:-}" in
   *) echo "usage: $(basename "$0") [--restart | --stop | --take-over ARM_PID | --handling-delivered GENERATION --watcher-pid PID]" >&2; exit 2 ;;
 esac
 
+# Confirm the handling handoff for <generation> to successor <pid> (header,
+# --handling-delivered). Exits 0 when handling began or the episode is already
+# retired, 3 when the episode moved on without this confirmation, and 1 with a
+# typed stderr line when the confirmation is rejected.
+confirm_handling_delivery() {
+  local lock_pid rc
+  if fm_pid_alive "$handling_watcher_pid" \
+    && fm_watcher_lock_matches_pid "$STATE" "$WATCH" "$handling_watcher_pid" "$FM_HOME"; then
+    fm_recovery_marker_begin_handling "$STATE/.watcher-down" "$handling_generation"
+    rc=$?
+    [ "$rc" -ne 1 ] || echo "watcher: recovery marker is unreadable or could not begin handling" >&2
+    return "$rc"
+  fi
+  lock_pid=$(cat "$WATCH_LOCK/pid" 2>/dev/null || true)
+  if [ "$lock_pid" = "$handling_watcher_pid" ]; then
+    if fm_pid_alive "$handling_watcher_pid"; then
+      echo "watcher: the watcher lock does not match successor pid=$handling_watcher_pid (home, path, or identity differ)" >&2
+    else
+      echo "watcher: handling successor pid=$handling_watcher_pid died still holding the watcher lock" >&2
+    fi
+    return 1
+  fi
+  # The lock no longer names the successor: its cycle closed (it released the
+  # lock, or a newer watcher holds it) before this confirmation ran. That close
+  # republished the episode for the next restoration, so write nothing here.
+  if ! fm_recovery_marker_snapshot "$STATE/.watcher-down" || [ -z "$FM_RECOVERY_MARKER_TOKEN" ]; then
+    echo "watcher: recovery marker is unreadable after successor pid=$handling_watcher_pid closed" >&2
+    return 1
+  fi
+  [ "${FM_RECOVERY_MARKER_TOKEN##*:}" = "$handling_generation" ] || return 3
+  case "$FM_RECOVERY_MARKER_TOKEN" in
+    acked:*) return 0 ;;
+    *) return 3 ;;
+  esac
+}
+
 if [ "$mode" = handling-delivered ]; then
-  fm_pid_alive "$handling_watcher_pid" \
-    && fm_watcher_lock_matches_pid "$STATE" "$WATCH" "$handling_watcher_pid" "$FM_HOME" \
-    && fm_recovery_marker_begin_handling "$STATE/.watcher-down" "$handling_generation"
+  confirm_handling_delivery
   exit $?
 fi
 
