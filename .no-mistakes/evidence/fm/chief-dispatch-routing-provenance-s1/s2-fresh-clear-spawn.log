@@ -1,0 +1,48 @@
+== current config sha256: 54eb48b27231efc19557248496d0f9299bf1be7589bb9d063be87321f8781dfa
+
+$ bin/fm-dispatch-resolve.sh /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/data/t-stale/brief.md --project demo
+dispatch-resolve:
+  status: clear
+  model: jev-lab   latency_ms: 11   tokens: 100/12
+  rule: rule_1 (Complex architecture or hard debugging.)   confidence: 0.94
+  probabilities: rule_1=0.94 rule_2=0.03 default=0.03
+  note: rule matched
+  candidate: claude:claude-opus-5-6  provider=claude  -> eligible (quota ranking off: home declares a single shared quota)
+  profile: --harness 'claude' --model 'claude-opus-5-6' --effort 'medium'
+[exit 0]
+-- task record:
+{"task":"t-stale","status":"clear","profile":{"harness":"claude","model":"claude-opus-5-6","effort":"medium"},"rules_sha256":"54eb48b27231efc19557248496d0f9299bf1be7589bb9d063be87321f8781dfa","routing_authority":"local","inherit_generation":null}
+== try old stale model against the fresh V2 clear record:
+
+$ bin/fm-spawn.sh t-stale /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/projects/demo --scout --harness claude --model claude-opus-5-5 --effort medium
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU
+error: launch flags do not match the clear dispatch selection --harness claude --model claude-opus-5-6 --effort medium recorded in /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/data/t-stale/dispatch-resolution.json; pass those flags with no raw launch command, or record this task's override with --dispatch-override <reason>
+[exit 1]
+== launch with the V2 clear selection:
+
+$ bin/fm-spawn.sh t-stale /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/projects/demo --scout --harness claude --model claude-opus-5-6 --effort medium
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU
+spawned t-stale harness=claude kind=scout window=primary:fm-t-stale worktree=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/treehouse/.treehouse/demo-907cb4/1/demo
+[exit 0]
+-- state/t-stale.meta:
+window=primary:fm-t-stale
+endpoint_task_id=t-stale
+worktree=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/treehouse/.treehouse/demo-907cb4/1/demo
+project=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/projects/demo
+harness=claude
+approval_mode=bypass
+kind=scout
+tasktmp=/tmp/fm-t-stale
+model=claude-opus-5-6
+effort=medium
+dispatch_rules_sha256=54eb48b27231efc19557248496d0f9299bf1be7589bb9d063be87321f8781dfa
+dispatch_authority=local
+dispatch_status=clear
+dispatch_match=clear
+launch_model_arg=claude-opus-5-6
+effective_model_status=unverified
+busy_gen=g1798708379.52500.1155
+spawn_gen=s1798708379.46128.14360
+-- tmux windows on lab socket:
+primary:bash bash bash --norc --noprofile
+primary:fm-t-stale claude 

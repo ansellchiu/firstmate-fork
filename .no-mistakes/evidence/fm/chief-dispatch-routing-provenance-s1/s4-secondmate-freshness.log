@@ -1,0 +1,163 @@
+== primary config sha=d910a2686d18; secondmate local copy=absent
+== (a) partially synchronized: primary has active routing, secondmate never received it
+
+$ sm bin/fm-dispatch-resolve.sh /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/data/t-sm/brief.md --project demo
+error: partially synchronized secondmate home: primary home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU has active config/crew-dispatch.json (sha256:d910a2686d18) that is missing here; run bin/fm-config-push.sh to converge
+[exit 2]
+-- record present? none
+
+$ sm bin/fm-spawn.sh t-sm /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/projects/demo --scout --harness claude --model claude-opus-5-5 --effort medium
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR
+error: partially synchronized secondmate home: primary home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU has active config/crew-dispatch.json (sha256:d910a2686d18) that is missing here; run bin/fm-config-push.sh to converge
+[exit 1]
+
+== (b) converge with the real bin/fm-config-push.sh from the primary
+
+$ bin/fm-config-push.sh
+config-push: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU -> live secondmate homes
+secondmate sm-lab (/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR):
+  crew-dispatch.json: pushed
+  dispatch-never-send: unchanged
+  crew-harness: unchanged
+  backlog-backend: unchanged
+  backend: unchanged
+  herdr-presentation-spaces: unchanged
+  herdr-project-groups: unchanged
+  startup-memory-budget: unchanged
+  trace-context: unchanged - session-scoped
+  av-inject: unchanged
+  secret-backend: unchanged
+  varlock/.env.schema: unchanged
+  launch-env-allowlist: unchanged
+  claude-permission-mode: unchanged
+  codex-approval-mode: unchanged
+  lavish-axi-host: unchanged
+  t3code-instances: unchanged
+  keep-ai-trailers: unchanged
+  supervision-host-off: unchanged
+  firstmate-role: unchanged
+  data/captain-shared.md: unchanged
+  config-reread: sent
+[exit 0]
+-- secondmate receipt:
+1
+347
+d910a2686d18791e1abcb8fbe69e47a79b89a4adfc6b78c96b6ffc113244fb64
+put
+
+$ sm bin/fm-dispatch-resolve.sh /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/data/t-sm/brief.md --project demo
+dispatch-resolve:
+  status: clear
+  model: jev-lab   latency_ms: 18   tokens: 100/12
+  rule: rule_1 (Complex architecture or hard debugging.)   confidence: 0.94
+  probabilities: rule_1=0.94 rule_2=0.03 default=0.03
+  note: rule matched
+  candidate: claude:claude-opus-5-6  provider=claude  -> eligible (quota ranking off: home declares a single shared quota)
+  profile: --harness 'claude' --model 'claude-opus-5-6' --effort 'high'
+[exit 0]
+-- record:
+{"task":"t-sm","status":"clear","profile":{"harness":"claude","model":"claude-opus-5-6","effort":"high"},"rules_sha256":"d910a2686d18791e1abcb8fbe69e47a79b89a4adfc6b78c96b6ffc113244fb64","routing_authority":"inherited-local-verified","inherit_generation":1}
+
+== (c) primary advances policy (captain edits primary only); secondmate copy now stale
+primary sha=d910a2686d18 secondmate sha=d910a2686d18
+-- bootstrap in the secondmate home (CREW_DISPATCH lines):
+[bootstrap pipe done]
+
+$ sm bin/fm-dispatch-resolve.sh /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/data/t-sm/brief.md --project demo
+dispatch-resolve:
+  status: clear
+  model: jev-lab   latency_ms: 18   tokens: 100/12
+  rule: rule_1 (Complex architecture or hard debugging.)   confidence: 0.94
+  probabilities: rule_1=0.94 rule_2=0.03 default=0.03
+  note: rule matched
+  candidate: claude:claude-opus-5-6  provider=claude  -> eligible (quota ranking off: home declares a single shared quota)
+  profile: --harness 'claude' --model 'claude-opus-5-6' --effort 'high'
+[exit 0]
+-- record present? /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/data/t-sm/dispatch-resolution.json
+-- forge an old record bound to the secondmate's stale local copy, then spawn:
+
+$ sm bin/fm-spawn.sh t-sm /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/projects/demo --scout --harness claude --model claude-opus-5-6 --effort medium
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR
+error: launch profile --harness claude --model claude-opus-5-6 --effort medium is not declared in active config/crew-dispatch.json (sha256:d910a2686d18, dispatch status off); choose a profile declared by current routing policy, or record this task's override with --dispatch-override <reason>
+[exit 1]
+
+== (d) review fix: stale copy + declared-but-unavailable credential source (resolver error path)
+
+$ sm env -u FM_DISPATCH_PROVIDER -u TYPESAFE_API_KEY bin/fm-dispatch-resolve.sh /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/data/t-sm/brief.md --project demo
+dispatch-resolve: error (credential source macos-keychain declared for typesafe is unavailable; nothing sent)
+dispatch-resolve:
+  status: error
+  reason: credential source macos-keychain declared for typesafe is unavailable; nothing sent
+[exit 0]
+-- record present? /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/data/t-sm/dispatch-resolution.json
+
+== (e) re-converge, then same credential-error path writes an error record bound to the fresh revision
+
+$ bin/fm-config-push.sh
+config-push: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU -> live secondmate homes
+secondmate sm-lab (/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR):
+  crew-dispatch.json: unchanged
+  dispatch-never-send: unchanged
+  crew-harness: unchanged
+  backlog-backend: unchanged
+  backend: unchanged
+  herdr-presentation-spaces: unchanged
+  herdr-project-groups: unchanged
+  startup-memory-budget: unchanged
+  trace-context: unchanged - session-scoped
+  av-inject: unchanged
+  secret-backend: unchanged
+  varlock/.env.schema: unchanged
+  launch-env-allowlist: unchanged
+  claude-permission-mode: unchanged
+  codex-approval-mode: unchanged
+  lavish-axi-host: unchanged
+  t3code-instances: unchanged
+  keep-ai-trailers: unchanged
+  supervision-host-off: unchanged
+  firstmate-role: unchanged
+  data/captain-shared.md: unchanged
+[exit 0]
+-- secondmate receipt:
+1
+347
+d910a2686d18791e1abcb8fbe69e47a79b89a4adfc6b78c96b6ffc113244fb64
+put
+
+$ sm env -u FM_DISPATCH_PROVIDER -u TYPESAFE_API_KEY bin/fm-dispatch-resolve.sh /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/data/t-sm/brief.md --project demo
+dispatch-resolve: error (credential source macos-keychain declared for typesafe is unavailable; nothing sent)
+dispatch-resolve:
+  status: error
+  reason: credential source macos-keychain declared for typesafe is unavailable; nothing sent
+[exit 0]
+-- record:
+{"task":"t-sm","status":"error","profile":null,"rules_sha256":"d910a2686d18791e1abcb8fbe69e47a79b89a4adfc6b78c96b6ffc113244fb64","routing_authority":"inherited-local-verified","inherit_generation":1}
+
+== (f) converged secondmate: resolve clear and spawn with the fresh selection
+
+$ sm bin/fm-dispatch-resolve.sh /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/data/t-sm/brief.md --project demo
+dispatch-resolve:
+  status: clear
+  model: jev-lab   latency_ms: 9   tokens: 100/12
+  rule: rule_1 (Complex architecture or hard debugging.)   confidence: 0.94
+  probabilities: rule_1=0.94 rule_2=0.03 default=0.03
+  note: rule matched
+  candidate: claude:claude-opus-5-6  provider=claude  -> eligible (quota ranking off: home declares a single shared quota)
+  profile: --harness 'claude' --model 'claude-opus-5-6' --effort 'high'
+[exit 0]
+{"task":"t-sm","status":"clear","profile":{"harness":"claude","model":"claude-opus-5-6","effort":"high"},"rules_sha256":"d910a2686d18791e1abcb8fbe69e47a79b89a4adfc6b78c96b6ffc113244fb64","routing_authority":"inherited-local-verified","inherit_generation":1}
+
+$ sm bin/fm-spawn.sh t-sm /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/projects/demo --scout --harness claude --model claude-opus-5-6 --effort high
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR
+spawned t-sm harness=claude kind=scout window=primary:fm-t-sm worktree=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/treehouse/fm-secondmate/f4128f8de552fcf1b3358c011e6cdd120e6eb334/.treehouse/demo-5802cd/1/demo
+[exit 0]
+-- /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/state/t-sm.meta dispatch lines:
+model=claude-opus-5-6
+effort=high
+dispatch_rules_sha256=d910a2686d18791e1abcb8fbe69e47a79b89a4adfc6b78c96b6ffc113244fb64
+dispatch_authority=inherited-local-verified
+dispatch_inherit_gen=1
+dispatch_status=clear
+dispatch_match=clear
+launch_model_arg=claude-opus-5-6
+effective_model_status=unverified

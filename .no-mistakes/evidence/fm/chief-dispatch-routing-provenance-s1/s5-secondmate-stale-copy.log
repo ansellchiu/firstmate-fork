@@ -1,0 +1,50 @@
+== (c) captain edits the PRIMARY policy only (effort high -> medium on the Opus 5.6 rule); no push yet
+primary sha=54eb48b27231  secondmate local copy sha=d910a2686d18  receipt gen=1
+-- bootstrap in the secondmate home (CREW_DISPATCH lines):
+CREW_DISPATCH: invalid config/crew-dispatch.json - stale secondmate routing copy: local config/crew-dispatch.json (sha256:d910a2686d18, inherit gen 1) does not match primary home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU (sha256:54eb48b27231); run bin/fm-config-push.sh to converge
+[bootstrap done]
+
+$ sm bin/fm-dispatch-resolve.sh /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/data/t-sm2/brief.md --project demo
+error: stale secondmate routing copy: local config/crew-dispatch.json (sha256:d910a2686d18, inherit gen 1) does not match primary home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU (sha256:54eb48b27231); run bin/fm-config-push.sh to converge
+[exit 2]
+-- record present? none
+-- plant an old record bound to the secondmate's own stale local copy, then spawn with matching flags:
+
+$ sm bin/fm-spawn.sh t-sm2 /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/projects/demo --scout --harness claude --model claude-opus-5-6 --effort high
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR
+error: stale secondmate routing copy: local config/crew-dispatch.json (sha256:d910a2686d18, inherit gen 1) does not match primary home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU (sha256:54eb48b27231); run bin/fm-config-push.sh to converge
+[exit 1]
+-- t-sm2 meta present? none
+
+== (d) review fix: stale copy + declared-but-unavailable credential source -> resolver error path
+
+$ sm env -u FM_DISPATCH_PROVIDER -u TYPESAFE_API_KEY bin/fm-dispatch-resolve.sh /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/data/t-sm2/brief.md --project demo
+error: stale secondmate routing copy: local config/crew-dispatch.json (sha256:d910a2686d18, inherit gen 1) does not match primary home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU (sha256:54eb48b27231); run bin/fm-config-push.sh to converge
+[exit 2]
+-- record present? none
+
+== (e) converge with bin/fm-config-push.sh, then the same credential error writes a record bound to the fresh revision
+config-push: /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU -> live secondmate homes
+  crew-dispatch.json: pushed
+  config-reread: sent
+[push exit 0]
+-- secondmate receipt:
+2
+349
+54eb48b27231efc19557248496d0f9299bf1be7589bb9d063be87321f8781dfa
+put
+
+$ sm env -u FM_DISPATCH_PROVIDER -u TYPESAFE_API_KEY bin/fm-dispatch-resolve.sh /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/data/t-sm2/brief.md --project demo
+dispatch-resolve: error (credential source macos-keychain declared for typesafe is unavailable; nothing sent)
+dispatch-resolve:
+  status: error
+  reason: credential source macos-keychain declared for typesafe is unavailable; nothing sent
+[exit 0]
+-- record:
+{"task":"t-sm2","status":"error","profile":null,"rules_sha256":"54eb48b27231efc19557248496d0f9299bf1be7589bb9d063be87321f8781dfa","routing_authority":"inherited-local-verified","inherit_generation":2}
+-- the stale planted-style record (old sha d910) is now also refused by spawn in the converged home:
+
+$ sm bin/fm-spawn.sh t-sm2 /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/projects/demo --scout --harness claude --model claude-opus-5-6 --effort high
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR
+error: dispatch resolution /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/data/t-sm2/dispatch-resolution.json for task t-sm2 is stale (recorded routing sha256:d910a2686d18, current config/crew-dispatch.json is sha256:54eb48b27231); rerun bin/fm-dispatch-resolve.sh /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.wZgZmR/data/t-sm2/brief.md --project <name>
+[exit 1]

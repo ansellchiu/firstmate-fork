@@ -1,0 +1,10 @@
+ok - stale clear selection refused after config change; re-resolve under V2 succeeds with full provenance
+ok - typed-off manual selection blocks undeclared stale models and raw commands, preserves holdbacks, and honors explicit exceptions
+ok - a supported old model still listed in the harness catalog does not pass when omitted from active routing policy
+ok - missing or malformed routing revision evidence fails closed and is never treated as verified agreement
+ok - partially synchronized local secondmates fail closed; converged homes and remote receipts carry exact provenance
+ok - manual/default paths without active routing authority and existing worker relaunches stay intact
+ok - adapter effective-model readback refuses launcher mismatch and records the verified effective model on match
+# all fm-dispatch-routing-provenance tests passed
+bash tests/fm-dispatch-routing-provenance.test.sh  16.65s user 20.08s system 48% cpu 1:15.83 total
+rc=0

@@ -1,0 +1,54 @@
+== typed resolution OFF (no FM_DISPATCH_PROVIDER); active config V2 sha256 54eb48b27231efc19557248496d0f9299bf1be7589bb9d063be87321f8781dfa
+
+$ bin/fm-dispatch-resolve.sh /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/data/t-off/brief.md --project demo
+dispatch-resolve: off (TYPESAFE_API_KEY absent from the environment and /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/.env)
+[exit 0]
+-- record:
+{"task":"t-off","status":"off","profile":null,"rules_sha256":"54eb48b27231efc19557248496d0f9299bf1be7589bb9d063be87321f8781dfa","routing_authority":"local","inherit_generation":null}
+== manual intake picks the stale, undeclared strong model claude-opus-5-5:
+
+$ bin/fm-spawn.sh t-off /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/projects/demo --scout --harness claude --model claude-opus-5-5 --effort medium
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU
+error: launch profile --harness claude --model claude-opus-5-5 --effort medium is not declared in active config/crew-dispatch.json (sha256:54eb48b27231, dispatch status off); choose a profile declared by current routing policy, or record this task's override with --dispatch-override <reason>
+[exit 1]
+== manual intake passes a raw launch command:
+
+$ bin/fm-spawn.sh t-off /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/projects/demo --scout --harness claude --model claude-opus-5-5
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU
+error: raw launch command cannot be verified against active config/crew-dispatch.json (sha256:54eb48b27231, dispatch status off); pass a declared profile with canonical harness flags, or record this task's override with --dispatch-override <reason>
+[exit 1]
+== manual intake picks the retained Sonnet 5.5 workhorse (declared):
+
+$ bin/fm-spawn.sh t-off /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/projects/demo --scout --harness claude --model claude-sonnet-5-5 --effort medium
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU
+spawned t-off harness=claude kind=scout window=primary:fm-t-off worktree=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/treehouse/.treehouse/demo-907cb4/2/demo
+[exit 0]
+-- state/t-off.meta dispatch lines:
+model=claude-sonnet-5-5
+effort=medium
+dispatch_rules_sha256=54eb48b27231efc19557248496d0f9299bf1be7589bb9d063be87321f8781dfa
+dispatch_authority=local
+dispatch_status=off
+dispatch_match=declared
+launch_model_arg=claude-sonnet-5-5
+effective_model_status=unverified
+
+== isolated, explicitly approved exception on a separate task:
+
+$ bin/fm-dispatch-resolve.sh /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/data/t-exc/brief.md --project demo
+dispatch-resolve: off (TYPESAFE_API_KEY absent from the environment and /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/.env)
+[exit 0]
+
+$ bin/fm-spawn.sh t-exc /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/projects/demo --scout --harness claude --model claude-opus-5-5 --effort medium --dispatch-override captain-approved isolated exception for priority repair
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU
+spawned t-exc harness=claude kind=scout window=primary:fm-t-exc worktree=/private/var/folders/52/xcqf00nn5kd1k_zk6377bs340000gn/T/fm-lab.4qYxpU/treehouse/.treehouse/demo-907cb4/3/demo
+[exit 0]
+-- state/t-exc.meta dispatch lines:
+model=claude-opus-5-5
+dispatch_override=captain-approved isolated exception for priority repair
+dispatch_rules_sha256=54eb48b27231efc19557248496d0f9299bf1be7589bb9d063be87321f8781dfa
+dispatch_authority=local
+dispatch_status=off
+dispatch_match=override
+launch_model_arg=claude-opus-5-5
+effective_model_status=unverified
