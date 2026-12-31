@@ -1812,6 +1812,9 @@ It is LOCAL and gitignored.
 A name listed there without a valid installation makes `bin/fm-ext.sh status` refuse by name rather than let the home run on quietly without the extension.
 
 `bin/fm-ext.sh status` also reports each extension's estimated context cost and their aggregate, using the same `ceil(UTF-8 bytes / 3)` estimate as the startup memory budget above.
+It reports `resident` (the `SKILL.md` frontmatter an agent holds every turn) separately from `worst_case` (every markdown file in the package, which an agent can read on demand), so splitting a skill into on-demand files cannot appear to save context.
+`resident` is a subset of `worst_case`, so the two are never summed.
+`trigger` (printed only by `fm-ext.sh triggers`) and `digest_cap` (the session-start hook's byte cap) are reported as their own fields.
 Extension output is not part of that budget's governed surface, so the aggregate is reported rather than enforced.
 
 An installed extension can also wrap the launch of every verified worker this home spawns, except abacusai, whose launch template does not yet carry the wrapper placeholder and so launches unwrapped.
