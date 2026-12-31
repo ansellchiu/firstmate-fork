@@ -116,9 +116,14 @@
 #   Task record: for <data>/<id>/brief.md, where <data> is FM_DATA_OVERRIDE,
 #   else $FM_HOME/data, every run first removes
 #   <data>/<id>/dispatch-resolution.json, then every outcome except exit 2 writes
-#   {"task", "status" (clear, ambiguous, escalate, error, or off), "profile"}
-#   there; profile holds harness, model, and effort on clear and is null
-#   otherwise. fm-spawn.sh reads it as the task's dispatch decision.
+#   {"task", "status" (clear, ambiguous, escalate, error, or off), "profile",
+#   "rules_sha256", "routing_authority", "inherit_generation"} there; profile
+#   holds harness, model, and effort on clear and is null otherwise, while
+#   rules_sha256 binds the decision to the exact effective
+#   config/crew-dispatch.json revision (null when absent). A stale, partially
+#   synchronized, or unverified inherited routing copy exits 2 without writing
+#   a record (bin/fm-dispatch-provenance-lib.sh). fm-spawn.sh reads it as the
+#   task's dispatch decision.
 #   clear     -> pass the profile line to fm-spawn.sh unless you state a reason to override
 #   ambiguous -> confidence below the floor; decide as today from the probabilities
 #   escalate  -> the rule requires captain approval, no candidate is rankable, or a genuine tie
@@ -174,6 +179,8 @@ CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 . "$SCRIPT_DIR/fm-credential-source-lib.sh"
 # shellcheck source=bin/fm-account-quota-lib.sh
 . "$SCRIPT_DIR/fm-account-quota-lib.sh"
+# shellcheck source=bin/fm-dispatch-provenance-lib.sh
+. "$SCRIPT_DIR/fm-dispatch-provenance-lib.sh"
 
 CONFIDENCE_FLOOR=0.6
 TS_MODEL=jev-latest
@@ -185,12 +192,39 @@ SO_TIMEOUT=10
 OA_BASE=https://api.openai.com
 OA_TIMEOUT=10
 DEFAULT_WHEN="No listed rule applies to this task."
+DISPATCH_RULES_SHA256=''
+DISPATCH_ROUTING_AUTH='absent'
+DISPATCH_INHERIT_GEN=''
 
 die() { printf 'error: %s\n' "$1" >&2; exit 2; }
+capture_routing_provenance() {
+  local need_check=0
+  if [ -n "$TASK_RECORD" ] || [ -e "$FM_HOME/.fm-secondmate-home" ] || [ -L "$FM_HOME/.fm-secondmate-home" ]; then
+    need_check=1
+  fi
+  [ "$need_check" -eq 1 ] || return 0
+  if ! fm_dispatch_authority_resolve "$FM_HOME" "$CONFIG"; then
+    die "$FM_DISPATCH_AUTH_REASON"
+  fi
+  DISPATCH_RULES_SHA256=$FM_DISPATCH_RULES_SHA256
+  DISPATCH_ROUTING_AUTH=$FM_DISPATCH_AUTH_SOURCE
+  [ "$FM_DISPATCH_AUTH_STATE" != absent ] || DISPATCH_ROUTING_AUTH=absent
+  DISPATCH_INHERIT_GEN=$FM_DISPATCH_INHERIT_GEN
+}
 record_task() {
   [ -n "$TASK_RECORD" ] || return 0
-  if ! { jq -cn --arg task "$TASK_ID" --arg status "$1" --argjson profile "${2:-null}" \
-      '{task: $task, status: $status, profile: $profile}' > "$TASK_RECORD.tmp.$$" \
+  if ! { jq -cn \
+      --arg task "$TASK_ID" \
+      --arg status "$1" \
+      --argjson profile "${2:-null}" \
+      --arg rules_sha256 "${DISPATCH_RULES_SHA256:-}" \
+      --arg routing_authority "${DISPATCH_ROUTING_AUTH:-absent}" \
+      --arg inherit_gen "${DISPATCH_INHERIT_GEN:-}" \
+      '{task: $task, status: $status, profile: $profile,
+        rules_sha256: (if $rules_sha256 == "" then null else $rules_sha256 end),
+        routing_authority: $routing_authority,
+        inherit_generation: (if $inherit_gen == "" then null else ($inherit_gen | tonumber) end)}' \
+      > "$TASK_RECORD.tmp.$$" \
       && mv -f -- "$TASK_RECORD.tmp.$$" "$TASK_RECORD"; } 2>/dev/null; then
     rm -f -- "$TASK_RECORD.tmp.$$"
     echo "dispatch-resolve: could not write $TASK_RECORD" >&2
@@ -198,6 +232,7 @@ record_task() {
   fi
 }
 resolver_off() {
+  capture_routing_provenance
   echo "dispatch-resolve: off ($1)" >&2
   record_task off || true
   exit 0
@@ -209,6 +244,7 @@ no_rules() {
 }
 emit_error() {
   local reason=$1
+  capture_routing_provenance
   record_task error || true
   echo "dispatch-resolve: error ($reason)" >&2
   printf 'dispatch-resolve:\n  status: error\n  reason: %s\n' "$reason"
@@ -378,6 +414,7 @@ export -n KEY_PRIVATE 2>/dev/null || true
 # ---- inputs --------------------------------------------------------------------
 [ -n "$BRIEF" ] || die "brief file required (see --help)"
 [ -r "$BRIEF" ] || die "brief file not readable: $BRIEF"
+capture_routing_provenance
 [ -e "$RULES_PATH" ] || [ -L "$RULES_PATH" ] || no_rules
 [ -r "$RULES_PATH" ] || die "rules file not readable: $RULES_PATH"
 command -v jq >/dev/null 2>&1 || die "jq required"
@@ -385,6 +422,11 @@ RULES=$(mktemp) || die "mktemp failed"
 trap 'rm -f "$RULES"' EXIT
 cp "$RULES_PATH" "$RULES" || die "could not snapshot rules file: $RULES_PATH"
 chmod 400 "$RULES" || die "could not protect rules snapshot"
+if [ -n "$DISPATCH_RULES_SHA256" ]; then
+  snap_sha=$(fm_dispatch_sha256 "$RULES") || die "could not hash rules snapshot: $RULES_PATH"
+  [ "$snap_sha" = "$DISPATCH_RULES_SHA256" ] \
+    || die "config/crew-dispatch.json changed while snapshotting; rerun bin/fm-dispatch-resolve.sh"
+fi
 VERIFIED_HARNESSES=$(fm_control_harnesses | jq -Rsc 'split("\n") | map(select(length > 0))')
 
 # The fields this tool consumes must be well formed; bootstrap owns the wider

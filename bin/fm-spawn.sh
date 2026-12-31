@@ -265,9 +265,18 @@
 #   released (bin/fm-capacity-release.sh) takes that place back first and
 #   defers with exit 75 when the project is full.
 #   With no harness arg, a crewmate/scout spawn resolves the CREW harness only when
-#   config/crew-dispatch.json is absent. When that file exists, crewmate/scout
-#   spawns require an explicit harness so firstmate cannot silently skip dispatch
-#   profile consultation. A --secondmate spawn is exempt and resolves the SECONDMATE
+#   config/crew-dispatch.json is absent. When that file exists (or a local
+#   parent home owns an active copy), crewmate/scout spawns require an explicit
+#   harness, verify inherited routing freshness and receipts
+#   (bin/fm-dispatch-provenance-lib.sh), bind data/<id>/dispatch-resolution.json
+#   to the current config/crew-dispatch.json SHA-256, and require launch flags
+#   to match a clear selection or a declared profile in current routing policy
+#   (including when typed resolution is off) unless --dispatch-override <reason>
+#   records a task-specific exception. Task metadata records the routing
+#   provenance, adapter launch model argument, and effective model verification
+#   status (verified when the adapter proves it, such as abacusai status-line
+#   readback or t3code thread configuration, and explicitly unverified
+#   otherwise). A --secondmate spawn is exempt and resolves the SECONDMATE
 #   harness (config/secondmate-harness -> config/crew-harness -> own), so the
 #   secondmate-vs-crewmate split is DURABLE across every respawn (recovery,
 #   /updatefirstmate, restart). A bare adapter name (claude|codex|opencode|pi|pi-signed|grok|kimi|cursor|gemini|muse|rovo|omp|agy|devin|commandcode|cortex|kiro|abacusai)
@@ -1062,6 +1071,8 @@ fm_backlog_directory_present "$STATE" "state directory" || {
 . "$SCRIPT_DIR/fm-worker-account-lib.sh"
 # shellcheck source=bin/fm-omp-profile-lib.sh
 . "$SCRIPT_DIR/fm-omp-profile-lib.sh"
+# shellcheck source=bin/fm-dispatch-provenance-lib.sh
+. "$SCRIPT_DIR/fm-dispatch-provenance-lib.sh"
 # Fail closed before any fleet mutation: a no-mistakes gate agent must never spawn
 # a direct report (see bin/fm-gate-refuse-lib.sh).
 fm_refuse_if_gate_agent
@@ -1074,6 +1085,16 @@ HARNESS_ARG=
 MODEL=
 EFFORT=
 DISPATCH_OVERRIDE=
+DISPATCH_ACTIVE=0
+DISPATCH_RULES_SHA256=
+DISPATCH_AUTHORITY=
+DISPATCH_INHERIT_GEN=
+DISPATCH_RECORD_STATUS=
+DISPATCH_MATCH_KIND=
+LAUNCH_MODEL_ARG=
+EFFECTIVE_MODEL=
+EFFECTIVE_MODEL_STATUS=
+ABACUSAI_EFFECTIVE_MODEL=
 BACKEND_ARG=
 MODE=
 YOLO=
@@ -2291,9 +2312,15 @@ if [ "$RELAUNCH" -eq 1 ] && [ "${#POS[@]}" -gt 0 ] && [ "${POS[0]}" != "$idpart"
   exit 1
 fi
 if [ "${#POS[@]}" -gt 0 ] && [ "${POS[0]}" != "$idpart" ] && case "$idpart" in */*) false ;; *) true ;; esac then
-  if [ "$KIND" != secondmate ] && [ -z "$HARNESS_ARG" ] && [ -f "$CONFIG/crew-dispatch.json" ]; then
-    echo "error: config/crew-dispatch.json is active - pass an explicit harness resolved from the dispatch rules (the consultation backstop, so the rules are never silently skipped)." >&2
-    exit 1
+  if [ "$KIND" != secondmate ]; then
+    if ! fm_dispatch_authority_resolve "$FM_HOME" "$CONFIG"; then
+      echo "error: $FM_DISPATCH_AUTH_REASON" >&2
+      exit 1
+    fi
+    if [ -z "$HARNESS_ARG" ] && [ "$FM_DISPATCH_AUTH_STATE" = active ]; then
+      echo "error: config/crew-dispatch.json is active - pass an explicit harness resolved from the dispatch rules (the consultation backstop, so the rules are never silently skipped)." >&2
+      exit 1
+    fi
   fi
   rc=0
   shared_args=()
@@ -3342,6 +3369,19 @@ launch_template() {
   esac
 }
 
+if [ "$KIND" != secondmate ] && [ "$RELAUNCH" -eq 0 ]; then
+  if ! fm_dispatch_authority_resolve "$FM_HOME" "$CONFIG"; then
+    echo "error: $FM_DISPATCH_AUTH_REASON" >&2
+    exit 1
+  fi
+  if [ "$FM_DISPATCH_AUTH_STATE" = active ]; then
+    DISPATCH_ACTIVE=1
+    DISPATCH_RULES_SHA256=$FM_DISPATCH_RULES_SHA256
+    DISPATCH_AUTHORITY=$FM_DISPATCH_AUTH_SOURCE
+    DISPATCH_INHERIT_GEN=$FM_DISPATCH_INHERIT_GEN
+  fi
+fi
+
 case "$ARG3" in
 *' '*) # raw launch command (unverified-adapter escape hatch)
   RAW_LAUNCH=1
@@ -3368,7 +3408,7 @@ case "$ARG3" in
     HARNESS=$("$FM_ROOT/bin/fm-harness.sh" secondmate "$ID")
     harness_src='config/secondmate-harness (falling back to config/crew-harness)'
   else
-    if [ -f "$CONFIG/crew-dispatch.json" ]; then
+    if [ "$DISPATCH_ACTIVE" -eq 1 ] || [ -f "$CONFIG/crew-dispatch.json" ]; then
       echo "error: config/crew-dispatch.json is active - pass an explicit harness resolved from the dispatch rules (the consultation backstop, so the rules are never silently skipped)." >&2
       exit 1
     fi
@@ -3391,7 +3431,7 @@ esac
 
 case "$DISPATCH_OVERRIDE" in *[![:print:]]*) echo 'error: --dispatch-override must be a printable reason' >&2; exit 1 ;; esac
 DISPATCH_RECORD="$DATA/$ID/dispatch-resolution.json"
-if [ "$KIND" != secondmate ] && [ "$RELAUNCH" -eq 0 ] && [ -f "$CONFIG/crew-dispatch.json" ]; then
+if [ "$KIND" != secondmate ] && [ "$RELAUNCH" -eq 0 ] && [ "$DISPATCH_ACTIVE" -eq 1 ]; then
   if [ ! -e "$DISPATCH_RECORD" ]; then
     echo "error: config/crew-dispatch.json is active and task $ID has no recorded dispatch resolution; run bin/fm-dispatch-resolve.sh $DATA/$ID/brief.md --project <name> first" >&2
     exit 1
@@ -3399,18 +3439,82 @@ if [ "$KIND" != secondmate ] && [ "$RELAUNCH" -eq 0 ] && [ -f "$CONFIG/crew-disp
   dispatch_fields=$(jq -r --arg id "$ID" '
     select(.task == $id and (.status | IN("clear", "ambiguous", "escalate", "error", "off"))
       and (if .status == "clear" then (.profile.harness | type) == "string" and .profile.harness != "" else true end))
-    | .status, (.profile.harness // ""), (.profile.model // ""), (.profile.effort // "")' "$DISPATCH_RECORD" 2>/dev/null) || dispatch_fields=
-  { read -r dispatch_status; read -r selected_harness; read -r selected_model; read -r selected_effort; } <<<"$dispatch_fields" || true
+    | .status, (.profile.harness // ""), (.profile.model // ""), (.profile.effort // ""), (.rules_sha256 // "")' "$DISPATCH_RECORD" 2>/dev/null) || dispatch_fields=
+  { read -r dispatch_status; read -r selected_harness; read -r selected_model; read -r selected_effort; read -r record_rules_sha; } <<<"$dispatch_fields" || true
   if [ -z "$dispatch_status" ]; then
     echo "error: malformed dispatch resolution $DISPATCH_RECORD for task $ID; rerun bin/fm-dispatch-resolve.sh $DATA/$ID/brief.md --project <name>" >&2
     exit 1
   fi
-  if [ "$dispatch_status" = clear ] && [ -z "$DISPATCH_OVERRIDE" ] \
-    && { [ "$RAW_LAUNCH" -eq 1 ] || [ "$HARNESS" != "$selected_harness" ] \
-      || { [ -n "$selected_model" ] && [ "${MODEL:-}" != "$selected_model" ]; } \
-      || { [ -n "$selected_effort" ] && [ "${EFFORT:-}" != "$selected_effort" ]; }; }; then
-    echo "error: launch flags do not match the clear dispatch selection --harness $selected_harness${selected_model:+ --model $selected_model}${selected_effort:+ --effort $selected_effort} recorded in $DISPATCH_RECORD; pass those flags with no raw launch command, or record this task's override with --dispatch-override <reason>" >&2
+  record_rules_sha=$(printf '%s' "$record_rules_sha" | tr 'A-F' 'a-f')
+  case "$record_rules_sha" in
+    ''|*[!0-9a-f]*)
+      echo "error: dispatch resolution $DISPATCH_RECORD for task $ID is missing routing revision evidence (rules_sha256); rerun bin/fm-dispatch-resolve.sh $DATA/$ID/brief.md --project <name>" >&2
+      exit 1
+      ;;
+  esac
+  if [ "${#record_rules_sha}" -ne 64 ]; then
+    echo "error: dispatch resolution $DISPATCH_RECORD for task $ID has malformed routing revision evidence (rules_sha256); rerun bin/fm-dispatch-resolve.sh $DATA/$ID/brief.md --project <name>" >&2
     exit 1
+  fi
+  if [ "$record_rules_sha" != "$DISPATCH_RULES_SHA256" ]; then
+    echo "error: dispatch resolution $DISPATCH_RECORD for task $ID is stale (recorded routing sha256:${record_rules_sha:0:12}, current config/crew-dispatch.json is sha256:${DISPATCH_RULES_SHA256:0:12}); rerun bin/fm-dispatch-resolve.sh $DATA/$ID/brief.md --project <name>" >&2
+    exit 1
+  fi
+  DISPATCH_RECORD_STATUS=$dispatch_status
+  dispatch_crew_fallback=''
+  if ! jq -e 'has("default")' "$CONFIG/crew-dispatch.json" >/dev/null 2>&1; then
+    dispatch_crew_fallback=$("$FM_ROOT/bin/fm-harness.sh" crew 2>/dev/null || true)
+  fi
+  if ! fm_dispatch_profile_matches_rules "$CONFIG/crew-dispatch.json" "$HARNESS" "${MODEL:-}" "${EFFORT:-}" "$RAW_LAUNCH" "$dispatch_crew_fallback"; then
+    echo "error: malformed config/crew-dispatch.json: $FM_DISPATCH_PROFILE_DIAG" >&2
+    exit 1
+  fi
+  if [ "$dispatch_status" = clear ]; then
+    if [ "$RAW_LAUNCH" -eq 1 ] || [ "$HARNESS" != "$selected_harness" ] \
+      || { [ -n "$selected_model" ] && [ "${MODEL:-}" != "$selected_model" ]; } \
+      || { [ -n "$selected_effort" ] && [ "${EFFORT:-}" != "$selected_effort" ]; }; then
+      if [ -z "$DISPATCH_OVERRIDE" ]; then
+        echo "error: launch flags do not match the clear dispatch selection --harness $selected_harness${selected_model:+ --model $selected_model}${selected_effort:+ --effort $selected_effort} recorded in $DISPATCH_RECORD; pass those flags with no raw launch command, or record this task's override with --dispatch-override <reason>" >&2
+        exit 1
+      fi
+      DISPATCH_MATCH_KIND=override
+    elif [ "$FM_DISPATCH_PROFILE_MATCH" = mismatch ]; then
+      if [ -z "$DISPATCH_OVERRIDE" ]; then
+        echo "error: clear dispatch selection --harness $selected_harness${selected_model:+ --model $selected_model}${selected_effort:+ --effort $selected_effort} is not declared in active config/crew-dispatch.json (sha256:${DISPATCH_RULES_SHA256:0:12}); rerun bin/fm-dispatch-resolve.sh $DATA/$ID/brief.md --project <name> or record this task's override with --dispatch-override <reason>" >&2
+        exit 1
+      fi
+      DISPATCH_MATCH_KIND=override
+    else
+      DISPATCH_MATCH_KIND=clear
+    fi
+  else
+    case "$FM_DISPATCH_PROFILE_MATCH" in
+      declared)
+        if [ -n "$DISPATCH_OVERRIDE" ]; then
+          DISPATCH_MATCH_KIND=override
+        else
+          DISPATCH_MATCH_KIND=declared
+        fi
+        ;;
+      fallback-crew-harness|unconstrained)
+        if [ -n "$DISPATCH_OVERRIDE" ]; then
+          DISPATCH_MATCH_KIND=override
+        else
+          DISPATCH_MATCH_KIND=$FM_DISPATCH_PROFILE_MATCH
+        fi
+        ;;
+      mismatch)
+        if [ -z "$DISPATCH_OVERRIDE" ]; then
+          if [ "$RAW_LAUNCH" -eq 1 ]; then
+            echo "error: raw launch command cannot be verified against active config/crew-dispatch.json (sha256:${DISPATCH_RULES_SHA256:0:12}, dispatch status $dispatch_status); pass a declared profile with canonical harness flags, or record this task's override with --dispatch-override <reason>" >&2
+          else
+            echo "error: launch profile --harness $HARNESS${MODEL:+ --model $MODEL}${EFFORT:+ --effort $EFFORT} is not declared in active config/crew-dispatch.json (sha256:${DISPATCH_RULES_SHA256:0:12}, dispatch status $dispatch_status); choose a profile declared by current routing policy, or record this task's override with --dispatch-override <reason>" >&2
+          fi
+          exit 1
+        fi
+        DISPATCH_MATCH_KIND=override
+        ;;
+    esac
   fi
 fi
 
@@ -6438,7 +6542,10 @@ abacusai_wait_for_launch() {
         ABACUSAI_GATE_DETAIL="abacusai's status line names '${verdict#model-mismatch }', not the pinned --model '$pinned', in window $T; refusing to run on a different model (pass the display name the status line shows)"
         return 1
         ;;
-      'ready '*) model_ok=1 ;;
+      'ready '*)
+        model_ok=1
+        ABACUSAI_EFFECTIVE_MODEL=${verdict#ready }
+        ;;
     esac
     if [ "$model_ok" = 1 ] && abacusai_turn_started; then
       return 0
@@ -6466,6 +6573,33 @@ abacusai_spawn_fail() {  # <detail>
     SPAWN_FRESH_COMMIT_PENDING=0
     echo "warning: could not close endpoint $T after the failed abacusai launch of $ID; it may still be running unsupervised, so its task record is kept and the worker stays reachable - stop it with fm-control.sh $ID exit, inspect it, then tear it down" >&2
   fi
+}
+
+# Record the actual effective model proven by abacusai's live status-line
+# readback once abacusai_wait_for_launch succeeds.
+spawn_record_abacusai_effective_model() {
+  local meta="$STATE/$ID.meta" status=0 acquired=0
+  [ -n "$ABACUSAI_EFFECTIVE_MODEL" ] || return 0
+  if [ "$SPAWN_META_LOCK_HELD" != 1 ]; then
+    SPAWN_META_LOCK=$(fm_meta_lock_path "$meta") || return 1
+    fm_lock_acquire_wait "$SPAWN_META_LOCK"
+    SPAWN_META_LOCK_HELD=1
+    acquired=1
+  fi
+  SPAWN_META_TMP="$STATE/.$ID.meta.abacusai.${BASHPID:-$$}"
+  if [ ! -f "$meta" ] || [ ! -w "$meta" ] ||
+    ! spawn_meta_rewrite_before_pr "$meta" "$SPAWN_META_TMP" "effective_model effective_model_status" \
+      "effective_model=$ABACUSAI_EFFECTIVE_MODEL" "effective_model_status=verified:abacusai-status-line" ||
+    ! fm_backlog_atomic_transition publish "$SPAWN_META_TMP" "$meta" "task record" "$STATE"; then
+    status=1
+    rm -f "$SPAWN_META_TMP" 2>/dev/null || true
+  fi
+  SPAWN_META_TMP=
+  if [ "$acquired" = 1 ]; then
+    fm_lock_release "$SPAWN_META_LOCK" || status=1
+    SPAWN_META_LOCK_HELD=0
+  fi
+  return "$status"
 }
 
 # Rewrite <meta> into <out> without the <owned keys>, placing <line>... ahead
@@ -7838,10 +7972,36 @@ else
   SPAWN_FRESH_COMMIT_PENDING=1
 fi
 SPAWN_META_PATH=$SPAWN_META_TMP
+if [ "$RAW_LAUNCH" -eq 1 ]; then
+  LAUNCH_MODEL_ARG=raw
+  EFFECTIVE_MODEL_STATUS=unverified
+elif [ "$BACKEND" = t3code ]; then
+  T3CODE_BOUND_MODEL=$(printf '%s' "${T3CODE_MODEL_SELECTION:-}" | jq -r '.model // ""' 2>/dev/null || true)
+  LAUNCH_MODEL_ARG=${T3CODE_BOUND_MODEL:-omitted}
+  if [ -n "$T3CODE_BOUND_MODEL" ]; then
+    EFFECTIVE_MODEL=$T3CODE_BOUND_MODEL
+    EFFECTIVE_MODEL_STATUS=verified:t3code-thread-configuration
+  else
+    EFFECTIVE_MODEL_STATUS=unverified
+  fi
+elif [ -z "${MODEL:-}" ] || [ "${MODEL:-}" = default ]; then
+  LAUNCH_MODEL_ARG=omitted
+  EFFECTIVE_MODEL_STATUS=unverified
+elif [ "$HARNESS" = polytoken ]; then
+  LAUNCH_MODEL_ARG=${POLYTOKEN_MODEL_REF:-$MODEL}
+  EFFECTIVE_MODEL_STATUS=unverified
+else
+  LAUNCH_MODEL_ARG=$MODEL
+  EFFECTIVE_MODEL_STATUS=unverified
+fi
+RELAUNCH_HAD_DISPATCH_PROVENANCE=0
+if [ "$RELAUNCH" -eq 1 ] && [ -n "$(fm_meta_get "$RELAUNCH_META" dispatch_rules_sha256)" ]; then
+  RELAUNCH_HAD_DISPATCH_PROVENANCE=1
+fi
 preserve_relaunch_meta() {
   awk -F= '
     BEGIN {
-      split("window endpoint_task_id worktree project harness hermes_profile hermes_home kind mode yolo branch tasktmp base_branch upstream_consent closes forge backup_remote backup_prefix model effort opencode_version abacusai_version account account_provider omp_profile busy_gen spawn_gen approval_mode traceparent backend herdr_session herdr_workspace_id herdr_tab_id herdr_pane_id zellij_session zellij_tab_id zellij_pane_id orca_worktree_id terminal cmux_workspace_id cmux_surface_id paseo_terminal_id paseo_workspace_id rex_server rex_session_id rex_window_id rex_block_id t3_thread_id t3_project_id tern_session_id tern_tab_id tern_block_id hc_session hc_terminal home projects control_relaunch_tx polytoken_session polytoken_port polytoken_credential claude_session_id", keys, " ")
+      split("window endpoint_task_id worktree project harness hermes_profile hermes_home kind mode yolo branch tasktmp base_branch upstream_consent closes forge backup_remote backup_prefix model effort launch_model_arg effective_model effective_model_status opencode_version abacusai_version account account_provider omp_profile busy_gen spawn_gen approval_mode traceparent backend herdr_session herdr_workspace_id herdr_tab_id herdr_pane_id zellij_session zellij_tab_id zellij_pane_id orca_worktree_id terminal cmux_workspace_id cmux_surface_id paseo_terminal_id paseo_workspace_id rex_server rex_session_id rex_window_id rex_block_id t3_thread_id t3_project_id tern_session_id tern_tab_id tern_block_id hc_session hc_terminal home projects control_relaunch_tx polytoken_session polytoken_port polytoken_credential claude_session_id", keys, " ")
       for (i in keys) owned[keys[i]] = 1
     }
     !($1 in owned)
@@ -7874,6 +8034,23 @@ preserve_relaunch_meta() {
   echo "model=${MODEL:-default}"
   echo "effort=${EFFORT:-default}"
   [ -z "$DISPATCH_OVERRIDE" ] || printf 'dispatch_override=%s\n' "$DISPATCH_OVERRIDE"
+  if [ "$DISPATCH_ACTIVE" -eq 1 ]; then
+    echo "dispatch_rules_sha256=$DISPATCH_RULES_SHA256"
+    echo "dispatch_authority=$DISPATCH_AUTHORITY"
+    [ -z "$DISPATCH_INHERIT_GEN" ] || echo "dispatch_inherit_gen=$DISPATCH_INHERIT_GEN"
+    echo "dispatch_status=$DISPATCH_RECORD_STATUS"
+    echo "dispatch_match=$DISPATCH_MATCH_KIND"
+    echo "launch_model_arg=$LAUNCH_MODEL_ARG"
+    echo "effective_model_status=$EFFECTIVE_MODEL_STATUS"
+    [ -z "$EFFECTIVE_MODEL" ] || echo "effective_model=$EFFECTIVE_MODEL"
+  elif [ "$RELAUNCH_HAD_DISPATCH_PROVENANCE" -eq 1 ]; then
+    echo "launch_model_arg=$LAUNCH_MODEL_ARG"
+    echo "effective_model_status=$EFFECTIVE_MODEL_STATUS"
+    [ -z "$EFFECTIVE_MODEL" ] || echo "effective_model=$EFFECTIVE_MODEL"
+  elif [ -n "$EFFECTIVE_MODEL" ]; then
+    echo "effective_model=$EFFECTIVE_MODEL"
+    echo "effective_model_status=$EFFECTIVE_MODEL_STATUS"
+  fi
   # The detected OpenCode major, recorded so fm-control sends the exit key this
   # agent's TUI understands. Written only when a version was resolved, so a
   # non-opencode or undetectable task record stays byte-identical.
@@ -8065,6 +8242,20 @@ MODELFLAG=$(model_flag_for_harness "$HARNESS" "$MODEL" "$OPENCODE_MAJOR")
 # A pinned Pi launch confines Pi's model lookup to the declared provider.
 [ -z "$WORKER_ACCOUNT_PROVIDER" ] || MODELFLAG="--provider $(shell_quote "$WORKER_ACCOUNT_PROVIDER") $MODELFLAG"
 EFFORTFLAG=$(effort_flag_for_harness "$HARNESS" "$EFFORT" "$MODEL" "$OPENCODE_MAJOR") || exit 1
+if [ "$RAW_LAUNCH" -eq 0 ] && [ "$BACKEND" != t3code ] && [ -n "${MODEL:-}" ] && [ "${MODEL:-}" != default ]; then
+  if [ "$HARNESS" = opencode ] && [ "${OPENCODE_MAJOR:-1}" -ge 2 ]; then
+    case "$EFFORTFLAG" in
+      *'"model":'*) ;;
+      *)
+        echo "error: adapter launch command for $HARNESS dropped requested --model '$MODEL'" >&2
+        exit 1
+        ;;
+    esac
+  elif [ -z "$MODELFLAG" ]; then
+    echo "error: adapter launch command for $HARNESS dropped requested --model '$MODEL'" >&2
+    exit 1
+  fi
+fi
 LAUNCH=${LAUNCH//__MODELFLAG__/$MODELFLAG}
 LAUNCH=${LAUNCH//__EFFORTFLAG__/$EFFORTFLAG}
 # Relaunch session continuity. Computed here, where the adopted endpoint (T) is
@@ -8793,6 +8984,10 @@ fi
 if [ "$HARNESS" = abacusai ] && [ "$RAW_LAUNCH" -eq 0 ]; then
   if ! abacusai_wait_for_launch; then
     abacusai_spawn_fail "$ABACUSAI_GATE_DETAIL"
+    exit 1
+  fi
+  if ! spawn_record_abacusai_effective_model; then
+    abacusai_spawn_fail "abacusai verified effective model '$ABACUSAI_EFFECTIVE_MODEL' could not be recorded in task metadata for $ID"
     exit 1
   fi
 fi

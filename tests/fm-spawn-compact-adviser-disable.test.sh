@@ -431,7 +431,11 @@ test_raw_compound_launch_command_carries_the_switch() {
   printf '%s\n' '{"rules":[{"when":"current events","use":{"harness":"grok","model":"grok-4","effort":"high"}}],"default":{"harness":"codex","model":"gpt-5","effort":"medium"}}' \
     > "$HOME_DIR/config/crew-dispatch.json"
   mkdir -p "$HOME_DIR/data/raw-compound-a1"
-  printf '%s\n' '{"task":"raw-compound-a1","status":"off","profile":null}' > "$HOME_DIR/data/raw-compound-a1/dispatch-resolution.json"
+  local rules_sha
+  rules_sha=$(shasum -a 256 "$HOME_DIR/config/crew-dispatch.json" 2>/dev/null | awk '{print $1}' \
+    || sha256sum "$HOME_DIR/config/crew-dispatch.json" 2>/dev/null | awk '{print $1}')
+  printf '{"task":"raw-compound-a1","status":"off","profile":null,"rules_sha256":"%s","routing_authority":"local","inherit_generation":null}\n' \
+    "$rules_sha" > "$HOME_DIR/data/raw-compound-a1/dispatch-resolution.json"
 
   probe_dir="$CASE_DIR/agent-cwd"
   mkdir -p "$probe_dir"
@@ -442,7 +446,7 @@ SH
   chmod +x "$probe_dir/probe"
 
   out=$(run_case_spawn raw-compound-a1 "$PROJ_DIR" --mode no-mistakes --yolo off \
-    "cd $probe_dir && ./probe")
+    --dispatch-override 'raw compound probe' "cd $probe_dir && ./probe")
   status=$?
   expect_code 0 "$status" "raw compound launch spawn should succeed: $out"
   launch=$(cat "$LAUNCH_LOG")

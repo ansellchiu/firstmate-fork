@@ -2135,15 +2135,17 @@ An explicit harness also bypasses reading the pin file during spawn or control-p
 
 Remote secondmate routes accept verified harness adapters only and reject raw launch commands.
 When `config/crew-dispatch.json` exists, crewmate and scout spawns require an explicit resolved harness instead of automatically falling back to `config/crew-harness`.
-Such a spawn also refuses until `bin/fm-dispatch-resolve.sh data/<id>/brief.md` has written that task's record, `data/<id>/dispatch-resolution.json`.
+Such a spawn also refuses until `bin/fm-dispatch-resolve.sh data/<id>/brief.md` has written that task's record, `data/<id>/dispatch-resolution.json`, bound to the current `config/crew-dispatch.json` SHA-256 (`rules_sha256`).
 Both paths are under `FM_DATA_OVERRIDE` instead of `data/` when it is set.
+A missing, malformed, or stale `rules_sha256` refuses the spawn before provisioning so an old decision never passes after a routing change, and a secondmate home's local `config/crew-dispatch.json` is verified against its inheritance receipt and locally checkable parent authority (`bin/fm-dispatch-provenance-lib.sh`).
 When the record is `clear`, the spawn must match its harness, and its model and effort where the record sets them, with no raw launch command, unless `--dispatch-override <reason>` records a task override in `state/<id>.meta` as `dispatch_override=<reason>`.
 A model or effort the record leaves empty is not bound, so the documented effort fallback still applies.
-When the record is `ambiguous`, `escalate`, `error`, or `off`, the explicit flags from the manual intake are enough.
-An `fm-spawn.sh --relaunch` skips this check.
+When the record is `ambiguous`, `escalate`, `error`, or `off`, explicit flags from the manual intake must match a profile declared in current `config/crew-dispatch.json` (or `config/crew-harness` with no pinned model when `default` is absent, or any profile when the file declares no profiles), unless `--dispatch-override <reason>` records a task-specific exception; a raw launch command under active declared profiles requires `--dispatch-override <reason>` as well.
+Active-routing spawns record their routing provenance (`dispatch_rules_sha256`, `dispatch_authority`, `dispatch_status`, `dispatch_match`, optional `dispatch_inherit_gen`), adapter launch argument (`launch_model_arg`), and `effective_model_status` in `state/<id>.meta`; adapters that read back the live effective model (`abacusai` status line, `t3code` thread configuration) record `effective_model` and `effective_model_status=verified:<source>`, while pane adapters without runtime model readback explicitly record `effective_model_status=unverified`.
+An `fm-spawn.sh --relaunch` skips this check so existing workers keep their recorded contracts.
 
 The inherited-local-material contract is owned by [`secondmate-provisioning`](../.agents/skills/secondmate-provisioning/SKILL.md); its harness-relevant consequence is that a secondmate's own crewmates use the primary's dispatch profiles and static harness value.
-Those inherited values are defaults and rules only; `fm-spawn` still permits a consciously chosen explicit runtime outside the config.
+Those inherited values are defaults and rules only; `fm-spawn` still permits a consciously chosen explicit runtime outside active `config/crew-dispatch.json` profiles via `--dispatch-override <reason>`.
 
 `config/secondmate-harness` is not inherited because secondmates do not launch secondmates.
 
@@ -2776,6 +2778,7 @@ See [`docs/examples/crew-dispatch.json`](examples/crew-dispatch.json) for a star
 - When the file exists, bootstrap validates it with `jq`.
 - Valid files stay silent by default; with `FM_BOOTSTRAP_VERBOSE_FACTS=1`, bootstrap emits `BOOTSTRAP_INFO: crew dispatch active config/crew-dispatch.json`, one `BOOTSTRAP_INFO:` fact per rule, and one fact for the optional default profile set.
 - Malformed JSON, malformed rules, an empty or malformed profile array, a malformed `preferred_provider`, an unverified harness, or an effort value unsupported by that harness is reported as `CREW_DISPATCH: invalid config/crew-dispatch.json - ...`.
+- In a secondmate home, the same diagnostic reports routing authority that cannot be proved current (see **Inheritance** below), even when no local copy exists; the reason names the stale, partially synchronized, or unverified state and, for a local route, the `bin/fm-config-push.sh` convergence step.
 - Bootstrap enables resolver-only checks for `approval`, `min_confidence`, `floor`, and present `provider` declarations when `TYPESAFE_API_KEY` is non-empty in the environment or the home's `.env`, or when the home's valid `config/dispatch-credential-sources.json` names a `typesafe` source, regardless of `FM_DISPATCH_PROVIDER`.
   Bootstrap only checks that declaration; it never reads the key or runs the source's tool.
   An OpenRouter key or OpenRouter declaration alone does not enable these bootstrap checks; the resolver validates those declarations itself before any request.
@@ -2786,6 +2789,7 @@ See [`docs/examples/crew-dispatch.json`](examples/crew-dispatch.json) for a star
 **Inheritance**
 
 Secondmate homes inherit this file from the primary, so a secondmate's own crewmates apply the same dispatch profile behavior.
+Both local and remote propagation commit `config/.fm-inherit-crew-dispatch.json.generation` (`bin/fm-config-inherit-lib.sh`, `bin/fm-remote-inherit.sh`), and `bin/fm-dispatch-provenance-lib.sh` checks that receipt alongside the local primary home's live copy (or fails closed when a partially synchronized or unverified copy cannot be proved current; remote secondmates verify their local receipt while live remote primary freshness remains an uncheckable residual boundary).
 
 ## Typed dispatch resolution (.env FM_DISPATCH_PROVIDER, FM_DISPATCH_MODEL)
 
@@ -2942,10 +2946,10 @@ Firstmate passes its profile line unless it states a reason to override, such as
 **Task record (data/<id>/dispatch-resolution.json)**
 
 For a brief at `data/<id>/brief.md`, or `<FM_DATA_OVERRIDE>/<id>/brief.md` when that override is set, each run first removes that task's `dispatch-resolution.json`, so a decision never outlives a later run.
-Every outcome that exits 0, including off, then writes one JSON object there: `task` (the `<id>`), `status` (`clear`, `ambiguous`, `escalate`, `error`, or `off`), and `profile`.
+Every outcome that exits 0, including off, then writes one JSON object there: `task` (the `<id>`), `status` (`clear`, `ambiguous`, `escalate`, `error`, or `off`), `profile`, `rules_sha256` (the effective `config/crew-dispatch.json` SHA-256, or `null` when absent), `routing_authority`, and `inherit_generation`.
 On `clear`, `profile` holds `harness`, `model`, and `effort`, each `null` when the chosen profile leaves it unset; otherwise `profile` is `null`.
 A chosen declared account appears on the `profile:` line only, never in this record.
-A usage or configuration error (exit 2) writes no record.
+A usage or configuration error, including a stale, partially synchronized, or unverified inherited routing copy, exits 2 and writes no record.
 `fm-spawn.sh` reads this record as the task's decision, as "Per-launch overrides and inherited defaults" describes.
 
 **Credential source declaration (config/dispatch-credential-sources.json)**

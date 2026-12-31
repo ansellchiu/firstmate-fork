@@ -98,19 +98,21 @@ FM_SHARED_CAPTAIN_MODE="444"
 # environment only in tests. Items must not contain whitespace.
 FM_INHERITABLE_CONFIG="${FM_INHERITABLE_CONFIG:-crew-dispatch.json dispatch-never-send crew-harness backlog-backend backend herdr-presentation-spaces herdr-project-groups startup-memory-budget trace-context av-inject secret-backend varlock/.env.schema launch-env-allowlist claude-permission-mode codex-approval-mode lavish-axi-host t3code-instances keep-ai-trailers supervision-host-off firstmate-role}"
 
-# firstmate-role additionally carries a proof-of-state receipt: a scoped role
-# grant (or its recorded absence) authorizes a secondmate home only while
-# config/.fm-inherit-firstmate-role.generation there proves the exact bytes the
-# primary last published, so revocation converges and a grant without a matching
-# receipt is dead on arrival. The receipt proves consistency, not provenance;
-# deliberately forged local records are out of scope. Both routes publish the
-# primary's resolved role (fm_role_inherit_payload) rather than its raw file, so
-# a primary file its own resolver rejects propagates as an absence, never as a
-# grant. The remote route's receiver already writes that same receipt through
-# its generation machinery; the local route commits
-# it in propagate_secondmate_inheritance, and a failed propagation removes it
-# rather than leaving a stale proof. bin/fm-role-lib.sh owns how the grant and
-# receipt are interpreted.
+# firstmate-role and crew-dispatch.json additionally carry proof-of-state
+# receipts in the same 4-line generation format the remote receiver writes
+# (config/.fm-inherit-<item>.generation): for firstmate-role, a scoped grant
+# authorizes a secondmate home only while its receipt proves the exact bytes
+# the primary last published; for crew-dispatch.json, the receipt proves the
+# inherited routing copy matches the last propagation alongside live local
+# parent freshness verification (bin/fm-dispatch-provenance-lib.sh). Both
+# routes publish the primary's resolved role (fm_role_inherit_payload) rather
+# than its raw file, so a primary file its own resolver rejects propagates as
+# an absence, never as a grant. The remote route's receiver already writes
+# these receipts through its generation machinery; the local route commits them
+# in propagate_secondmate_inheritance, and a failed propagation removes them
+# rather than leaving a stale proof. bin/fm-role-lib.sh owns role receipt
+# interpretation and bin/fm-dispatch-provenance-lib.sh owns crew-dispatch.json
+# receipt and freshness verification.
 
 # Items whose value is a home-SESSION enablement decision rather than durable
 # local configuration. They are inherited at the launch convergence point, where
@@ -247,37 +249,40 @@ destination_allows_inherited_item() {
 # error, such as copy or remove failure, occurs.
 record_inheritable_config_result() {
   local item=$1 status=$2 reason=${3:-}
-  if [ "$item" = firstmate-role ] && [ -n "${FM_INHERIT_DEST_CONFIG:-}" ]; then
-    # The inherited role grant is provable only through its receipt: write it
-    # for converged outcomes that produced a destination state (a copied grant
-    # or a mirrored absence), and drop it for every outcome that wrote nothing,
-    # so a stale positive proof never outlives the propagation that failed to
-    # prove the parent's current value. An unchanged outcome with no
-    # destination file is a no-op state - no receipt is written and none needs
-    # to exist.
+  if { [ "$item" = firstmate-role ] || [ "$item" = crew-dispatch.json ]; } && [ -n "${FM_INHERIT_DEST_CONFIG:-}" ]; then
+    # Inherited role grants and crew-dispatch.json routing policies are
+    # provable through their generation receipts: write the receipt for
+    # converged outcomes that produced a destination state (a copied file or a
+    # mirrored absence), and drop it for every outcome that wrote nothing, so a
+    # stale positive proof never outlives a failed or skipped propagation. An
+    # unchanged outcome with no destination file is a no-op state - no receipt
+    # is written and any stale put receipt is cleared.
+    local receipt_path="$FM_INHERIT_DEST_CONFIG/.fm-inherit-$item.generation"
     case $status in
     pushed)
-      if ! fm_inherit_role_receipt_commit "$FM_INHERIT_DEST_CONFIG"; then
+      if ! fm_inherit_item_receipt_commit "$FM_INHERIT_DEST_CONFIG" "$item"; then
         status=error
-        reason="could not commit the role inheritance receipt"
-        warn_inheritable_config_error "$item" "$FM_INHERIT_DEST_CONFIG/firstmate-role" "$reason"
+        reason="could not commit the $item inheritance receipt"
+        warn_inheritable_config_error "$item" "$FM_INHERIT_DEST_CONFIG/$item" "$reason"
         FM_INHERIT_ROLE_RECEIPT_FAILED=1
       fi
       ;;
     unchanged)
-      if [ -f "$FM_INHERIT_DEST_CONFIG/firstmate-role" ] && [ ! -L "$FM_INHERIT_DEST_CONFIG/firstmate-role" ]; then
-        if ! fm_inherit_role_receipt_commit "$FM_INHERIT_DEST_CONFIG"; then
-          status=error
-          reason="could not commit the role inheritance receipt"
-          warn_inheritable_config_error "$item" "$FM_INHERIT_DEST_CONFIG/firstmate-role" "$reason"
-          FM_INHERIT_ROLE_RECEIPT_FAILED=1
+      if [ -f "$FM_INHERIT_DEST_CONFIG/$item" ] && [ ! -L "$FM_INHERIT_DEST_CONFIG/$item" ]; then
+        if ! fm_inherit_item_receipt_matches "$FM_INHERIT_DEST_CONFIG" "$item"; then
+          if ! fm_inherit_item_receipt_commit "$FM_INHERIT_DEST_CONFIG" "$item"; then
+            status=error
+            reason="could not commit the $item inheritance receipt"
+            warn_inheritable_config_error "$item" "$FM_INHERIT_DEST_CONFIG/$item" "$reason"
+            FM_INHERIT_ROLE_RECEIPT_FAILED=1
+          fi
         fi
       else
-        rm -f "$FM_INHERIT_DEST_CONFIG/.fm-inherit-firstmate-role.generation" 2>/dev/null || true
+        rm -f "$receipt_path" 2>/dev/null || true
       fi
       ;;
     *)
-      rm -f "$FM_INHERIT_DEST_CONFIG/.fm-inherit-firstmate-role.generation" 2>/dev/null || true
+      rm -f "$receipt_path" 2>/dev/null || true
       ;;
     esac
   fi
@@ -285,19 +290,45 @@ record_inheritable_config_result() {
   printf '%s\t%s\t%s\n' "$item" "$status" "$reason" >> "$FM_CONFIG_INHERIT_REPORT" 2>/dev/null || true
 }
 
-# fm_inherit_role_receipt_commit <dest-config-dir> - commit the post-propagation
-# proof of the role item's destination state in the same 4-line record the
-# remote receiver's generation file carries: <generation> <bytes> <sha256>
-# <put|absent>. The generation continues the receipt's own sequence (prior
-# value + 1, or 1), so a local commit never outpaces the remote route's
+# fm_inherit_item_receipt_matches <dest-config-dir> <item> - true when the
+# item's 4-line generation receipt already exists as a safe regular file and
+# proves the destination file's current put state (bytes + sha256). Prevents
+# unnecessary receipt rewrites and generation churn on idempotent unchanged
+# convergence passes.
+fm_inherit_item_receipt_matches() {
+  local dest_config=$1 item=$2 dest receipt gen bytes sha cmd extra have_bytes have_sha
+  dest=$dest_config/$item
+  receipt=$dest_config/.fm-inherit-$item.generation
+  [ -f "$dest" ] && [ ! -L "$dest" ] || return 1
+  [ -f "$receipt" ] && [ ! -L "$receipt" ] && [ -r "$receipt" ] || return 1
+  {
+    IFS= read -r gen \
+      && IFS= read -r bytes \
+      && IFS= read -r sha \
+      && IFS= read -r cmd \
+      && { ! IFS= read -r extra && [ -z "$extra" ]; }
+  } <"$receipt" || return 1
+  case "$gen" in '' | *[!0-9]*) return 1 ;; esac
+  [ "$gen" -ge 1 ] && [ "$cmd" = put ] || return 1
+  have_bytes=$(LC_ALL=C wc -c <"$dest" 2>/dev/null | tr -d '[:space:]') || return 1
+  [ "$have_bytes" = "$bytes" ] || return 1
+  have_sha=$(fm_inherit_sha256 "$dest") || return 1
+  [ "$have_sha" = "$(printf '%s' "$sha" | tr 'A-F' 'a-f')" ]
+}
+
+# fm_inherit_item_receipt_commit <dest-config-dir> <item> - commit the
+# post-propagation proof of <item>'s destination state in the same 4-line
+# record the remote receiver's generation file carries: <generation> <bytes>
+# <sha256> <put|absent>. The generation continues the receipt's own sequence
+# (prior value + 1, or 1), so a local commit never outpaces the remote route's
 # monotonic counter with an unrelated clock value and later remote pushes are
 # not refused as superseded. Written atomically at mode 0600 like the
 # receiver's own commit_generation, so a torn or world-readable proof can
 # never land.
-fm_inherit_role_receipt_commit() {
-  local dest_config=$1 dest receipt gen bytes sha cmd tmp prior_gen
-  dest=$dest_config/firstmate-role
-  receipt=$dest_config/.fm-inherit-firstmate-role.generation
+fm_inherit_item_receipt_commit() {
+  local dest_config=$1 item=$2 dest receipt gen bytes sha cmd tmp prior_gen
+  dest=$dest_config/$item
+  receipt=$dest_config/.fm-inherit-$item.generation
   [ -d "$dest_config" ] && [ ! -L "$dest_config" ] || return 1
   gen=1
   if [ -f "$receipt" ] && [ ! -L "$receipt" ]; then
@@ -307,10 +338,10 @@ fm_inherit_role_receipt_commit() {
     *) gen=$((prior_gen + 1)) ;;
     esac
   fi
-  tmp=$(umask 077 && mktemp "$dest_config/.inherit-role-receipt.XXXXXX" 2>/dev/null) || return 1
+  tmp=$(umask 077 && mktemp "$dest_config/.inherit-receipt.XXXXXX" 2>/dev/null) || return 1
   if [ -f "$dest" ] && [ ! -L "$dest" ]; then
     cmd=put
-    bytes=$(wc -c <"$dest" 2>/dev/null | tr -d '[:space:]') || {
+    bytes=$(LC_ALL=C wc -c <"$dest" 2>/dev/null | tr -d '[:space:]') || {
       rm -f "$tmp" 2>/dev/null
       return 1
     }
