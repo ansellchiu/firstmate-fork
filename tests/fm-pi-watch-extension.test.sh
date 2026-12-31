@@ -4547,7 +4547,7 @@ await waitFor(() => arms() === 1, "first arm");
 main.busy = true;
 
 const scenarios = {
-  // Every wake's rows are handled by the running turn, so none opens another.
+  // The running turn handles all queued rows, so no wake opens another turn.
   async handled() {
     await queuedWake("one");
     await wake("check: rearm-resurface");
