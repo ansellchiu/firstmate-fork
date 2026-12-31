@@ -17,11 +17,13 @@ cp "$ROOT/bin/fm-operational-input.sh" "$fixture/bin/"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$fixture/bin/fm-turnend-guard.sh"
 cat > "$fixture/bin/fm-sessionstart-run.sh" <<'SH'
 #!/usr/bin/env bash
-printf 'STARTUP DIGEST queue=%s\n' "$(cat "${FM_HOME:?}/state/queue-kind")"
+queue=$(cat "${FM_HOME:?}/state/queue-kind")
+[ "$queue" = empty ] || printf 'STARTUP DIGEST queue=%s\n' "$queue"
 SH
 chmod +x "$fixture/bin/"*.sh
 
-EXT="$fixture/.pi/extensions/fm-primary-turnend-guard.ts" FM_HOME="$fixture" \
+SKILL="$ROOT/.agents/skills/bearings/SKILL.md" \
+  EXT="$fixture/.pi/extensions/fm-primary-turnend-guard.ts" FM_HOME="$fixture" \
   FM_ROOT_OVERRIDE="$fixture" node --input-type=module <<'JS'
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -66,7 +68,7 @@ async function start(id, queue, prompt) {
 }
 
 // Actionable queue: the startup work answers first, so the request is resumed.
-await start("actionable", "actionable", '<skill name="bearings" location="x">\n/bearings');
+await start("actionable", "actionable", "/bearings");
 assert.ok(existsSync(marker), "displaced Bearings request is durably recorded");
 emit("message_end", assistant("Captain, the scout completed."));
 assert.ok(existsSync(marker), "an unrelated reply does not satisfy the request");
@@ -91,6 +93,30 @@ assert.equal(followUps.length, 1, "file-mode request is resumed");
 assert.match(followUps[0].content, /\/bearings file/, "follow-up preserves the original invocation mode");
 await emit("message_end", assistant(digest));
 
+// Pi's /skill:bearings expansion wraps the skill body and appends the captain's
+// arguments after the closing tag; the mode comes from those arguments.
+const skillPath = process.env.SKILL;
+const skillBody = readFileSync(skillPath, "utf8").replace(/^---\n[\s\S]*?\n---\n/, "").trim();
+const expansion = (args) => `<skill name="bearings" location="${skillPath}">\n` +
+  `References are relative to ${skillPath.replace(/\/SKILL\.md$/, "")}.\n\n${skillBody}\n</skill>${args ? `\n\n${args}` : ""}`;
+for (const [args, request] of [["lavish", "/bearings lavish"], ["", "/bearings"]]) {
+  await start(`skill-${args || "plain"}`, "actionable", expansion(args));
+  assert.equal(JSON.parse(readFileSync(marker, "utf8")).request, request, "skill expansion records the captain's invocation");
+  await emit("agent_settled", {});
+  assert.equal(followUps.length, 1, "skill-expanded request is resumed");
+  assert.ok(followUps[0].content.includes(`\`${request}\``), "follow-up names the captain's invocation");
+  assert.doesNotMatch(followUps[0].content, /SKILL\.md/, "follow-up never names the wrapper path");
+  await emit("message_end", assistant(digest));
+}
+
+// A later /bearings in the same session carries no startup work: nothing is recorded.
+const later = await start("later", "actionable", "what is the weather");
+followUps.length = 0;
+assert.equal(await emit("before_agent_start", { prompt: "/bearings" }, later), undefined, "startup work is delivered once");
+assert.ok(!existsSync(marker), "a later /bearings without startup work records nothing");
+await emit("agent_settled", {});
+assert.equal(followUps.length, 0, "a later /bearings gets no resumption");
+
 // A failed send does not consume the resume budget.
 await start("send-failure", "actionable", "/bearings");
 failSends = 1;
@@ -102,9 +128,14 @@ assert.equal(followUps.length, 1, "failed send does not consume the resume budge
 assert.equal(JSON.parse(readFileSync(marker, "utf8")).resumes, 1, "successful send counts one resume");
 await emit("message_end", assistant(digest));
 
-// Empty queue: the agent renders the digest in its first turn; nothing is added.
-await start("empty", "empty", "/bearings");
-emit("message_end", assistant(digest));
+// Empty queue on a resumed session: no startup message shares the turn, so
+// nothing is recorded and nothing is resumed.
+writeFileSync(`${state}/queue-kind`, "empty");
+const resumed = ctx("empty");
+emit("session_start", { reason: "resume" }, resumed);
+followUps.length = 0;
+assert.equal(await emit("before_agent_start", { prompt: "/bearings" }, resumed), undefined, "empty queue adds no startup message");
+assert.ok(!existsSync(marker), "empty-queue start records nothing");
 await emit("agent_settled", {});
 assert.equal(followUps.length, 0, "empty-queue start adds no resumption");
 

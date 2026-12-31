@@ -36,8 +36,9 @@ function bearingsRequest(prompt: unknown): string | null {
   const text = prompt.trimStart();
   if (/^\/bearings(\s|$)/.test(text)) return text.split(/\r?\n/, 1)[0].trim();
   if (/^<skill name="bearings"[\s>]/.test(text)) {
-    const match = /\/bearings(?:[^\r\n<]*)/.exec(text);
-    return match ? match[0].trim() : "/bearings";
+    const end = text.lastIndexOf("</skill>");
+    const args = end < 0 ? "" : text.slice(end + "</skill>".length).trim().split(/\r?\n/, 1)[0].trim();
+    return args ? `/bearings ${args}` : "/bearings";
   }
   return null;
 }
