@@ -266,8 +266,8 @@ SH
   grep -F "check: $check_file: merged: https://example.test/pr/1" "$out" >/dev/null || fail "watcher did not print check wake"
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$drain_out" || fail "drain after check wake failed"
   grep "$(printf '\tcheck\t')" "$drain_out" | grep -F "$check_file" | grep -F 'merged: https://example.test/pr/1' >/dev/null || fail "check wake was not queued"
-  [ -e "$state/.last-check" ] || fail "check cadence marker was not written after queue append"
-  pass "registered custom check output is queued before cadence suppression"
+  [ ! -e "$state/.last-check" ] || fail "check wake advanced cadence before the sweep finished"
+  pass "registered custom check output is queued without advancing an unfinished sweep"
 }
 
 test_multiline_check_output_wakes_as_one_line() {

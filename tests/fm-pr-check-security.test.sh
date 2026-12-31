@@ -1933,6 +1933,17 @@ run_watcher_bounded() {
       FM_POLL=0.02 FM_HEARTBEAT=999999 FM_SIGNAL_GRACE=0 FM_TEST_JQ="$REAL_JQ" PATH="$fakebin:$BASE_PATH" "$watch" "$@"
 }
 
+# A fixture that changes forge results between sweeps first lets the watcher
+# finish the prior sweep and waits for its cadence stamp before forcing due.
+finish_watcher_sweep() {  # <case-dir>
+  local dir=$1 state=$1/home/state rc=0
+  FM_TEST_CHECK_INTERVAL=300 FM_TEST_WATCH_STOP_WHEN="$state/.last-check" \
+    run_watcher_bounded "$dir/home" "$dir/fakebin" > "$dir/finish.out" 2> "$dir/finish.err" || rc=$?
+  [ "$rc" -eq 124 ] && [ -e "$state/.last-check" ] && [ ! -s "$dir/finish.out" ] \
+    || fail "could not finish the prior sweep: $(cat "$dir/finish.out" "$dir/finish.err")"
+  ack_watcher_cycle "$state" || fail "could not acknowledge the quiet checkpoint shutdown"
+}
+
 test_rejected_metacharacter_bytes_are_inert() {
   local dir family rc before after
   dir=$(make_case rejected-metacharacters)
@@ -2264,6 +2275,7 @@ injected'; do
     || fail "watcher did not convert the degraded poll into exactly one wake"
   [ -f "$state/task-a.pr-poll-degraded" ] || fail "degraded dedupe marker missing after the wake"
   ack_watcher_cycle "$state" || fail "degraded wake acknowledgement failed"
+  finish_watcher_sweep "$dir"
 
   # The same degraded head/pipeline on a later poll stays silent.
   rm -f "$state/.last-check"
@@ -2286,6 +2298,7 @@ injected'; do
   [ "$(grep -c 'degraded after ready: degraded pipeline=942' "$dir/watch-3.out")" -eq 1 ] \
     || fail "watcher did not wake again for a changed degraded pipeline"
   ack_watcher_cycle "$state" || fail "changed degraded wake acknowledgement failed"
+  finish_watcher_sweep "$dir"
 
   # A merge-train drop wakes only after the car was seen on the train, once
   # per drop, and a re-queue arms the next drop.
@@ -2318,6 +2331,7 @@ injected'; do
   [ "$(grep -c 'degraded after ready: degraded train=dropped url=.* reason=need_rebase' "$dir/watch-6.out")" -eq 1 ] \
     || fail "watcher did not wake once for a train drop"
   ack_watcher_cycle "$state" || fail "drop cycle acknowledgement failed"
+  finish_watcher_sweep "$dir"
   rm -f "$state/.last-check"
   set +e
   rc=0
@@ -2427,6 +2441,7 @@ test_arming_baselines_an_already_degraded_change() {
   [ "$(grep -c 'degraded after ready: degraded pipeline=943' "$dir/watch-failed.out")" -eq 1 ] \
     || fail "watcher did not wake for a pipeline failure while on train"
   ack_watcher_cycle "$state" || fail "pipeline-failure wake acknowledgement failed"
+  finish_watcher_sweep "$dir"
   rm -f "$state/.last-check"
   FM_TEST_WATCH_STOP_WHEN="$state/.last-check" FM_TEST_GLAB_STATE=opened FM_TEST_GLAB_PIPELINE=success FM_TEST_GLAB_TRAIN=car \
     run_watcher_bounded "$dir/home" "$dir/fakebin" > "$dir/watch-recovered.out" 2> "$dir/watch-recovered.err" || true
@@ -2958,6 +2973,12 @@ test_custom_snapshot_cleanup_on_signal() {
   dir=$(make_case custom-snapshot-signal)
   state="$dir/home/state"
   child_pid_file="$dir/custom-child.pid"
+  cat > "$state/a-quiet.check.sh" <<'SH'
+#!/usr/bin/env bash
+printf 'quiet ran\n' >> "$FM_HOME/quiet-runs"
+SH
+  chmod 0700 "$state/a-quiet.check.sh"
+  FM_HOME="$dir/home" "$REGISTER" a-quiet >/dev/null || fail "could not register the quiet check"
   # shellcheck disable=SC2016  # The generated child expands $$ when it runs.
   printf '%s\n' '#!/usr/bin/env bash' 'trap "" TERM' \
     'printf "%s\n" "$$" > "$FM_TEST_CUSTOM_CHILD_PID"' 'while :; do sleep 1; done' \
@@ -3011,7 +3032,22 @@ SH
   ! find "$state" -maxdepth 1 -name '.fm-check-output.*' -print | grep . >/dev/null \
     || fail "signaled watcher left a private check output file"
   [ ! -e "$state/.watch.lock/pid" ] || fail "signaled watcher left its singleton lock"
-  pass "watcher signals promptly stop custom checks and clean private state"
+  [ -s "$dir/home/quiet-runs" ] || fail "quiet sibling did not run before interruption"
+  [ ! -e "$state/.last-check" ] || fail "an interrupted sweep advanced the interval"
+  touch "$state/.last-check"
+  FM_WATCH_FOREGROUND_CHECKPOINT=1 FM_TEST_CHECK_INTERVAL=300 \
+    run_watcher_bounded "$dir/home" "$dir/fakebin" > "$dir/recovery.out" 2> "$dir/recovery.err" \
+    || fail "interruption recovery failed: $(cat "$dir/recovery.err")"
+  grep -qxF 'check: rearm-resurface' "$dir/recovery.out" || fail "interruption did not announce recovery"
+  rc=0
+  FM_WATCH_FOREGROUND_CHECKPOINT=1 FM_TEST_CHECK_INTERVAL=300 FM_TEST_CHECK_TIMEOUT=1 \
+    FM_CHECK_FORCE_FALLBACK=1 FM_TEST_CUSTOM_CHILD_PID="$child_pid_file" \
+    run_watcher_bounded "$dir/home" "$dir/fakebin" > "$dir/resume.out" 2> "$dir/resume.err" || rc=$?
+  [ "$rc" -eq 0 ] || fail "interrupted sweep did not resume (rc=$rc): $(cat "$dir/resume.err")"
+  grep -qxF "check: $state/custom.check.sh: timed out after 1s" "$dir/resume.out" \
+    || fail "interrupted check did not retry and report its timeout: $(cat "$dir/resume.out")"
+  [ "$(cat "$dir/home/quiet-runs")" = 'quiet ran' ] || fail "the resumed sweep repeated a completed quiet check"
+  pass "watcher signals stop the child, clean private state and retry only incomplete checks"
 }
 
 test_returned_custom_check_descendants_are_drained() {
@@ -3110,6 +3146,57 @@ SH
     ! grep -qF 'finding after the cut' "$dir/watch.out" || fail "$backend watcher let the check run past its timeout"
   done
   pass "a timed-out custom check surfaces its timeout and earlier output on installed and fallback timeout paths"
+}
+
+test_timeout_wake_does_not_starve_later_checks() {
+  local dir home state url timeout_notice later_notice sweep rc
+  dir=$(make_case timed-out-pr-with-siblings)
+  home="$dir/home"
+  state="$home/state"
+  url=https://github.com/o/r/pull/1
+  write_poll_meta "$state" task-a "$url"
+  fm_pr_poll_prepare "$state" task-a github "$url" github.com o/r 1 "$POLL" \
+    || fail "could not prepare authenticated watcher poll"
+  fm_pr_poll_publish_prepared || fail "could not publish authenticated watcher poll"
+  cat > "$state/z-later.check.sh" <<'SH'
+#!/usr/bin/env bash
+printf 'later ran\n' >> "$FM_HOME/later-runs"
+printf 'later check finding\n'
+SH
+  chmod 0700 "$state/z-later.check.sh"
+  FM_HOME="$home" "$REGISTER" z-later >/dev/null || fail "could not register the later check"
+  timeout_notice="check: $state/task-a.check.sh: timed out after 3s"
+  later_notice="check: $state/z-later.check.sh: later check finding"
+
+  for sweep in 1 2; do
+    # Start a fresh due sweep, then re-arm without waiting for the interval.
+    touch -t 200001010000 "$state/.last-check"
+    FM_TEST_CHECK_INTERVAL=300 FM_TEST_CHECK_TIMEOUT=3 FM_TEST_GH_SLEEP=30 \
+      run_watcher_bounded "$home" "$dir/fakebin" > "$dir/watch.out" 2> "$dir/watch.err" \
+      || fail "timeout watcher failed: $(cat "$dir/watch.err")"
+    [ "$(cat "$dir/watch.out")" = "$timeout_notice" ] || fail "wrong timeout wake: $(cat "$dir/watch.out")"
+    grep -qF "$(printf '\tcheck\t%s\t%s' "$state/task-a.check.sh" "$timeout_notice")" "$state/.wake-queue" \
+      || fail "exact timeout classification was missing from the durable queue"
+    [ "$(grep -c 'pr view' "$dir/gh.log")" -eq "$sweep" ] || fail "the fake forge did not reach the intended timeout"
+    ack_watcher_cycle "$state" || fail "could not acknowledge the timeout wake"
+
+    FM_TEST_CHECK_INTERVAL=300 FM_TEST_CHECK_TIMEOUT=3 FM_TEST_GH_SLEEP=30 FM_TEST_WATCH_BOUND=8 \
+      run_watcher_bounded "$home" "$dir/fakebin" > "$dir/watch.out" 2> "$dir/watch.err" \
+      || fail "the next arm did not reach the later check"
+    [ "$(cat "$dir/watch.out")" = "$later_notice" ] || fail "wrong sibling wake: $(cat "$dir/watch.out")"
+    [ "$(wc -l < "$home/later-runs")" -eq "$sweep" ] || fail "later check did not run exactly once per sweep"
+    ack_watcher_cycle "$state" || fail "could not acknowledge the sibling wake"
+
+    rc=0
+    FM_TEST_CHECK_INTERVAL=300 FM_TEST_WATCH_BOUND=4 FM_TEST_GH_SLEEP=30 \
+      run_watcher_bounded "$home" "$dir/fakebin" > "$dir/watch.out" 2> "$dir/watch.err" || rc=$?
+    [ "$rc" -eq 124 ] && [ ! -s "$dir/watch.out" ] || fail "finishing the sweep caused another wake"
+    [ "$(grep -c 'pr view' "$dir/gh.log")" -eq "$sweep" ] || fail "completed poll reran before the interval"
+    [ "$(wc -l < "$home/later-runs")" -eq "$sweep" ] || fail "completed sibling reran before the interval"
+    [ -e "$state/.last-watcher-beat" ] || fail "the watcher lost its heartbeat"
+    ack_watcher_cycle "$state" || fail "could not acknowledge checkpoint shutdown"
+  done
+  pass "repeated early PR timeouts keep their exact wake and later checks run once per due sweep"
 }
 
 test_teardown_removes_poll_artifacts() {
@@ -4833,6 +4920,7 @@ test_external_merge_transition_retires_only_terminal_poll() {
     case "$(cat "$dir/$label.out")" in check:*z-stop.check.sh:*stop-cycle) ;; *) fail "$label did not reach the control check" ;; esac
     [ "$(poll_artifact_snapshot "$state" task-a)" = "$before" ] || fail "$label changed the armed poll"
     ack_watcher_cycle "$state" || fail "$label control wake acknowledgement failed"
+    finish_watcher_sweep "$dir"
   done
 
   rm -f "$state/z-stop.check.sh" "$state/z-stop.check-trust" "$state/.last-check"
@@ -5383,6 +5471,7 @@ SH
     fm_pr_poll_snapshot_matches "$state" task-a "$POLL" \
       || fail "$scenario disarmed an intact generation before its merge"
     ack_watcher_cycle "$state" || fail "$scenario could not acknowledge the open cycle"
+    finish_watcher_sweep "$dir"
     rm -f "$state/z-stop.check.sh" "$state/z-stop.check-trust" "$state/.last-check" "$dir/gh.log"
     rc=0
     FM_TEST_GH_LOG="$dir/gh.log" FM_TEST_GH_STATE=MERGED \
@@ -5798,4 +5887,5 @@ test_bootstrap_leaves_unauthenticated_checks
 test_custom_snapshot_cleanup_on_signal
 test_returned_custom_check_descendants_are_drained
 test_timed_out_custom_check_surfaces_with_partial_output
+test_timeout_wake_does_not_starve_later_checks
 test_teardown_removes_poll_artifacts
