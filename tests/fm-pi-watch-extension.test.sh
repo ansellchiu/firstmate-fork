@@ -4420,6 +4420,258 @@ EOF
   pass "Pi streaming-time wake delivery keeps the successor chain and replays only unconsumed wakes"
 }
 
+# Pi cannot withdraw a queued follow-up, so wakes that piled up behind a busy
+# main each opened a turn after an earlier turn had already handled their rows.
+# The fake Pi below keeps the real one's queueing: a send to a busy main joins
+# the run and gets its own turn, a send to an idle main starts a run. Rows are
+# appended, presented, and acknowledged by the real queue scripts.
+test_pi_wakes_held_behind_a_busy_main() {  # <scenario>
+  local scenario=$1 repo home plugin out status
+  repo="$TMP_ROOT/pi-held-$scenario-root"
+  home="$TMP_ROOT/pi-held-$scenario-home"
+  mkdir -p "$repo/bin" "$home/state" "$home/config"
+  install_pi_watch_extension_fixture "$repo"
+  plugin="$repo/.pi/extensions/fm-primary-pi-watch.ts"
+  cat > "$repo/bin/fm-watch-arm.sh" <<'SH'
+#!/usr/bin/env bash
+if [ "${1:-}" = --handling-delivered ]; then
+  [ ! -e "$FM_HOME/reject-handoff" ] || exit 1
+  exit 0
+fi
+printf 'arm\n' >> "$FM_HOME/arms"
+count=$(grep -c '^arm' "$FM_HOME/arms")
+printf 'watcher: started pid=%s (beacon fresh) recovery-generation=held-%s\n' "$$" "$count"
+trap 'exit 0' TERM INT
+while [ ! -e "$FM_HOME/wake.$count" ] && [ -e "$0" ]; do sleep 0.02; done
+cat "$FM_HOME/wake.$count"
+exit 0
+SH
+  chmod +x "$repo/bin/fm-watch-arm.sh"
+  out=$(PLUGIN="$plugin" SCENARIO="$scenario" REAL_ROOT="$ROOT" FM_HOME="$home" FM_ROOT_OVERRIDE="$repo" \
+    FM_STATE_OVERRIDE="$home/state" FM_PI_HELD_WAKE_POLL_MS=100 node --input-type=module 2>&1 <<'EOF'
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+const home = process.env.FM_HOME;
+const queuePath = `${home}/state/.wake-queue`;
+const real = process.env.REAL_ROOT;
+const env = { ...process.env, FM_ROOT_OVERRIDE: real };
+const queue = () => existsSync(queuePath) ? readFileSync(queuePath, "utf8") : "";
+const append = (kind, key, payload) =>
+  execFileSync("bash", ["-c", '. "$0/bin/fm-wake-lib.sh"; fm_wake_append "$@"', real, kind, key, payload], { env });
+const drain = (...args) =>
+  execFileSync("bash", ["-c", '"$0/bin/fm-wake-drain.sh" "$@" 2>&1', real, ...args], { env, encoding: "utf8" });
+function handleQueue(through) {
+  const ack = /--ack-through ([0-9]+) --recovery-generation ([A-Za-z0-9._-]+)/.exec(drain());
+  if (!ack) throw new Error("the drain printed no acknowledgement command");
+  drain("--ack-through", through ?? ack[1], "--recovery-generation", ack[2]);
+}
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function waitFor(pred, label) {
+  for (const end = performance.now() + Number(process.env.FM_PI_TEST_WAIT_MS); performance.now() < end;) {
+    if (pred()) return;
+    await sleep(10);
+  }
+  throw new Error(`timeout waiting for ${label}`);
+}
+
+function makeSession() {
+  const handlers = new Map();
+  const session = { handlers, turns: [], followUps: [], busy: false, onTurn: () => {} };
+  session.ctx = { isIdle: () => !session.busy };
+  const emit = (name, event) => handlers.get(name)?.(event, session.ctx);
+  const turn = async (text) => {
+    session.turns.push(text);
+    await session.onTurn(text);
+  };
+  // Finish the running run: Pi drains its follow-up queue one turn each, then
+  // reports the idle boundary.
+  session.finishRun = async ({ settle = true } = {}) => {
+    while (session.followUps.length > 0) {
+      const text = session.followUps.shift();
+      emit("message_start", { message: { role: "user", content: [{ type: "text", text }] } });
+      await turn(text);
+    }
+    session.busy = false;
+    if (settle) await emit("agent_settled", { type: "agent_settled" });
+  };
+  session.pi = {
+    on: (event, handler) => handlers.set(event, handler),
+    registerCommand() {},
+    registerTool() {},
+    events: { on() {}, emit() {} },
+    sendUserMessage: async (text) => {
+      if (session.busy) {
+        session.followUps.push(text);
+        return;
+      }
+      emit("before_agent_start", { messageType: "user", prompt: text });
+      session.busy = true;
+      void turn(text).then(() => session.finishRun());
+    },
+  };
+  session.start = (reason) => emit("session_start", { type: "session_start", reason });
+  session.shutdown = (reason) => emit("session_shutdown", { type: "session_shutdown", reason });
+  return session;
+}
+const arms = () => existsSync(`${home}/arms`) ? readFileSync(`${home}/arms`, "utf8").trim().split("\n").length : 0;
+// Close the live arm with one reason, then wait for its successor and for the
+// delivery pass that follows it.
+async function wake(reason) {
+  const count = arms();
+  writeFileSync(`${home}/wake.${count}.tmp`, `${reason}\n`);
+  renameSync(`${home}/wake.${count}.tmp`, `${home}/wake.${count}`);
+  await waitFor(() => arms() === count + 1, `successor after ${reason}`);
+  await sleep(250);
+}
+async function queuedWake(name) {
+  const reason = `check: ${name}`;
+  append("check", name, reason);
+  await wake(reason);
+}
+const quiet = () => sleep(500);
+function expectTurns(session, expected, label) {
+  const names = session.turns.map((text) => /WATCHER WAKE: ([^\n]*)/.exec(text)?.[1]);
+  if (JSON.stringify(names) !== JSON.stringify(expected)) {
+    throw new Error(`${label}: expected turns ${JSON.stringify(expected)}, got ${JSON.stringify(names)}`);
+  }
+}
+
+writeFileSync(`${home}/state/.lock`, `${process.pid}\n`);
+const mod = await import(pathToFileURL(process.env.PLUGIN).href);
+const main = makeSession();
+mod.default(main.pi);
+await main.start("startup");
+await waitFor(() => arms() === 1, "first arm");
+main.busy = true;
+
+const scenarios = {
+  // Every wake's rows are handled by the running turn, so none opens another.
+  async handled() {
+    await queuedWake("one");
+    await wake("check: rearm-resurface");
+    await wake("check: rearm-resurface");
+    handleQueue();
+    if (queue() !== "") throw new Error(`the fixture left rows queued: ${queue()}`);
+    await main.finishRun();
+    await quiet();
+    expectTurns(main, [], "handled wakes");
+    main.onTurn = () => handleQueue();
+    await queuedWake("genuine");
+    await quiet();
+    expectTurns(main, ["check: genuine"], "next genuine wake");
+  },
+  // A burst that is still outstanding costs the one turn that handles it.
+  async burst() {
+    for (const name of ["one", "two", "three", "four"]) await queuedWake(name);
+    const before = queue();
+    main.onTurn = () => {
+      if (queue() !== before) throw new Error("the extension changed the queue");
+      handleQueue();
+    };
+    await main.finishRun();
+    await quiet();
+    expectTurns(main, ["check: one"], "outstanding burst");
+  },
+  // A wake that arrives after the acknowledged rows stays, under its own name.
+  async concurrent() {
+    await queuedWake("old");
+    await queuedWake("new");
+    handleQueue("1");
+    main.onTurn = async () => {
+      if (main.turns.length > 1) return handleQueue();
+      handleQueue();
+      await queuedWake("during");
+    };
+    await main.finishRun();
+    await waitFor(() => main.turns.length >= 2, "the wake that arrived during the turn");
+    await quiet();
+    expectTurns(main, ["check: new", "check: during"], "concurrent arrivals");
+  },
+  // Rows main was shown but has not acknowledged are still outstanding.
+  async unacknowledged() {
+    await queuedWake("shown");
+    drain();
+    main.onTurn = () => handleQueue();
+    await main.finishRun();
+    await quiet();
+    expectTurns(main, ["check: shown"], "presented but unacknowledged row");
+  },
+  // Nothing short of proof drops a wake.
+  async uncertain() {
+    append("check", "other", "check: other");
+    await wake("check: no row of its own");
+    handleQueue();
+    await main.finishRun();
+    await quiet();
+    main.busy = true;
+    await queuedWake("lost queue");
+    unlinkSync(queuePath);
+    await main.finishRun();
+    await quiet();
+    main.busy = true;
+    writeFileSync(queuePath, "");
+    await queuedWake("torn queue");
+    writeFileSync(queuePath, "1767200000\t9");
+    await main.finishRun();
+    await quiet();
+    expectTurns(main, ["check: no row of its own", "check: lost queue", "check: torn queue"], "uncertain wakes");
+  },
+  // A failure alarm reaches a busy main at once, whatever its rows say.
+  async alarm() {
+    writeFileSync(`${home}/reject-handoff`, "");
+    await queuedWake("alarmed");
+    await waitFor(() => main.followUps.length === 1, "alarm handed to Pi while main is busy");
+    handleQueue();
+    await main.finishRun();
+    await quiet();
+    expectTurns(main, ["check: alarmed"], "failure alarm");
+    if (!main.turns[0].includes("watcher: FAILED")) throw new Error(`the alarm lost its failure: ${main.turns[0]}`);
+  },
+  // An idle boundary with no settle event, such as manual compaction.
+  async unsettled() {
+    await queuedWake("compacting");
+    main.onTurn = () => handleQueue();
+    await quiet();
+    expectTurns(main, [], "wake held while busy");
+    await main.finishRun({ settle: false });
+    await waitFor(() => main.turns.length === 1, "release without a settle event");
+    await quiet();
+    expectTurns(main, ["check: compacting"], "release without a settle event");
+  },
+  // A replacement replays only the held wake whose row is still outstanding.
+  async restart() {
+    await queuedWake("handled");
+    await queuedWake("outstanding");
+    handleQueue("1");
+    await main.shutdown("new");
+    const handoff = JSON.parse(readFileSync(`${home}/state/extensions/pi-primary-watch/session-replacement-actionable.json`, "utf8"));
+    if (handoff.pending.length !== 2) throw new Error(`held wakes left the handoff: ${JSON.stringify(handoff)}`);
+    const next = makeSession();
+    next.busy = true;
+    next.onTurn = () => handleQueue();
+    const replacement = await import(`${pathToFileURL(process.env.PLUGIN).href}?replacement=held`);
+    replacement.default(next.pi);
+    await next.start("new");
+    await sleep(1500);
+    await next.finishRun();
+    await waitFor(() => next.turns.length >= 1, "replacement replay");
+    await quiet();
+    expectTurns(main, [], "replaced session");
+    expectTurns(next, ["check: outstanding"], "replacement session");
+  },
+};
+await scenarios[process.env.SCENARIO]();
+process.exit(0);
+EOF
+)
+  status=$?
+  expect_code 0 "$status" "Pi wakes held behind a busy main ($scenario): $out"
+  [ -z "$out" ] || fail "Pi held-wake $scenario test printed output: $out"
+  pass "Pi wakes held behind a busy main: $scenario"
+}
+
 # A verified successor can die while the wake it was started for is still
 # being delivered (a branch turn can take minutes). Its failure close arrives
 # while the pipeline is busy, so the ordinary retry path must be deferred to
@@ -6681,6 +6933,14 @@ test_pi_session_transition_generation_owner
 test_pi_session_replacement_carries_inflight_actionable_close
 test_pi_streaming_followup_is_replayed_after_replacement
 test_pi_streaming_time_delivery_keeps_the_successor_chain
+test_pi_wakes_held_behind_a_busy_main handled
+test_pi_wakes_held_behind_a_busy_main burst
+test_pi_wakes_held_behind_a_busy_main concurrent
+test_pi_wakes_held_behind_a_busy_main unacknowledged
+test_pi_wakes_held_behind_a_busy_main uncertain
+test_pi_wakes_held_behind_a_busy_main alarm
+test_pi_wakes_held_behind_a_busy_main unsettled
+test_pi_wakes_held_behind_a_busy_main restart
 test_pi_actionable_closes_restore_while_branch_delivery_is_held
 test_pi_actionable_closes_restore_while_branch_delivery_is_held replacement
 test_pi_actionable_closes_restore_while_branch_delivery_is_held quit

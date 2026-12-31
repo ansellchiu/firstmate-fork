@@ -70,6 +70,8 @@ So a running Pi process whose replacement did not load this extension is reporte
 A main follow-up counts as delivered once Pi accepts it, never once the model reads it.
 The reason is that a follow-up queued while main is streaming joins the running run without a `before_agent_start`.
 The extension header owns how consumption is observed and why it only decides what a replacement replays.
+While main is busy the extension holds an ordinary wake instead of queueing it in Pi, then releases one at a time once main is idle and drops only a wake whose queue rows are proved handled.
+The extension header owns that proof; an unproved wake is delivered, a watcher-failure alarm is never held or dropped, and no queue row is changed.
 
 ### omp session replacement
 
@@ -480,6 +482,7 @@ It then simulates actionable and empty child closes against the actual Pi and Op
 - Lets a Pi successor's descendant print readiness after the arm exits to prove restoration retries until a live successor exists before delivery.
 - Lets a verified Pi successor exit after delivery while a descendant holds its pipes to prove the exit alone schedules the bounded retry.
 - Delays a Pi arm's actionable line behind a descendant-held pipe until after its exit to prove that line still becomes the wake instead of a retry.
+- Holds Pi wakes behind a busy main, with rows appended and acknowledged by the real queue scripts, to prove handled wakes open no turn, an outstanding burst opens one, and new, unacknowledged, unproved, alarm, and replacement-replayed wakes still arrive.
 
 The same suite covers ordinary same-process session replacement for `/new`, `/resume`, `/fork`, and reload, plus:
 

@@ -28,6 +28,23 @@
 // Either user boundary finishes the pending record, and a still-unconsumed
 // record rides the replacement handoff.
 //
+// Holding while main is busy (stated once here):
+// Pi cannot withdraw a follow-up once it is queued, so one queued behind a
+// busy main would open a turn even after an earlier turn handled its rows. An
+// ordinary wake is therefore held here while main is busy and released one at
+// a time when main is idle again: agent_settled, or the poll that covers an
+// idle boundary with no settle event, such as manual compaction. Holding
+// counts as acceptance above, so continuity never waits on it and a
+// replacement replays a held wake.
+// Just before any ordinary wake is sent, it is dropped only when it is proved
+// handled: the durable queue rows present when its close was observed,
+// including the row its reason names, have all left the queue, which only an
+// acknowledgement or task cleanup does. A missing, torn, malformed, or
+// unreadable queue, or a reason with no matching row, proves nothing and the
+// wake is delivered. While any row is still queued, one wake is always
+// delivered. The queue is only read here, never changed. A wake carrying a
+// watcher failure is never held or dropped.
+//
 // Postures (stated once here; docs/pi-supervision-branch.md "Postures"):
 // the away-posture record state/.afk-contract is read as a file at every
 // routing decision, never inferred from chat. While it exists every
@@ -40,7 +57,7 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Container, Text, type Component } from "@earendil-works/pi-tui";
@@ -77,6 +94,8 @@ type PendingActionableClose = {
   message: string;
   predecessorArmPid: string;
   delivered?: true;
+  // Queue sequences this wake announced; absent when they could not be proved.
+  rows?: string[];
 };
 
 type ReplacementActionableHandoff = {
@@ -98,7 +117,13 @@ type WatchToolRenderContext = {
 type UnconsumedWake = {
   content: string;
   pending: PendingActionableClose;
+  // When Pi was handed the wake; null while it is still held for an idle main.
+  sentAt: number | null;
 };
+
+type MainActivity = "idle" | "busy" | "unknown";
+
+type QueueRow = { seq: string; kind: string; key: string; payload: string };
 
 type ActionableRestoration = {
   failure: string;
@@ -118,6 +143,7 @@ type SessionGeneration = {
   child: ChildProcess | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
   cleanupTimer: ReturnType<typeof setTimeout> | null;
+  heldWakeTimer: ReturnType<typeof setTimeout> | null;
   retryFailures: number;
   restoring: Promise<void> | null;
   delivering: boolean;
@@ -182,6 +208,10 @@ const armReadyTimeoutMs = positiveInteger(
   "FM_PI_ARM_READY_TIMEOUT_MS",
   process.platform === "win32" ? 35000 : 12000,
 );
+const heldWakePollMs = positiveInteger("FM_PI_HELD_WAKE_POLL_MS", 1000);
+// How long a wake sent to an idle main may stay unconsumed before the next held
+// wake stops waiting for the turn it should have opened.
+const sentWakeGraceMs = 10000;
 const armRetireTimeoutMs = positiveInteger("FM_WATCH_ARM_RETIRE_TIMEOUT_MS", 1000);
 const repairOnlyHint = "call fm_watch_arm_pi again only after a later notification says the cycle is missing, failed, or unhealthy";
 const shuttingDownMessage = "watcher: not armed - Pi session is shutting down";
@@ -431,12 +461,62 @@ function appendExtensionLog(detail: string): void {
   }
 }
 
+// The durable queue's rows, or null when this read proves nothing. The read
+// takes no lock, so a last line without its newline may be a torn append.
+function readQueueRows(): QueueRow[] | null {
+  let text: string;
+  try {
+    text = readFileSync(`${state}/.wake-queue`, "utf8");
+  } catch {
+    return null;
+  }
+  if (text === "") return [];
+  if (!text.endsWith("\n")) return null;
+  const rows: QueueRow[] = [];
+  for (const line of text.slice(0, -1).split("\n")) {
+    const fields = line.split("\t");
+    if (fields.length < 5 || !/^[0-9]+$/.test(fields[1])) return null;
+    rows.push({ seq: fields[1], kind: fields[2], key: fields[3], payload: fields.slice(4).join(" ") });
+  }
+  return rows;
+}
+
+function reasonHasQueuedRow(message: string, rows: QueueRow[]): boolean {
+  // The recovery wake names no row of its own: it announces the whole queue.
+  if (message === "check: rearm-resurface") return rows.length > 0;
+  if (/^heartbeat($|:)/.test(message)) return rows.some((row) => row.kind === "heartbeat");
+  if (message.startsWith("signal:")) {
+    const keys = message.slice("signal:".length).split(/\s+/).filter(Boolean).map((file) => basename(file));
+    return keys.length > 0 && keys.every((key) => rows.some((row) => row.kind === "signal" && row.key === key));
+  }
+  const reason = message.replace(/[\t\r]/g, " ");
+  const kind = reason.slice(0, reason.indexOf(":"));
+  return rows.some((row) => row.kind === kind && (row.payload === reason || row.payload.startsWith(`${reason} `)));
+}
+
+function announcedRows(message: string): string[] | undefined {
+  const rows = readQueueRows();
+  return rows && reasonHasQueuedRow(message, rows) ? rows.map((row) => row.seq) : undefined;
+}
+
+function provedHandled(pending: PendingActionableClose, queue: QueueRow[] | null): boolean {
+  if (!queue || !pending.rows || pending.rows.length === 0) return false;
+  const announced = new Set(pending.rows);
+  return !queue.some((row) => announced.has(row.seq));
+}
+
+function carriesFailure(message: string): boolean {
+  return message.includes("watcher: FAILED");
+}
+
 function createPendingActionable(message: string, predecessorArmPid: string): PendingActionableClose {
+  const rows = announcedRows(message);
   return {
     version: 1,
     token: `${process.pid}-${Date.now()}-${++replacementCoordinator.nextTokenId}`,
     message,
     predecessorArmPid,
+    ...(rows ? { rows } : {}),
   };
 }
 
@@ -451,7 +531,10 @@ function validatePendingActionable(value: unknown): PendingActionableClose {
     typeof (value as { predecessorArmPid?: unknown }).predecessorArmPid !== "string" ||
     !/^[0-9]*$/.test((value as { predecessorArmPid: string }).predecessorArmPid) ||
     ((value as { delivered?: unknown }).delivered !== undefined &&
-      (value as { delivered?: unknown }).delivered !== true)
+      (value as { delivered?: unknown }).delivered !== true) ||
+    ((value as { rows?: unknown }).rows !== undefined &&
+      !(Array.isArray((value as { rows: unknown }).rows) &&
+        (value as { rows: unknown[] }).rows.every((seq) => typeof seq === "string" && /^[0-9]+$/.test(seq))))
   ) {
     throw new Error(`invalid Pi replacement actionable handoff at ${actionableHandoff}`);
   }
@@ -585,6 +668,7 @@ function createGeneration(): SessionGeneration {
     child: null,
     retryTimer: null,
     cleanupTimer: null,
+    heldWakeTimer: null,
     retryFailures: 0,
     restoring: null,
     delivering: false,
@@ -611,6 +695,8 @@ function relinquishGeneration(generation: SessionGeneration): void {
   if (generation.cleanupTimer) clearTimeout(generation.cleanupTimer);
   generation.retryTimer = null;
   generation.cleanupTimer = null;
+  if (generation.heldWakeTimer) clearTimeout(generation.heldWakeTimer);
+  generation.heldWakeTimer = null;
   if (generation.child) retiringGenerations.add(generation);
 }
 
@@ -696,6 +782,95 @@ export default function (pi: ExtensionAPI) {
     !calmPresentation.stockExportRendering &&
     !calmTranscriptClassIsVisible(itemClass);
 
+  // The newest event context, asked for main's activity at each decision. Hosts
+  // that expose none, and a context made stale by a replacement, read unknown,
+  // which delivers without holding.
+  let mainContext: { isIdle: () => boolean } | null = null;
+  function rememberMainContext(ctx: unknown): void {
+    if (typeof (ctx as { isIdle?: unknown } | undefined)?.isIdle === "function") {
+      mainContext = ctx as { isIdle: () => boolean };
+    }
+  }
+  function mainActivity(): MainActivity {
+    if (!mainContext) return "unknown";
+    try {
+      return mainContext.isIdle() ? "idle" : "busy";
+    } catch {
+      return "unknown";
+    }
+  }
+
+  function heldWakes(owner: SessionGeneration): UnconsumedWake[] {
+    return [...owner.unconsumedWakes.values()].filter((wake) => wake.sentAt === null);
+  }
+
+  // Pi starts an idle turn asynchronously, so main still reads idle for a
+  // moment after a wake was sent to it.
+  function sentWakeIsOpeningTurn(owner: SessionGeneration): boolean {
+    const now = Date.now();
+    return [...owner.unconsumedWakes.values()].some(
+      (wake) => wake.sentAt !== null && now - wake.sentAt < sentWakeGraceMs,
+    );
+  }
+
+  function mustHoldWake(owner: SessionGeneration): boolean {
+    const activity = mainActivity();
+    if (activity === "unknown") return false;
+    return activity === "busy" || sentWakeIsOpeningTurn(owner);
+  }
+
+  function scheduleHeldWakes(owner: SessionGeneration): void {
+    if (!generationIsLive(owner) || owner.heldWakeTimer || heldWakes(owner).length === 0) return;
+    const timer = setTimeout(() => {
+      if (owner.heldWakeTimer === timer) owner.heldWakeTimer = null;
+      releaseHeldWakes(owner);
+    }, heldWakePollMs);
+    timer.unref();
+    owner.heldWakeTimer = timer;
+  }
+
+  // Send at most one held wake, after dropping every one proved handled. The
+  // turn it opens may handle the rest, so they wait for the next idle boundary.
+  function releaseHeldWakes(owner: SessionGeneration): void {
+    if (!generationIsLive(owner)) return;
+    if (heldWakes(owner).length > 0 && !mustHoldWake(owner)) {
+      const queue = readQueueRows();
+      const held = heldWakes(owner);
+      let next = held.find((wake) => !provedHandled(wake.pending, queue));
+      // Rows no held wake announced are still outstanding: keep one wake for them.
+      if (!next && queue && queue.length > 0) next = held[held.length - 1];
+      for (const wake of held) {
+        if (wake !== next && provedHandled(wake.pending, queue)) settleWake(owner, wake.pending, "handled");
+      }
+      if (next) void sendHeldWake(owner, next);
+    }
+    scheduleHeldWakes(owner);
+  }
+
+  async function sendHeldWake(owner: SessionGeneration, wake: UnconsumedWake): Promise<void> {
+    wake.sentAt = Date.now();
+    try {
+      await pi.sendUserMessage(wake.content, { deliverAs: "followUp" });
+    } catch (error) {
+      // The record stays pending, so the next delivery pass sends it again.
+      owner.unconsumedWakes.delete(wake.pending.token);
+      const detail = error instanceof Error ? error.message : String(error);
+      surfaceFailure(owner, `watcher: FAILED - Pi extension could not deliver an actionable wake\n${detail}`);
+    }
+  }
+
+  function settleWake(owner: SessionGeneration, pending: PendingActionableClose, outcome: "consumed" | "handled"): void {
+    owner.unconsumedWakes.delete(pending.token);
+    pending.delivered = true;
+    if (outcome === "handled") appendExtensionLog(`drop token=${pending.token} reason=rows-handled`);
+    try {
+      finishPendingActionable(owner, pending);
+    } catch (error) {
+      surfaceCleanupFailure(owner, error);
+      schedulePendingCleanup(owner);
+    }
+  }
+
   async function sendWake(
     owner: SessionGeneration,
     message: string,
@@ -706,7 +881,19 @@ export default function (pi: ExtensionAPI) {
       "watcher",
       `FIRSTMATE WATCHER WAKE: ${message}\n\nRun bin/fm-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned.`,
     );
-    if (pending) owner.unconsumedWakes.set(pending.token, { content, pending });
+    if (pending && !carriesFailure(message)) {
+      if (mustHoldWake(owner)) {
+        owner.unconsumedWakes.set(pending.token, { content, pending, sentAt: null });
+        scheduleHeldWakes(owner);
+        return true;
+      }
+      const queue = readQueueRows();
+      if (queue?.length === 0 && provedHandled(pending, queue)) {
+        appendExtensionLog(`drop token=${pending.token} reason=rows-handled`);
+        return true;
+      }
+    }
+    if (pending) owner.unconsumedWakes.set(pending.token, { content, pending, sentAt: Date.now() });
     try {
       await pi.sendUserMessage(content, { deliverAs: "followUp" });
     } catch (error) {
@@ -722,16 +909,9 @@ export default function (pi: ExtensionAPI) {
   // Pi consumed a main follow-up: an idle main at before_agent_start, a
   // streaming main at the user message_start that joins the running run.
   function consumeWake(owner: SessionGeneration, text: string): void {
-    for (const [token, wake] of owner.unconsumedWakes) {
-      if (wake.content !== text) continue;
-      owner.unconsumedWakes.delete(token);
-      wake.pending.delivered = true;
-      try {
-        finishPendingActionable(owner, wake.pending);
-      } catch (error) {
-        surfaceCleanupFailure(owner, error);
-        schedulePendingCleanup(owner);
-      }
+    for (const wake of owner.unconsumedWakes.values()) {
+      if (wake.sentAt === null || wake.content !== text) continue;
+      settleWake(owner, wake.pending, "consumed");
       return;
     }
   }
@@ -1361,17 +1541,25 @@ export default function (pi: ExtensionAPI) {
     return result;
   }
 
-  pi.on?.("before_agent_start", (event) => {
+  pi.on?.("before_agent_start", (event, ctx) => {
+    rememberMainContext(ctx);
     // A custom message cannot consume a pending user wake, even with equal text.
     if (!("prompt" in event)) return;
     consumeWake(generation, event.prompt);
   });
-  pi.on?.("message_start", (event) => {
+  pi.on?.("agent_settled", (_event, ctx) => {
+    rememberMainContext(ctx);
+    releaseHeldWakes(generation);
+  });
+  pi.on?.("message_start", (event, ctx) => {
+    rememberMainContext(ctx);
     if (event.message.role !== "user") return;
     consumeWake(generation, userMessageText(event.message.content));
   });
 
-  pi.on?.("session_start", async () => {
+  pi.on?.("session_start", async (_event, ctx) => {
+    mainContext = null;
+    rememberMainContext(ctx);
     if (generation.stopping) generation = createGeneration();
     activateGeneration(generation);
     if (lockOwnership() !== "owned") return;
