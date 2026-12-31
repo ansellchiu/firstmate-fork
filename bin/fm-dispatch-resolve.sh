@@ -244,6 +244,7 @@ no_rules() {
 }
 emit_error() {
   local reason=$1
+  capture_routing_provenance
   record_task error || true
   echo "dispatch-resolve: error ($reason)" >&2
   printf 'dispatch-resolve:\n  status: error\n  reason: %s\n' "$reason"

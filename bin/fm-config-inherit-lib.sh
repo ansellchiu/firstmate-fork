@@ -374,11 +374,6 @@ fm_inherit_item_receipt_commit() {
   return 0
 }
 
-# Back-compat wrapper for callers that commit the role receipt directly.
-fm_inherit_role_receipt_commit() {
-  fm_inherit_item_receipt_commit "$1" firstmate-role
-}
-
 inheritable_config_skip_reason() {
   printf '%s' "destination does not allow inherited item (not gitignored or guard failed)"
 }
