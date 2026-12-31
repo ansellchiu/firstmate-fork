@@ -73,9 +73,14 @@ A re-emit (`--reemit`) reprints a compact digest, with bulky sections as pointer
 
 ### Displaced `/bearings` resumption (Pi)
 
-When the first provider turn carries both startup context and an initiating `/bearings` request, the Pi guard extension records a pending request in `state/.pi-pending-bearings-request`.
-At each `agent_settled` boundary it sends one operational follow-up asking for the original invocation mode to be completed until the turn's assistant replies start a line with each of the four Bearings section names (after optional heading, list, or emphasis markup), at most three times; an abort or a new session start clears the record.
-An unrelated first prompt records nothing, and an empty-queue start that renders the digest immediately clears the record before any follow-up.
+The Pi guard records the initiating `/bearings` request in `state/.pi-pending-bearings-request` only when the first provider turn also receives a [startup message](#pi-message-delivery).
+A silent resume or an unrelated first prompt records nothing.
+The guard clears the record as soon as the turn's assistant replies contain all four Bearings section names at the start of separate lines, allowing heading, list, or emphasis markup.
+An immediate digest therefore needs no follow-up, even when startup work was actionable.
+
+If the request remains pending at `agent_settled`, the guard sends one operational follow-up asking the agent to complete the original invocation mode.
+Only successful sends count toward the three-follow-up limit.
+The guard clears the record on abort, on the next settlement after the third follow-up, or at any new `session_start`.
 
 ### Change from the previous nudge matcher
 
